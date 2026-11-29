@@ -1178,6 +1178,287 @@
             font-weight: 600;
         }
 
+        /* ==================== СТРУКТУРИРОВАННАЯ ПОДРОБНАЯ ИНФОРМАЦИЯ (МОБИЛЬНАЯ И ПК) ==================== */
+        .detail-section-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            margin: 14px 0 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .detail-section-title:first-child {
+            margin-top: 2px;
+        }
+        .detail-specs-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        .detail-spec-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.86rem;
+            line-height: 1.4;
+        }
+        .detail-spec-row:last-child {
+            border-bottom: none;
+        }
+        .detail-spec-row.stack-row {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+        .detail-spec-label {
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .detail-spec-value {
+            color: var(--text-primary);
+            font-weight: 700;
+            text-align: right;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        .detail-spec-row.stack-row .detail-spec-value {
+            text-align: left;
+            width: 100%;
+        }
+        .detail-spec-value.accent-dim {
+            color: var(--accent-cyan);
+            font-size: 0.94rem;
+        }
+        .detail-spec-value.accent-handle {
+            color: #f0883e;
+        }
+        html.light-theme .detail-spec-value.accent-handle,
+        body.light-theme .detail-spec-value.accent-handle {
+            color: #b45309;
+        }
+        .detail-spec-value.accent-lam {
+            color: #d9a074;
+        }
+        html.light-theme .detail-spec-value.accent-lam,
+        body.light-theme .detail-spec-value.accent-lam {
+            color: #6b3d20;
+        }
+        .detail-spec-value.accent-warn {
+            color: var(--accent-red);
+        }
+        .detail-chips-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 2px;
+        }
+        .detail-chip {
+            display: inline-flex;
+            align-items: center;
+            background: rgba(139, 148, 158, 0.14);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+        .detail-chip.chip-mullion {
+            background: rgba(210, 153, 34, 0.16);
+            border-color: rgba(210, 153, 34, 0.38);
+            color: var(--accent-amber);
+        }
+        .detail-chip.chip-drain-outer {
+            background: rgba(56, 139, 253, 0.14);
+            border-color: rgba(56, 139, 253, 0.35);
+            color: var(--accent-blue);
+        }
+        .detail-chip.chip-drain-hidden {
+            background: rgba(163, 113, 247, 0.16);
+            border-color: rgba(163, 113, 247, 0.38);
+            color: var(--accent-purple);
+        }
+        .detail-chip.chip-handle {
+            background: rgba(240, 136, 62, 0.16);
+            border-color: rgba(240, 136, 62, 0.4);
+            color: #f0883e;
+        }
+        html.light-theme .detail-chip.chip-handle,
+        body.light-theme .detail-chip.chip-handle {
+            color: #b45309;
+        }
+        .detail-chip.chip-warn {
+            background: rgba(248, 81, 73, 0.15);
+            border-color: rgba(248, 81, 73, 0.4);
+            color: var(--accent-red);
+        }
+
+        .detail-drainage-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .detail-drainage-row {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .detail-drainage-head {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+
+        .detail-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .detail-bar-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            min-width: 0;
+        }
+        .detail-bar-card.card-alu {
+            border-color: rgba(139, 148, 158, 0.55);
+            background: rgba(139, 148, 158, 0.08);
+        }
+        .detail-bar-card.card-stulp {
+            border-color: rgba(56, 139, 253, 0.42);
+        }
+        .detail-bar-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .detail-bar-side {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: var(--text-primary);
+        }
+        .detail-bar-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 22px;
+            height: 22px;
+            padding: 0 5px;
+            border-radius: 6px;
+            background: rgba(139, 148, 158, 0.18);
+            color: var(--text-secondary);
+            font-size: 0.76rem;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .detail-bar-len {
+            text-align: right;
+            flex-shrink: 0;
+        }
+        .detail-bar-len-main {
+            font-size: 0.94rem;
+            font-weight: 800;
+            color: var(--accent-cyan);
+            white-space: nowrap;
+        }
+        .detail-bar-len-sub {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .detail-bar-kv-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 0.81rem;
+        }
+        .detail-bar-kv {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            line-height: 1.35;
+        }
+        .detail-bar-k {
+            color: var(--text-secondary);
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .detail-bar-v {
+            color: var(--text-primary);
+            font-weight: 600;
+            text-align: right;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        @media (max-width: 680px) {
+            .modal-backdrop {
+                padding: 6px;
+            }
+            .modal-box {
+                max-height: 95vh;
+                border-radius: 12px;
+            }
+            .modal-head {
+                padding: 10px 12px;
+                gap: 8px;
+            }
+            .modal-head #modalTitle {
+                font-size: 0.9rem;
+            }
+            .modal-head-actions {
+                min-width: 126px;
+                gap: 5px;
+            }
+            .modal-head-actions .btn {
+                padding: 5px 8px;
+                font-size: 0.78rem;
+            }
+            .modal-body {
+                padding: 10px 12px 18px;
+            }
+            .detail-cards-grid {
+                grid-template-columns: 1fr;
+            }
+            .detail-spec-row {
+                padding: 7px 10px;
+                font-size: 0.84rem;
+            }
+            .barcodes-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .empty-state {
             text-align: center;
             padding: 40px 20px;
@@ -5307,117 +5588,261 @@
             if (outerList.length > 0 || hiddenList.length > 0) {
                 const parts = [];
                 if (outerList.length > 0) {
-                    const coords = outerList.map(d => `${SIDE_NAMES[d.side] || d.side}: ${d.mm !== null ? formatMm(d.mm) + ' мм' : d.valStr}`).join(', ');
-                    parts.push(`<div><span class="drainage-badge outer">Наружные дренажи</span> — ${outerList.length} отв. (${escapeHtml(coords)})</div>`);
+                    const chips = outerList.map(d =>
+                        `<span class="detail-chip chip-drain-outer">${escapeHtml(SIDE_NAMES[d.side] || d.side)}: ${escapeHtml(d.mm !== null ? formatMm(d.mm) + ' мм' : d.valStr)}</span>`
+                    ).join('');
+                    parts.push(`
+                        <div class="detail-drainage-row">
+                            <div class="detail-drainage-head">
+                                <span class="drainage-badge outer">Наружные дренажи</span>
+                                <span>${outerList.length} отв.</span>
+                            </div>
+                            <div class="detail-chips-wrap">${chips}</div>
+                        </div>
+                    `);
                 }
                 if (hiddenList.length > 0) {
-                    const coords = hiddenList.map(d => `${SIDE_NAMES[d.side] || d.side}: ${d.mm !== null ? formatMm(d.mm) + ' мм' : d.valStr}`).join(', ');
-                    parts.push(`<div><span class="drainage-badge hidden">Скрытые дренажи</span> — ${hiddenList.length} отв. (${escapeHtml(coords)})</div>`);
+                    const chips = hiddenList.map(d =>
+                        `<span class="detail-chip chip-drain-hidden">${escapeHtml(SIDE_NAMES[d.side] || d.side)}: ${escapeHtml(d.mm !== null ? formatMm(d.mm) + ' мм' : d.valStr)}</span>`
+                    ).join('');
+                    parts.push(`
+                        <div class="detail-drainage-row">
+                            <div class="detail-drainage-head">
+                                <span class="drainage-badge hidden">Скрытые дренажи</span>
+                                <span>${hiddenList.length} отв.</span>
+                            </div>
+                            <div class="detail-chips-wrap">${chips}</div>
+                        </div>
+                    `);
                 }
                 const boxClass = hiddenList.length > 0 ? 'has-hidden' : 'has-outer';
-                drainageHtml = `<div class="section-box drainage-callout ${boxClass}">${parts.join('')}</div>`;
+                drainageHtml = `<div class="section-box drainage-callout ${boxClass}"><div class="detail-drainage-group">${parts.join('')}</div></div>`;
             } else if (!isSash) {
                 drainageHtml = `<div class="section-box"><span class="drainage-badge none">Дренажи</span> на раме отсутствуют</div>`;
             }
 
-            // Список створок в изделии (если открыто изделие в сборе)
+            // Список створок в изделии (структурированные карточки)
             let sashesBlockHtml = '';
             if (isCombined && item.sashes && item.sashes.length > 0) {
-                const sRows = item.sashes.map((s, idx) => `
-                    <tr>
-                        <td>${idx + 1}</td>
-                        <td><strong>${formatMm(s.widthMm)} × ${formatMm(s.heightMm)} мм</strong></td>
-                        <td><strong style="color:#f0883e;">${escapeHtml(HANDLE_SIDE_LABELS[s.handleSide] || 'Не указана')}</strong></td>
-                        <td>${escapeHtml(s.article || '—')}</td>
-                    </tr>
-                `).join('');
+                const sashCards = item.sashes.map((s, idx) => {
+                    const hLabel = HANDLE_SIDE_LABELS[s.handleSide] || 'Не указана';
+                    const sTitle = s.isFixedSash ? `Глухая створка ${s.subCode || ''}` : `Створка ${s.subCode || (idx + 1)}`;
+                    return `
+                        <div class="detail-bar-card">
+                            <div class="detail-bar-head">
+                                <div class="detail-bar-side">
+                                    <span class="detail-bar-num">${idx + 1}</span>
+                                    <span>${escapeHtml(sTitle.trim())}</span>
+                                </div>
+                                <div class="detail-bar-len">
+                                    <div class="detail-bar-len-main">${formatMm(s.widthMm)} × ${formatMm(s.heightMm)} мм</div>
+                                </div>
+                            </div>
+                            <div class="detail-bar-kv-list">
+                                <div class="detail-bar-kv">
+                                    <span class="detail-bar-k">Сторона ручки</span>
+                                    <span class="detail-bar-v" style="color:#f0883e;">${escapeHtml(hLabel)}</span>
+                                </div>
+                                ${s.article ? `
+                                <div class="detail-bar-kv">
+                                    <span class="detail-bar-k">Артикул</span>
+                                    <span class="detail-bar-v">${escapeHtml(s.article)}</span>
+                                </div>` : ''}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
                 sashesBlockHtml = `
-                    <div class="section-box">
-                        <div style="font-weight:700; margin-bottom:6px;">Створки в изделии</div>
-                        <table class="bars-table" style="margin-top:4px;">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>Габариты створки</th>
-                                    <th>Сторона ручки</th>
-                                    <th>Артикул</th>
-                                </tr>
-                            </thead>
-                            <tbody>${sRows}</tbody>
-                        </table>
+                    <div class="detail-section-title">
+                        <span>Створки в изделии</span>
+                        <span>${item.sashes.length} шт.</span>
                     </div>
+                    <div class="detail-cards-grid">${sashCards}</div>
                 `;
             }
 
-            const rowsHtml = item.bars.map((b, i) => {
+            // Карточки заготовок (профилей по сторонам) — удобно на любом экране
+            const barCardsHtml = item.bars.map((b, i) => {
                 const mulList = (b.mullionOps || []).map(op => {
                     const mm = Math.round((op.valRaw / 10) * 10) / 10;
                     return `${formatMm(mm)} мм`;
                 }).join(', ');
 
-                const drainParts = [];
+                const drainChips = [];
                 if (b.outerDrainageOps && b.outerDrainageOps.length > 0) {
                     const vals = b.outerDrainageOps.map(op => isFinite(op.valRaw) ? formatMm(Math.round(op.valRaw) / 10) + ' мм' : op.valStr).join(', ');
-                    drainParts.push(`Наружные: ${vals}`);
+                    drainChips.push(`<span class="detail-chip chip-drain-outer">Наружн.: ${escapeHtml(vals)}</span>`);
                 }
                 if (b.hiddenDrainageOps && b.hiddenDrainageOps.length > 0) {
                     const vals = b.hiddenDrainageOps.map(op => isFinite(op.valRaw) ? formatMm(Math.round(op.valRaw) / 10) + ' мм' : op.valStr).join(', ');
-                    drainParts.push(`Скрытые: ${vals}`);
+                    drainChips.push(`<span class="detail-chip chip-drain-hidden">Скрытые: ${escapeHtml(vals)}</span>`);
                 }
 
-                const extraNotes = [];
-                if (b.hasHandleRPlus) extraNotes.push('Ручка');
-                if (mulList) extraNotes.push(`Импост: ${mulList}`);
-
-                if (b.isManualCut) extraNotes.push('Ручная резка');
-                if (item.hasAluThreshold && b.side === 'Н') extraNotes.push(`Алюм. порог${b.article ? ' ' + b.article : ''}`);
+                const noteChips = [];
+                if (b.hasHandleRPlus) noteChips.push('<span class="detail-chip chip-handle">Ручка</span>');
+                if (mulList) noteChips.push(`<span class="detail-chip chip-mullion">Импост: ${escapeHtml(mulList)}</span>`);
+                if (b.isManualCut) noteChips.push('<span class="detail-chip">Ручная резка</span>');
+                if (item.hasAluThreshold && b.side === 'Н') noteChips.push(`<span class="detail-chip">Алюм. порог${b.article ? ' ' + escapeHtml(b.article) : ''}</span>`);
 
                 const angText = (b.profileAngles && (b.profileAngles.a1 !== null || b.profileAngles.a2 !== null))
                     ? `${b.profileAngles.a1 ?? '—'}° / ${b.profileAngles.a2 ?? '—'}°`
                     : (b.isManualCut ? 'ручн.' : '—');
+                const sideShort = b.side || '—';
+                const sideFull = SIDE_NAMES[b.side] || 'Наклон / сост.';
+                const allChips = [...noteChips, ...drainChips].join('');
+
                 return `
-                    <tr>
-                        <td>${i + 1}</td>
-                        <td>${escapeHtml(b.side || '—')} (${escapeHtml(SIDE_NAMES[b.side] || 'Наклон/сост.')})</td>
-                        <td><strong>${formatMm(b.cutMm)} мм</strong><br><span style="font-size:0.76rem; color:var(--text-muted);">Углы: ${escapeHtml(angText)}</span></td>
-                        <td>${drainParts.length ? escapeHtml(drainParts.join('; ')) : '—'}</td>
-                        <td>${extraNotes.length ? `<strong>${escapeHtml(extraNotes.join('; '))}</strong>` : '—'}</td>
-                        <td>${escapeHtml(b.steel || '—')}</td>
-                    </tr>
+                    <div class="detail-bar-card">
+                        <div class="detail-bar-head">
+                            <div class="detail-bar-side">
+                                <span class="detail-bar-num">${i + 1}</span>
+                                <span>${escapeHtml(sideShort)} — ${escapeHtml(sideFull)}</span>
+                            </div>
+                            <div class="detail-bar-len">
+                                <div class="detail-bar-len-main">${formatMm(b.cutMm)} мм</div>
+                                <div class="detail-bar-len-sub">Углы: ${escapeHtml(angText)}</div>
+                            </div>
+                        </div>
+                        <div class="detail-bar-kv-list">
+                            <div class="detail-bar-kv">
+                                <span class="detail-bar-k">Армирование</span>
+                                <span class="detail-bar-v">${escapeHtml(b.steel || 'нет')}</span>
+                            </div>
+                            ${allChips ? `<div class="detail-chips-wrap" style="margin-top:3px;">${allChips}</div>` : ''}
+                        </div>
+                    </div>
                 `;
             }).join('') + ((item.hasAluThreshold && !item.bars.some(b => b.side === 'Н')) ? `
-                <tr style="color:var(--text-secondary);">
-                    <td>—</td>
-                    <td>Н (Нижняя)</td>
-                    <td><strong>Алюминиевый порог</strong></td>
-                    <td>—</td>
-                    <td>Нет ПВХ-заготовки</td>
-                    <td>—</td>
-                </tr>
+                <div class="detail-bar-card card-alu">
+                    <div class="detail-bar-head">
+                        <div class="detail-bar-side">
+                            <span class="detail-bar-num">Н</span>
+                            <span>Нижняя сторона</span>
+                        </div>
+                        <div class="detail-bar-len">
+                            <div class="detail-bar-len-main">Алюм. порог</div>
+                        </div>
+                    </div>
+                    <div class="detail-bar-kv-list">
+                        <div class="detail-bar-kv">
+                            <span class="detail-bar-k">Примечание</span>
+                            <span class="detail-bar-v">Без ПВХ-заготовки${item.aluThresholdArticle ? ' (' + escapeHtml(item.aluThresholdArticle) + ')' : ''}</span>
+                        </div>
+                    </div>
+                </div>
             ` : '') + ((item.stulps || []).map(sh => `
-                <tr>
-                    <td>Ш</td>
-                    <td>Штульп (${escapeHtml(sh.code)})</td>
-                    <td><strong>${formatMm(sh.cutMm)} мм</strong><br><span style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(sh.article || '')}</span></td>
-                    <td>—</td>
-                    <td><strong>Штульповой профиль</strong></td>
-                    <td>${escapeHtml(sh.steel || '—')}</td>
-                </tr>
+                <div class="detail-bar-card card-stulp">
+                    <div class="detail-bar-head">
+                        <div class="detail-bar-side">
+                            <span class="detail-bar-num">Ш</span>
+                            <span>Штульп (${escapeHtml(sh.code)})</span>
+                        </div>
+                        <div class="detail-bar-len">
+                            <div class="detail-bar-len-main">${formatMm(sh.cutMm)} мм</div>
+                            ${sh.article ? `<div class="detail-bar-len-sub">${escapeHtml(sh.article)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="detail-bar-kv-list">
+                        <div class="detail-bar-kv">
+                            <span class="detail-bar-k">Армирование</span>
+                            <span class="detail-bar-v">${escapeHtml(sh.steel || 'нет')}</span>
+                        </div>
+                    </div>
+                </div>
             `).join(''));
 
             const modalMullionList = [
                 ...(item.mullions || []).map(m => m.label + (m.sourceHint ? ` (${m.sourceHint})` : '')),
                 ...(isCombined && item.sashes ? item.sashes.flatMap(s => (s.mullions || []).map(m => m.label + (m.sourceHint ? ` (${m.sourceHint})` : ''))) : [])
             ];
-            const mullionsSummary = modalMullionList.length > 0
-                ? modalMullionList.join('; ')
-                : 'нет';
 
             const handleSummary = isSash
                 ? (item.handleSide
                     ? `${HANDLE_SIDE_LABELS[item.handleSide] || item.handleSide}${item.handlePosMm ? ' (высота: ' + formatMm(item.handlePosMm) + ' мм)' : ''}`
                     : 'не указана')
                 : '';
+
+            const specRows = [];
+            specRows.push(`
+                <div class="detail-spec-row">
+                    <span class="detail-spec-label">Габариты</span>
+                    <span class="detail-spec-value accent-dim">${formatMm(item.widthMm)} × ${formatMm(item.heightMm)} мм</span>
+                </div>
+            `);
+            if (item.isOversize) {
+                specRows.push(`
+                    <div class="detail-spec-row stack-row">
+                        <span class="detail-spec-label">Негабарит</span>
+                        <span class="detail-spec-value accent-warn">${escapeHtml(item.oversizeReasons.join(', '))}</span>
+                    </div>
+                `);
+            }
+            if (item.fileName) {
+                specRows.push(`
+                    <div class="detail-spec-row stack-row">
+                        <span class="detail-spec-label">Файл раскроя</span>
+                        <span class="detail-spec-value">${escapeHtml(formatDisplayTitle(item.fileName))}</span>
+                    </div>
+                `);
+            }
+            if (item.client) {
+                specRows.push(`
+                    <div class="detail-spec-row">
+                        <span class="detail-spec-label">Заказчик</span>
+                        <span class="detail-spec-value">${escapeHtml(item.client)}</span>
+                    </div>
+                `);
+            }
+            if (item.isLaminated) {
+                specRows.push(`
+                    <div class="detail-spec-row">
+                        <span class="detail-spec-label">Цвет профиля</span>
+                        <span class="detail-spec-value accent-lam">Ламинация (коричневый)</span>
+                    </div>
+                `);
+            }
+            if (isSash) {
+                specRows.push(`
+                    <div class="detail-spec-row">
+                        <span class="detail-spec-label">Сторона ручки</span>
+                        <span class="detail-spec-value accent-handle">${escapeHtml(handleSummary)}</span>
+                    </div>
+                `);
+            }
+            if (item.hasAluThreshold) {
+                specRows.push(`
+                    <div class="detail-spec-row">
+                        <span class="detail-spec-label">Порог</span>
+                        <span class="detail-spec-value">Алюминиевый${item.aluThresholdArticle ? ' (' + escapeHtml(item.aluThresholdArticle) + ')' : ''}</span>
+                    </div>
+                `);
+            }
+            if (item.stulps && item.stulps.length > 0) {
+                specRows.push(`
+                    <div class="detail-spec-row stack-row">
+                        <span class="detail-spec-label">Штульп</span>
+                        <span class="detail-spec-value">${escapeHtml(item.stulps.map(sh => `${sh.code}: ${formatMm(sh.cutMm)} мм${sh.article ? ' (' + sh.article + ')' : ''}`).join(', '))}</span>
+                    </div>
+                `);
+            }
+            if (modalMullionList.length > 0) {
+                const mulChips = modalMullionList.map(lbl => `<span class="detail-chip chip-mullion">${escapeHtml(lbl)}</span>`).join('');
+                specRows.push(`
+                    <div class="detail-spec-row stack-row">
+                        <span class="detail-spec-label">Импосты (${modalMullionList.length})</span>
+                        <div class="detail-chips-wrap">${mulChips}</div>
+                    </div>
+                `);
+            } else {
+                specRows.push(`
+                    <div class="detail-spec-row">
+                        <span class="detail-spec-label">Импосты</span>
+                        <span class="detail-spec-value" style="color:var(--text-muted); font-weight:600;">нет</span>
+                    </div>
+                `);
+            }
+
+            const totalBarsCount = (item.bars ? item.bars.length : 0) + (item.stulps ? item.stulps.length : 0);
 
             body.innerHTML = `
                 <div class="modal-preview-stage" id="modalPreviewStage" tabindex="0" aria-label="Увеличенное изображение изделия">
@@ -5428,32 +5853,15 @@
                     <span>Пролистайте вниз для подробной информации и штрих-кодов</span>
                 </button>
                 <div class="modal-details-section" id="modalDetailsStart">
-                <div style="font-size:0.88rem; color:var(--text-secondary); line-height:1.55;">
-                    Файл: <strong>${escapeHtml(item.fileName)}</strong><br>
-                    ${item.isLaminated ? `Цвет профиля: <strong style="color:#b8774b;">Коричневый с текстурой (ламинация)</strong><br>` : ''}
-                    ${item.client ? `Заказчик: <strong>${escapeHtml(item.client)}</strong><br>` : ''}
-                    Габариты: <strong>${formatMm(item.widthMm)} × ${formatMm(item.heightMm)} мм</strong>
-                    ${item.isOversize ? ` <span style="color:var(--accent-red); font-weight:700;">(Негабарит: ${escapeHtml(item.oversizeReasons.join(', '))})</span>` : ''}<br>
-                    ${isSash ? `Сторона ручки: <strong style="color:#f0883e;">${escapeHtml(handleSummary)}</strong><br>` : ''}
-                    ${item.hasAluThreshold ? `Порог: <strong>Алюминиевый${item.aluThresholdArticle ? ' (' + escapeHtml(item.aluThresholdArticle) + ')' : ''}</strong><br>` : ''}
-                    ${(item.stulps && item.stulps.length > 0) ? `Штульп: <strong>${item.stulps.map(sh => `${sh.code}: ${formatMm(sh.cutMm)} мм (${sh.article || '—'})`).join(', ')}</strong><br>` : ''}
-                    Импосты: <strong style="color:var(--accent-amber);">${escapeHtml(mullionsSummary)}</strong>
-                </div>
+                <div class="detail-section-title"><span>Основные параметры</span></div>
+                <div class="detail-specs-card">${specRows.join('')}</div>
                 ${drainageHtml}
                 ${sashesBlockHtml}
-                <table class="bars-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Сторона</th>
-                            <th>Длина реза</th>
-                            <th>Дренажи</th>
-                            <th>Ручка / Импост</th>
-                            <th>Армирование</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rowsHtml}</tbody>
-                </table>
+                <div class="detail-section-title">
+                    <span>Заготовки профиля</span>
+                    <span>${totalBarsCount} шт.</span>
+                </div>
+                <div class="detail-cards-grid">${barCardsHtml}</div>
                 ${(() => {
                     const bcs = collectEntityBarcodes(item);
                     if (!bcs || bcs.length === 0) return '';
