@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.UiModeManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -69,6 +70,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "monitoring_prefs";
     private static final String KEY_SERVER_URL = "server_url";
     private static final String KEY_APP_THEME = "app_theme";
+    private static final String KEY_TV_ROTATION = "tv_rotation_deg";
+    private static final String KEY_TV_DPAD_PHYSICAL = "tv_dpad_physical";
     private static final String GITHUB_LATEST_RELEASE_API =
             "https://api.github.com/repos/ivanporud-cpu/monitoring/releases/latest";
     private static final String PERIODIC_WORK_NAME = "new_day_periodic_check";
@@ -76,7 +79,10 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA_PERMISSION = 2002;
     private String pendingScanTarget = "global";
 
+    private RotatableHostLayout rotatableHost;
     private FrameLayout rootContainer;
+    private int tvRotationDegrees = 0;
+    private boolean tvDpadPhysicalMode = false;
     private WebView webView;
     private WebView visualizerWebView;
     private boolean visualizerPageReady = false;
@@ -126,9 +132,22 @@ public class MainActivity extends Activity {
         requestNotificationPermissionIfNeeded();
         scheduleBackgroundNewDayCheck();
 
+        tvRotationDegrees = isAndroidTvDevice ? normalizeTvRotation(prefs.getInt(KEY_TV_ROTATION, 0)) : 0;
+        tvDpadPhysicalMode = isAndroidTvDevice && prefs.getBoolean(KEY_TV_DPAD_PHYSICAL, false);
+
+        rotatableHost = new RotatableHostLayout(this);
+        rotatableHost.setBackgroundColor(startBgColor);
+
         rootContainer = new FrameLayout(this);
         rootContainer.setBackgroundColor(startBgColor);
-        setContentView(rootContainer);
+        rootContainer.setClipChildren(false);
+        rootContainer.setClipToPadding(false);
+        rotatableHost.addView(rootContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        rotatableHost.setRotationDegrees(tvRotationDegrees);
+        setContentView(rotatableHost);
 
         webView = new WebView(this);
         webView.setBackgroundColor(startBgColor);
@@ -534,6 +553,9 @@ public class MainActivity extends Activity {
                 controller.setAppearanceLightStatusBars(!isDark);
                 controller.setAppearanceLightNavigationBars(!isDark);
             }
+            if (rotatableHost != null) {
+                rotatableHost.setBackgroundColor(barColor);
+            }
             if (rootContainer != null) {
                 rootContainer.setBackgroundColor(barColor);
             }
@@ -904,6 +926,29 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public int getTvRotation() {
+            return tvRotationDegrees;
+        }
+
+        @JavascriptInterface
+        public void setTvRotation(final int degrees) {
+            applyTvRotation(degrees, true);
+        }
+
+        @JavascriptInterface
+        public boolean isTvDpadPhysical() {
+            return tvDpadPhysicalMode;
+        }
+
+        @JavascriptInterface
+        public void setTvDpadPhysical(final boolean physical) {
+            tvDpadPhysicalMode = physical;
+            if (prefs != null) {
+                prefs.edit().putBoolean(KEY_TV_DPAD_PHYSICAL, physical).apply();
+            }
+        }
+
+        @JavascriptInterface
         public void showSoftKeyboard() {
             showSoftKeyboardForView(webView);
         }
@@ -1228,7 +1273,7 @@ public class MainActivity extends Activity {
                 }
                 if (tvAction != null) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                        final String actionToSend = tvAction;
+                        final String actionToSend = mapDpadActionForRotation(tvAction);
                         targetWv.evaluateJavascript(
                                 "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
                                 null
@@ -1277,6 +1322,144 @@ public class MainActivity extends Activity {
         } else {
             lastBackPressMs = now;
             Toast.makeText(this, "Нажмите «Назад» ещё раз для выхода", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ==================== ПОВОРОТ ЭКРАНА ДЛЯ РЕЖИМА ANDROID TV ====================
+
+    private int normalizeTvRotation(int deg) {
+        int d = ((deg % 360) + 360) % 360;
+        if (d == 90 || d == 180 || d == 270) {
+            return d;
+        }
+        return 0;
+    }
+
+    private void applyTvRotation(int degrees, boolean saveToPrefs) {
+        final int norm = normalizeTvRotation(degrees);
+        tvRotationDegrees = norm;
+        if (saveToPrefs && prefs != null) {
+            prefs.edit().putInt(KEY_TV_ROTATION, norm).apply();
+        }
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (rotatableHost != null) {
+                rotatableHost.setRotationDegrees(norm);
+            }
+            if (isAndroidTvDevice) {
+                final boolean isVisVisible = (visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE);
+                final WebView activeWv = isVisVisible ? visualizerWebView : webView;
+                if (activeWv != null) {
+                    activeWv.requestFocus();
+                }
+            }
+            final String js = "if (window.__onTvRotationChanged) window.__onTvRotationChanged(" + norm + ");";
+            if (webView != null) {
+                webView.evaluateJavascript(js, null);
+            }
+            if (visualizerWebView != null) {
+                visualizerWebView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private String mapDpadActionForRotation(String action) {
+        if (action == null || tvRotationDegrees == 0 || !tvDpadPhysicalMode) {
+            // При вертикально повешенном ТВ пульт держат вертикально, а DOM внутри повёрнутого WebView
+            // уже ориентирован сверху вниз — поэтому up/down/left/right совпадают с реальными сторонами экрана.
+            return action;
+        }
+        if (tvRotationDegrees == 90) {
+            switch (action) {
+                case "up": return "left";
+                case "right": return "up";
+                case "down": return "right";
+                case "left": return "down";
+                default: return action;
+            }
+        } else if (tvRotationDegrees == 270) {
+            switch (action) {
+                case "up": return "right";
+                case "right": return "down";
+                case "down": return "left";
+                case "left": return "up";
+                default: return action;
+            }
+        } else if (tvRotationDegrees == 180) {
+            switch (action) {
+                case "up": return "down";
+                case "down": return "up";
+                case "left": return "right";
+                case "right": return "left";
+                default: return action;
+            }
+        }
+        return action;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (rotatableHost != null) {
+            rotatableHost.requestLayout();
+        }
+    }
+
+    private class RotatableHostLayout extends FrameLayout {
+        private int rotationDeg = 0;
+
+        public RotatableHostLayout(Context context) {
+            super(context);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        public void setRotationDegrees(int deg) {
+            int norm = normalizeTvRotation(deg);
+            if (this.rotationDeg == norm) {
+                return;
+            }
+            this.rotationDeg = norm;
+            requestLayout();
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int pw = MeasureSpec.getSize(widthMeasureSpec);
+            int ph = MeasureSpec.getSize(heightMeasureSpec);
+            setMeasuredDimension(pw, ph);
+            boolean swapped = (rotationDeg == 90 || rotationDeg == 270);
+            int cw = swapped ? ph : pw;
+            int ch = swapped ? pw : ph;
+            int cWSpec = MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY);
+            int cHSpec = MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY);
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() != GONE) {
+                    child.measure(cWSpec, cHSpec);
+                }
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int pw = right - left;
+            int ph = bottom - top;
+            boolean swapped = (rotationDeg == 90 || rotationDeg == 270);
+            int cw = swapped ? ph : pw;
+            int ch = swapped ? pw : ph;
+            int cLeft = (pw - cw) / 2;
+            int cTop = (ph - ch) / 2;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() != GONE) {
+                    child.layout(cLeft, cTop, cLeft + cw, cTop + ch);
+                    child.setPivotX(cw / 2f);
+                    child.setPivotY(ch / 2f);
+                    child.setRotation((float) rotationDeg);
+                }
+            }
         }
     }
 }
