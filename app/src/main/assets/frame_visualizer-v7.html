@@ -946,13 +946,19 @@
         }
 
         .modal-head {
-            padding: 12px 18px;
+            padding: 12px 16px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
             flex-shrink: 0;
+        }
+        .modal-head #modalTitle {
+            min-width: 0;
+            flex: 1;
+            line-height: 1.3;
+            word-break: break-word;
         }
 
         .modal-body {
@@ -1566,17 +1572,26 @@
         /* ==================== КНОПКА И ОКНО «СООБЩИТЬ О ПРОБЛЕМЕ» ==================== */
         .modal-head-actions {
             display: flex;
-            align-items: center;
-            gap: 8px;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
             flex-shrink: 0;
-            flex-wrap: wrap;
+            min-width: 148px;
+        }
+        .modal-head-actions .btn {
+            width: 100%;
+            justify-content: center;
+            text-align: center;
+            white-space: nowrap;
+            padding: 6px 12px;
+            font-size: 0.82rem;
         }
         .btn-report-issue {
             background: rgba(248, 81, 73, 0.16);
             color: #ff7b72;
             border: 1px solid rgba(248, 81, 73, 0.55);
-            padding: 5px 11px;
-            font-size: 0.84rem;
+            padding: 6px 12px;
+            font-size: 0.82rem;
             font-weight: 700;
         }
         .btn-report-issue:hover {
@@ -1836,8 +1851,8 @@
             <div class="modal-head">
                 <strong id="modalTitle">Детали изделия</strong>
                 <div class="modal-head-actions">
-                    <button class="btn btn-report-issue" id="reportIssueBtn" type="button">🚨 Сообщить о проблеме</button>
-                    <button class="btn" id="closeModalBtn" type="button" style="padding:5px 10px;">Закрыть</button>
+                    <button class="btn" id="closeModalBtn" type="button">Закрыть</button>
+                    <button class="btn btn-report-issue" id="reportIssueBtn" type="button">Сообщить об ошибке</button>
                 </div>
             </div>
             <div class="modal-body" id="modalBody"></div>
@@ -1853,48 +1868,20 @@
         </div>
     </div>
 
-        <div class="issue-modal-backdrop" id="issueReportModal" role="dialog" aria-modal="true" aria-labelledby="issueModalTitle">
+    <div class="issue-modal-backdrop" id="issueReportModal" role="dialog" aria-modal="true" aria-labelledby="issueModalTitle">
         <div class="issue-modal-box">
             <div class="issue-modal-head">
-                <strong id="issueModalTitle">🚨 Сообщить о проблеме с изделием</strong>
+                <strong id="issueModalTitle">Сообщить об ошибке</strong>
                 <button class="btn" id="closeIssueModalBtn" type="button" style="padding:4px 10px;">Закрыть</button>
             </div>
             <div class="issue-item-summary" id="issueItemSummary"></div>
             <div>
-                <label class="issue-field-label" for="issueCategorySelect">Тип проблемы:</label>
-                <select class="select-input" id="issueCategorySelect" style="width:100%;">
-                    <option value="drawing_error">📐 Ошибка чертежа / размеров</option>
-                    <option value="profile">🧱 Проблема с профилем / армированием</option>
-                    <option value="hardware">🔩 Ошибка фурнитуры / открывания</option>
-                    <option value="glass">🪟 Проблема со стеклопакетом / штапиком</option>
-                    <option value="defect">⚠ Брак / повреждение изделия</option>
-                    <option value="missing">📦 Нехватка комплектующих</option>
-                    <option value="other">💬 Другая проблема</option>
-                </select>
-            </div>
-            <div>
-                <span class="issue-field-label">Быстрый выбор причины (нажмите, чтобы добавить):</span>
-                <div class="issue-presets" id="issuePresets">
-                    <button type="button" class="issue-preset-chip" data-text="Неверные размеры изделия">Неверные размеры</button>
-                    <button type="button" class="issue-preset-chip" data-text="Неверная сторона / высота ручки">Ошибка ручки</button>
-                    <button type="button" class="issue-preset-chip" data-text="Ошибка расположения или размера импоста">Ошибка импоста</button>
-                    <button type="button" class="issue-preset-chip" data-text="Ошибка фрезеровки дренажа">Ошибка дренажа</button>
-                    <button type="button" class="issue-preset-chip" data-text="Брак профиля или повреждения на изделии">Брак профиля</button>
-                    <button type="button" class="issue-preset-chip" data-text="Не хватает детали / комплектующих">Не хватает детали</button>
-                </div>
-            </div>
-            <div>
-                <label class="issue-field-label" for="issueDescriptionInput">Описание проблемы *:</label>
-                <textarea class="issue-textarea" id="issueDescriptionInput" placeholder="Опишите, что не так с этим изделием (что заметили, где ошибка)..."></textarea>
-            </div>
-            <div>
-                <label class="issue-field-label" for="issueReporterInput">Кто сообщает (ФИО / участок):</label>
-                <input type="text" class="search-input" id="issueReporterInput" style="width:100%;" placeholder="Ваше имя (подставляется автоматически)">
+                <label class="issue-field-label" for="issueDescriptionInput">Сообщение:</label>
+                <textarea class="issue-textarea" id="issueDescriptionInput" style="min-height:130px;" placeholder="Опишите ошибку по этому заказу..."></textarea>
             </div>
             <div class="issue-status-msg" id="issueStatusMsg"></div>
             <div class="issue-modal-footer">
-                <button class="btn" id="cancelIssueBtn" type="button">Отмена</button>
-                <button class="btn btn-primary" id="submitIssueBtn" type="button">📨 Отправить инженеру</button>
+                <button class="btn btn-primary" id="submitIssueBtn" type="button" style="width:100%; justify-content:center;">Отправить</button>
             </div>
         </div>
     </div>
@@ -5687,15 +5674,29 @@
                 if (authRaw) {
                     const a = JSON.parse(authRaw);
                     if (a && typeof a === 'object') {
-                        name = a.employeeName || [a.lastName, a.firstName].filter(Boolean).join(' ') || '';
+                        name = a.employee_name
+                            || [a.last_name, a.first_name].filter(Boolean).join(' ')
+                            || a.employeeName
+                            || [a.lastName, a.firstName].filter(Boolean).join(' ')
+                            || '';
                         department = a.department || '';
                     }
+                }
+                if (!name && currentExternalMeta && currentExternalMeta.reporterName) {
+                    name = currentExternalMeta.reporterName;
+                }
+                if (!department && currentExternalMeta && currentExternalMeta.reporterDepartment) {
+                    department = currentExternalMeta.reporterDepartment;
                 }
                 if (!name) {
                     name = localStorage.getItem('monitoring_feedback_author') || '';
                 }
             } catch (e) {}
-            return { name: String(name || '').trim(), department: String(department || '').trim(), clientId: String(clientId || '').trim() };
+            return {
+                name: String(name || '').trim(),
+                department: String(department || '').trim(),
+                clientId: String(clientId || '').trim()
+            };
         }
 
         function openIssueReportModal(triggerEl) {
@@ -5712,26 +5713,23 @@
                 : (isCombined ? 'Изделие (рама + створка)' : 'Рама');
             const bcs = collectEntityBarcodes(item);
             const mainBarcode = (bcs && bcs.length > 0) ? bcs[0].code : (item.barcodeCode || '');
+            const orderNoStr = String(item.orderNo || '').trim();
 
             const summaryEl = document.getElementById('issueItemSummary');
             if (summaryEl) {
                 summaryEl.innerHTML =
-                    `<strong>${escapeHtml(kindTitle)}</strong> • Заказ № <strong>${escapeHtml(item.orderNo || '—')}</strong>` +
+                    `<strong>${escapeHtml(kindTitle)}</strong> • Заказ № <strong>${escapeHtml(orderNoStr || '—')}</strong>` +
                     `${item.itemNo ? ` / изд. <strong>${escapeHtml(item.itemNo)}</strong>` : ''}<br>` +
                     `Габариты: <strong>${formatMm(item.widthMm)} × ${formatMm(item.heightMm)} мм</strong>` +
-                    `${mainBarcode ? ` • Штрихкод: <strong>${escapeHtml(mainBarcode)}</strong>` : ''}<br>` +
-                    `Файл: <strong>${escapeHtml(item.fileName || '—')}</strong>` +
-                    `${currentExternalMeta.lineName ? ` • Линия: <strong>${escapeHtml(currentExternalMeta.lineName)}</strong>` : ''}` +
-                    `${currentExternalMeta.shiftDate ? ` • Смена: <strong>${escapeHtml(currentExternalMeta.shiftDate)}</strong>` : ''}`;
+                    `${mainBarcode ? ` • Штрихкод: <strong>${escapeHtml(mainBarcode)}</strong>` : ''}`;
             }
 
-            const prof = getSavedReporterProfile();
-            const repInput = document.getElementById('issueReporterInput');
-            if (repInput && !repInput.value.trim() && prof.name) {
-                repInput.value = prof.name;
-            }
+            const orderPrefix = orderNoStr ? `Заказ № ${orderNoStr}: ` : '';
             const descInput = document.getElementById('issueDescriptionInput');
-            if (descInput) descInput.value = '';
+            if (descInput) {
+                descInput.value = orderPrefix;
+                descInput.dataset.orderPrefix = orderPrefix;
+            }
             const statusEl = document.getElementById('issueStatusMsg');
             if (statusEl) {
                 statusEl.textContent = '';
@@ -5740,15 +5738,20 @@
             const submitBtn = document.getElementById('submitIssueBtn');
             if (submitBtn) {
                 submitBtn.disabled = false;
-                submitBtn.textContent = '📨 Отправить инженеру';
+                submitBtn.textContent = 'Отправить';
             }
 
             modal.classList.add('open');
             if (isTvModeActive()) {
-                const firstChip = modal.querySelector('.issue-preset-chip');
-                setTvFocus(firstChip || document.getElementById('issueCategorySelect'), false);
+                setTvFocus(descInput || submitBtn, false);
             } else if (descInput) {
-                setTimeout(() => descInput.focus(), 60);
+                setTimeout(() => {
+                    descInput.focus();
+                    try {
+                        const len = descInput.value.length;
+                        descInput.setSelectionRange(len, len);
+                    } catch (e) {}
+                }, 60);
             }
         }
 
@@ -5798,18 +5801,22 @@
 
         async function submitProductIssueReport() {
             if (!currentModalItem) return;
-            const catEl = document.getElementById('issueCategorySelect');
             const descEl = document.getElementById('issueDescriptionInput');
-            const repEl = document.getElementById('issueReporterInput');
             const statusEl = document.getElementById('issueStatusMsg');
             const submitBtn = document.getElementById('submitIssueBtn');
 
-            const description = String(descEl ? descEl.value : '').trim();
-            if (!description) {
+            const rawDescription = String(descEl ? descEl.value : '').trim();
+            const prefixTrimmed = String(descEl && descEl.dataset.orderPrefix ? descEl.dataset.orderPrefix : '').trim();
+            const meaningfulText = prefixTrimmed && rawDescription.startsWith(prefixTrimmed)
+                ? rawDescription.slice(prefixTrimmed.length).trim()
+                : rawDescription;
+
+            if (!meaningfulText) {
                 if (statusEl) {
-                    statusEl.textContent = '⚠ Опишите проблему или выберите быструю причину выше';
+                    statusEl.textContent = 'Введите текст сообщения об ошибке';
                     statusEl.className = 'issue-status-msg err';
                 }
+                if (descEl) descEl.focus();
                 return;
             }
 
@@ -5822,17 +5829,14 @@
             const bcs = collectEntityBarcodes(item);
             const mainBarcode = (bcs && bcs.length > 0) ? bcs[0].code : (item.barcodeCode || '');
             const prof = getSavedReporterProfile();
-            const reporterName = String(repEl ? repEl.value : '').trim() || prof.name || 'Сотрудник';
-            if (reporterName && reporterName !== 'Сотрудник') {
-                try { localStorage.setItem('monitoring_feedback_author', reporterName); } catch (e) {}
-            }
+            const reporterName = prof.name || 'Сотрудник';
 
             const issueId = 'iss_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
             const issuePayload = {
                 id: issueId,
                 created_at: new Date().toISOString(),
-                category: catEl ? catEl.value : 'other',
-                description: description,
+                category: 'other',
+                description: rawDescription,
                 order_number: String(item.orderNo || ''),
                 product_name: `${kindTitle}${item.itemNo ? ' #' + item.itemNo : ''} (${formatMm(item.widthMm)}×${formatMm(item.heightMm)} мм)`,
                 barcode: String(mainBarcode || ''),
@@ -5858,7 +5862,7 @@
 
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = '⏳ Отправка...';
+                submitBtn.textContent = 'Отправка...';
             }
             if (statusEl) {
                 statusEl.textContent = 'Отправляем сообщение на сервер...';
@@ -5870,7 +5874,7 @@
 
             // 1. Локальный сервер /api/issues/report
             const localBase = normalizeServerUrl(currentExternalMeta.serverUrl || serverBaseUrl || getDefaultServerUrl());
-            if (localBase && /^https?:\/\//i.test(localBase) && !/localhost:?\d*$/i.test(localBase) || (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+            if ((localBase && /^https?:\/\//i.test(localBase) && !/localhost:?\d*$/i.test(localBase)) || (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
                 try {
                     const ctrl = new AbortController();
                     const timer = setTimeout(() => ctrl.abort(), 3500);
@@ -5920,18 +5924,18 @@
 
             if (sent) {
                 if (statusEl) {
-                    statusEl.textContent = '✅ Сообщение отправлено! Инженер увидит его во вкладке «Проблемы изделий».';
+                    statusEl.textContent = 'Сообщение отправлено!';
                     statusEl.className = 'issue-status-msg ok';
                 }
-                showTvToast('✅ Проблема отправлена инженеру');
-                setTimeout(() => closeIssueReportModal(), 1150);
+                showTvToast('Сообщение отправлено');
+                setTimeout(() => closeIssueReportModal(), 1050);
             } else {
                 if (submitBtn) {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = '📨 Повторить отправку';
+                    submitBtn.textContent = 'Повторить отправку';
                 }
                 if (statusEl) {
-                    statusEl.textContent = '❌ Не удалось отправить: ' + (lastErr || 'нет связи с сервером');
+                    statusEl.textContent = 'Не удалось отправить: ' + (lastErr || 'нет связи с сервером');
                     statusEl.className = 'issue-status-msg err';
                 }
             }
@@ -5939,21 +5943,9 @@
 
         document.getElementById('reportIssueBtn').addEventListener('click', e => openIssueReportModal(e.currentTarget));
         document.getElementById('closeIssueModalBtn').addEventListener('click', closeIssueReportModal);
-        document.getElementById('cancelIssueBtn').addEventListener('click', closeIssueReportModal);
         document.getElementById('submitIssueBtn').addEventListener('click', submitProductIssueReport);
         document.getElementById('issueReportModal').addEventListener('click', e => {
             if (e.target.id === 'issueReportModal') closeIssueReportModal();
-        });
-        document.querySelectorAll('#issuePresets .issue-preset-chip').forEach(chip => {
-            chip.addEventListener('click', () => {
-                const ta = document.getElementById('issueDescriptionInput');
-                const txt = chip.getAttribute('data-text') || chip.textContent || '';
-                if (!ta || !txt) return;
-                const cur = ta.value.trim();
-                if (!cur) ta.value = txt;
-                else if (!cur.toLowerCase().includes(txt.toLowerCase())) ta.value = cur + '. ' + txt;
-                showTvToast('Добавлено: ' + chip.textContent);
-            });
         });
 
         // ==================== ЗАПУСК ИЗ ПРИЛОЖЕНИЯ МОНИТОРИНГА ====================
@@ -6184,12 +6176,12 @@
             const issueModal = document.getElementById('issueReportModal');
             if (issueModal && issueModal.classList.contains('open')) {
                 return Array.from(issueModal.querySelectorAll(
-                    '#closeIssueModalBtn, #issueCategorySelect, .issue-preset-chip, #issueDescriptionInput, #issueReporterInput, #cancelIssueBtn, #submitIssueBtn'
+                    '#closeIssueModalBtn, #issueDescriptionInput, #submitIssueBtn'
                 )).filter(isElementFocusableVisible);
             }
             const detailModal = document.getElementById('detailModal');
             if (detailModal && detailModal.classList.contains('open')) {
-                return Array.from(detailModal.querySelectorAll('#reportIssueBtn, #closeModalBtn, #modalPreviewStage, #modalScrollHintBtn, .barcode-card[tabindex="0"]'))
+                return Array.from(detailModal.querySelectorAll('#closeModalBtn, #reportIssueBtn, #modalPreviewStage, #modalScrollHintBtn, .barcode-card[tabindex="0"]'))
                     .filter(isElementFocusableVisible);
             }
             const selector = [
