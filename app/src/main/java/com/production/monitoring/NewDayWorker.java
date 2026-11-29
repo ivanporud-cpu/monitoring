@@ -302,10 +302,35 @@ public class NewDayWorker extends Worker {
         }
     }
 
+    private static void ensureYandexParentFolderSilent(String remotePath, String token) {
+        if (remotePath == null || token == null) return;
+        int lastSlash = remotePath.lastIndexOf('/');
+        if (lastSlash <= 5) return;
+        String parentDir = remotePath.substring(0, lastSlash);
+        if (parentDir.isEmpty() || "app:".equals(parentDir)) return;
+        HttpURLConnection conn = null;
+        try {
+            String encodedDir = URLEncoder.encode(parentDir, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+            URL url = new URL(YANDEX_API_BASE + "?path=" + encodedDir);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("PUT");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestProperty("Authorization", "OAuth " + token.trim());
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setFixedLengthStreamingMode(0);
+            conn.getResponseCode();
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     public static void uploadYandexStringOrThrow(String remotePath, String content, String token) throws IOException {
         if (token == null || token.trim().isEmpty()) {
             throw new IOException("Не настроено подключение к удалённому серверу");
         }
+        ensureYandexParentFolderSilent(remotePath, token);
         String encodedPath = URLEncoder.encode(remotePath, "UTF-8").replace("%3A", ":").replace("%2F", "/");
         String metaUrl = YANDEX_API_BASE + "/upload?path=" + encodedPath + "&overwrite=true";
 
@@ -683,6 +708,7 @@ public class NewDayWorker extends Worker {
         }
 
         prefs.edit().putString(KEY_PENDING_DAYS, pending.toString()).apply();
+        appendNotificationHistory(prefs, newEvents);
 
         int count = pending.length();
         if (count == 0) return;
@@ -998,6 +1024,43 @@ public class NewDayWorker extends Worker {
                 .remove(KEY_LAST_ALERT_MS)
                 .apply();
         NotificationManagerCompat.from(ctx).cancel(NOTIFICATION_ID);
+    }
+
+    public static void appendNotificationHistory(SharedPreferences prefs, List<NewDayEvent> events) {
+        if (prefs == null || events == null || events.isEmpty()) return;
+        try {
+            String raw = prefs.getString(MainActivity.KEY_NOTIF_HISTORY, "[]");
+            JSONArray existing = new JSONArray(raw != null ? raw : "[]");
+            JSONArray updated = new JSONArray();
+            Set<String> seenIds = new HashSet<>();
+
+            for (NewDayEvent ev : events) {
+                if (ev == null) continue;
+                String folder = ev.folderName != null ? ev.folderName.trim() : "";
+                String id = "day_" + ev.lineIdx + "_" + folder + "_" + (ev.ts / 60000L);
+                if (seenIds.contains(id)) continue;
+                seenIds.add(id);
+                JSONObject item = new JSONObject();
+                item.put("id", id);
+                item.put("title", "Новая смена: " + (ev.lineName != null ? ev.lineName : "Линия"));
+                item.put("body", "Появилась смена " + folder);
+                item.put("kind", "new_day");
+                item.put("ts", ev.ts > 0 ? ev.ts : System.currentTimeMillis());
+                updated.put(item);
+            }
+
+            for (int i = 0; i < existing.length() && updated.length() < 100; i++) {
+                JSONObject prev = existing.optJSONObject(i);
+                if (prev == null) continue;
+                String pid = prev.optString("id", "");
+                if (!pid.isEmpty() && seenIds.contains(pid)) continue;
+                if (!pid.isEmpty()) seenIds.add(pid);
+                updated.put(prev);
+            }
+
+            prefs.edit().putString(MainActivity.KEY_NOTIF_HISTORY, updated.toString()).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     private static String joinStrings(String delimiter, List<String> items) {

@@ -85,10 +85,15 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private String cachedHtml;
     private String cachedVisualizerHtml;
+    public static final String KEY_NOTIF_HISTORY = "notification_history_json";
+
     private String activeBaseUrl = "";
     private long lastBackPressMs = 0L;
     private int pendingOpenLineIdx = -1;
     private boolean isAndroidTvDevice = false;
+    private volatile String pendingUpdateApkUrl = "";
+    private volatile String pendingUpdateTag = "";
+    private volatile String pendingUpdateNotes = "";
 
     private final AtomicBoolean isAutoDiscovering = new AtomicBoolean(false);
     private volatile long lastAutoDiscoveryMs = 0L;
@@ -209,8 +214,25 @@ public class MainActivity extends Activity {
 
     // ==================== ВСТРОЕННЫЙ ВИЗУАЛИЗАТОР ЧЕРТЕЖЕЙ ====================
 
+    private boolean resolveVisualizerDarkTheme(String payloadJson) {
+        String theme = prefs != null ? prefs.getString(KEY_APP_THEME, "light") : "light";
+        if (payloadJson != null && !payloadJson.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(payloadJson);
+                String t = obj.optString("theme", "");
+                if ("light".equals(t) || "dark".equals(t)) {
+                    theme = t;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return "dark".equals(theme);
+    }
+
     private void showVisualizerOverlay(final String payloadJson) {
         pendingVisualizerPayload = payloadJson != null ? payloadJson : "";
+        final boolean visDark = resolveVisualizerDarkTheme(pendingVisualizerPayload);
+        final int visBgColor = Color.parseColor(visDark ? "#0d1117" : "#F2F2F2");
 
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -220,8 +242,7 @@ public class MainActivity extends Activity {
                     cachedVisualizerHtml = readAssetHtml("frame_visualizer-v7.html");
                 }
                 visualizerWebView = new WebView(MainActivity.this);
-                boolean visDark = "dark".equals(prefs.getString(KEY_APP_THEME, "light"));
-                visualizerWebView.setBackgroundColor(Color.parseColor(visDark ? "#0d1117" : "#F2F2F2"));
+                visualizerWebView.setBackgroundColor(visBgColor);
                 configureWebViewSettings(visualizerWebView);
                 if (isAndroidTvDevice) {
                     visualizerWebView.setFocusable(true);
@@ -241,6 +262,9 @@ public class MainActivity extends Activity {
                                         "}",
                                 null
                         );
+                        if (isAndroidTvDevice) {
+                            view.requestFocus();
+                        }
                     }
                 });
                 visualizerWebView.setWebChromeClient(new WebChromeClient());
@@ -253,9 +277,16 @@ public class MainActivity extends Activity {
                 String base = (activeBaseUrl != null && !activeBaseUrl.isEmpty()) ? activeBaseUrl : "http://localhost/";
                 visualizerPageReady = false;
                 visualizerWebView.loadDataWithBaseURL(base, cachedVisualizerHtml, "text/html", "UTF-8", base);
+                if (isAndroidTvDevice) {
+                    visualizerWebView.requestFocus();
+                }
             } else {
+                visualizerWebView.setBackgroundColor(visBgColor);
                 visualizerWebView.setVisibility(View.VISIBLE);
                 visualizerWebView.bringToFront();
+                if (isAndroidTvDevice) {
+                    visualizerWebView.requestFocus();
+                }
                 if (visualizerPageReady) {
                     visualizerWebView.evaluateJavascript(
                             "if (window.loadExternalCsvData && window.AndroidVisualizer) {" +
@@ -274,6 +305,9 @@ public class MainActivity extends Activity {
             if (visualizerWebView != null) {
                 visualizerWebView.setVisibility(View.GONE);
             }
+            if (isAndroidTvDevice && webView != null) {
+                webView.requestFocus();
+            }
         });
     }
 
@@ -286,6 +320,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void close() {
             hideVisualizerOverlay();
+        }
+
+        @JavascriptInterface
+        public boolean reportIssue(final String issueJson) {
+            if (issueJson == null || issueJson.trim().isEmpty()) return false;
+            final String token = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, NewDayWorker.DEFAULT_YANDEX_TOKEN);
+            if (token == null || token.trim().isEmpty()) return false;
+            String issueId = "iss_" + System.currentTimeMillis();
+            try {
+                JSONObject obj = new JSONObject(issueJson);
+                String parsedId = obj.optString("id", "").trim();
+                if (!parsedId.isEmpty()) issueId = parsedId.replaceAll("[^a-zA-Z0-9_-]", "");
+            } catch (Exception ignored) {
+            }
+            final String finalId = issueId;
+            final String effectiveToken = token.trim();
+            new Thread(() -> {
+                try {
+                    NewDayWorker.uploadYandexStringOrThrow("app:/issues/" + finalId + ".json", issueJson, effectiveToken);
+                } catch (Exception firstErr) {
+                    try {
+                        NewDayWorker.uploadYandexStringOrThrow("app:/issues__" + finalId + ".json", issueJson, effectiveToken);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }).start();
+            return true;
         }
     }
 
@@ -580,13 +641,37 @@ public class MainActivity extends Activity {
                     return;
                 }
 
+                String rawBody = json.optString("body", "").trim();
+                if (rawBody.length() > 1600) {
+                    rawBody = rawBody.substring(0, 1600) + "...";
+                }
+                final String finalChangelog = rawBody.isEmpty()
+                        ? "• Улучшена стабильность работы и исправлены ошибки"
+                        : rawBody;
                 final String finalApkUrl = apkUrl;
                 final String finalTag = tagName;
+                pendingUpdateApkUrl = finalApkUrl;
+                pendingUpdateTag = finalTag;
+                pendingUpdateNotes = finalChangelog;
+
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    // Показываем плашку обновления со списком изменений в основном интерфейсе
+                    if (webView != null) {
+                        String jsCall = "if (window.__showAppUpdateBanner) window.__showAppUpdateBanner("
+                                + JSONObject.quote(finalTag) + ", "
+                                + JSONObject.quote(finalChangelog) + ", "
+                                + JSONObject.quote(finalApkUrl) + ");";
+                        webView.evaluateJavascript(jsCall, null);
+                    }
+                    // Диалог со списком изменений (при ручной проверке и при автообнаружении)
+                    String dialogMsg = "Текущая версия: v" + getCurrentVersionName()
+                            + "\nНовая версия: " + finalTag
+                            + "\n\nЧто нового:\n" + finalChangelog
+                            + "\n\nСкачать и установить сейчас?";
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Доступно обновление " + finalTag)
-                            .setMessage("Текущая версия: v" + getCurrentVersionName() + "\nНовая версия: " + finalTag + "\n\nСкачать и установить сейчас?")
+                            .setMessage(dialogMsg)
                             .setPositiveButton("Обновить", (d, w) -> downloadAndInstallApk(finalApkUrl))
                             .setNegativeButton("Позже", null)
                             .show();
@@ -877,6 +962,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void startPendingAppUpdate() {
+            final String url = pendingUpdateApkUrl;
+            if (url != null && !url.isEmpty()) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        downloadAndInstallApk(url);
+                    }
+                });
+            } else {
+                checkForAppUpdate(true);
+            }
+        }
+
+        @JavascriptInterface
+        public String getNotificationHistory() {
+            return prefs.getString(KEY_NOTIF_HISTORY, "[]");
+        }
+
+        @JavascriptInterface
+        public void clearNotificationHistory() {
+            prefs.edit().putString(KEY_NOTIF_HISTORY, "[]").apply();
+        }
+
+        @JavascriptInterface
         public void onServerUnreachable() {
             if (NewDayWorker.isWifiOrLanConnected(MainActivity.this)) {
                 silentDiscoverServer(true);
@@ -1077,53 +1186,56 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (isAndroidTvDevice && webView != null
-                && (visualizerWebView == null || visualizerWebView.getVisibility() != View.VISIBLE)) {
-            int code = event.getKeyCode();
-            String tvAction = null;
-            switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP:
-                    tvAction = "up";
-                    break;
-                case KeyEvent.KEYCODE_DPAD_DOWN:
-                    tvAction = "down";
-                    break;
-                case KeyEvent.KEYCODE_DPAD_LEFT:
-                    tvAction = "left";
-                    break;
-                case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    tvAction = "right";
-                    break;
-                case KeyEvent.KEYCODE_DPAD_CENTER:
-                case KeyEvent.KEYCODE_ENTER:
-                case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                    tvAction = "ok";
-                    break;
-                case KeyEvent.KEYCODE_MENU:
-                    tvAction = "menu";
-                    break;
-                case KeyEvent.KEYCODE_CHANNEL_UP:
-                case KeyEvent.KEYCODE_PAGE_UP:
-                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                    tvAction = "prev_line";
-                    break;
-                case KeyEvent.KEYCODE_CHANNEL_DOWN:
-                case KeyEvent.KEYCODE_PAGE_DOWN:
-                case KeyEvent.KEYCODE_MEDIA_NEXT:
-                    tvAction = "next_line";
-                    break;
-                default:
-                    break;
-            }
-            if (tvAction != null) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    final String actionToSend = tvAction;
-                    webView.evaluateJavascript(
-                            "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
-                            null
-                    );
+        if (isAndroidTvDevice) {
+            final boolean isVisVisible = (visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE);
+            final WebView targetWv = isVisVisible ? visualizerWebView : webView;
+            if (targetWv != null) {
+                int code = event.getKeyCode();
+                String tvAction = null;
+                switch (code) {
+                    case KeyEvent.KEYCODE_DPAD_UP:
+                        tvAction = "up";
+                        break;
+                    case KeyEvent.KEYCODE_DPAD_DOWN:
+                        tvAction = "down";
+                        break;
+                    case KeyEvent.KEYCODE_DPAD_LEFT:
+                        tvAction = "left";
+                        break;
+                    case KeyEvent.KEYCODE_DPAD_RIGHT:
+                        tvAction = "right";
+                        break;
+                    case KeyEvent.KEYCODE_DPAD_CENTER:
+                    case KeyEvent.KEYCODE_ENTER:
+                    case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                        tvAction = "ok";
+                        break;
+                    case KeyEvent.KEYCODE_MENU:
+                        tvAction = "menu";
+                        break;
+                    case KeyEvent.KEYCODE_CHANNEL_UP:
+                    case KeyEvent.KEYCODE_PAGE_UP:
+                    case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                        tvAction = "prev_line";
+                        break;
+                    case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                    case KeyEvent.KEYCODE_PAGE_DOWN:
+                    case KeyEvent.KEYCODE_MEDIA_NEXT:
+                        tvAction = "next_line";
+                        break;
+                    default:
+                        break;
                 }
-                return true;
+                if (tvAction != null) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        final String actionToSend = tvAction;
+                        targetWv.evaluateJavascript(
+                                "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
+                                null
+                        );
+                    }
+                    return true;
+                }
             }
         }
         return super.dispatchKeyEvent(event);
@@ -1132,7 +1244,15 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE) {
-            hideVisualizerOverlay();
+            visualizerWebView.evaluateJavascript(
+                    "(window.closeTopModalIfOpen && window.closeTopModalIfOpen()) ? '1' : '0'",
+                    val -> {
+                        if ("\"1\"".equals(val) || "1".equals(val)) {
+                            return;
+                        }
+                        hideVisualizerOverlay();
+                    }
+            );
             return;
         }
         if (webView != null) {
