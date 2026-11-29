@@ -1620,6 +1620,37 @@
             opacity: 1;
             transform: translateY(0);
         }
+        .tv-rot-btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .tv-rot-btn {
+            flex: 1 1 130px;
+            background: var(--bg-muted);
+            color: var(--text-primary);
+            border: 1px solid var(--border-input);
+            font-weight: 700;
+        }
+        .tv-rot-btn.active {
+            background: #2563eb !important;
+            color: #ffffff !important;
+            border-color: #38bdf8 !important;
+            box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+        }
+        html.tv-mode.tv-portrait .brand-logo-wrap {
+            width: 7.4rem;
+            height: 7.4rem;
+            padding: 0.35rem;
+        }
+        html.tv-mode.tv-portrait .header-inner {
+            min-height: 7.6rem;
+        }
+        html.tv-mode.tv-portrait .blocks-grid {
+            grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)) !important;
+            gap: 0.9rem;
+        }
 
         /* ==================== ЭКРАН АВТОРИЗАЦИИ СОТРУДНИКА ==================== */
         .emp-auth-overlay {
@@ -2699,6 +2730,20 @@
                         <button class="btn btn-sm" id="scaleIncBtn" type="button">+</button>
                     </div>
                     <div class="hint">Масштаб всей страницы (50–200%). Шаг 1%.</div>
+                </div>
+
+                <div class="settings-group" id="tvOrientationSettingsGroup" style="display:none;">
+                    <label>Ориентация экрана ТВ (портретный режим)</label>
+                    <div class="tv-rot-btn-group" id="tvRotationBtnGroup">
+                        <button class="btn btn-sm tv-rot-btn" data-tv-rot="0" type="button">0° Горизонтально</button>
+                        <button class="btn btn-sm tv-rot-btn" data-tv-rot="90" type="button">90° Портрет ↻</button>
+                        <button class="btn btn-sm tv-rot-btn" data-tv-rot="270" type="button">270° Портрет ↺</button>
+                    </div>
+                    <div class="checkbox-group" id="tvDpadPhysicalWrap" style="margin-top:8px; display:none;">
+                        <input type="checkbox" id="tvDpadPhysicalCheckbox">
+                        <label for="tvDpadPhysicalCheckbox" style="font-weight: 600; margin:0; font-size:13px;">Стрелки пульта под горизонтальный ТВ (для теста без поворота ТВ)</label>
+                    </div>
+                    <div class="hint">Поворачивает весь экран и чертежи для вертикальной установки телевизора. На вертикально повешенном ТВ стрелки пульта автоматически совпадают с экраном.</div>
                 </div>
 
                 <div class="settings-section-title">Линии и уведомления</div>
@@ -5786,6 +5831,15 @@
             const cidEl = document.getElementById('clientIdDevText');
             if (cidEl) cidEl.textContent = getOrCreateClientId();
             updateEmployeeAuthSettingsLabel();
+
+            const tvOriGrp = document.getElementById('tvOrientationSettingsGroup');
+            if (tvOriGrp) {
+                const showTvOri = isTvMode();
+                tvOriGrp.style.display = showTvOri ? 'block' : 'none';
+                if (showTvOri) {
+                    updateTvRotationUi(readInitialTvRotation());
+                }
+            }
 
             if (window.AndroidApp) {
                 const srvInp = document.getElementById('apkServerUrlInput');
@@ -10355,9 +10409,99 @@
 
         window.__onTvRemoteKey = handleTvRemoteAction;
 
+        // ==================== ОРИЕНТАЦИЯ ЭКРАНА В РЕЖИМЕ ANDROID TV ====================
+        const LS_TV_ROTATION_KEY = 'monitoring_tv_rotation_deg_v1';
+        let tvRotationDeg = 0;
+
+        function normalizeTvRotationDeg(deg) {
+            const n = ((Number(deg) || 0) % 360 + 360) % 360;
+            return (n === 90 || n === 180 || n === 270) ? n : 0;
+        }
+
+        function readInitialTvRotation() {
+            if (window.AndroidApp && typeof window.AndroidApp.getTvRotation === 'function') {
+                try {
+                    return normalizeTvRotationDeg(window.AndroidApp.getTvRotation());
+                } catch (e) {}
+            }
+            try {
+                return normalizeTvRotationDeg(localStorage.getItem(LS_TV_ROTATION_KEY));
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        function updateTvRotationUi(deg) {
+            tvRotationDeg = normalizeTvRotationDeg(deg);
+            const isPortrait = (tvRotationDeg === 90 || tvRotationDeg === 270);
+            document.documentElement.classList.toggle('tv-portrait', isTvMode() && isPortrait);
+            document.querySelectorAll('#tvRotationBtnGroup .tv-rot-btn').forEach(btn => {
+                const btnDeg = normalizeTvRotationDeg(btn.getAttribute('data-tv-rot'));
+                btn.classList.toggle('active', btnDeg === tvRotationDeg);
+            });
+            const dpadWrap = document.getElementById('tvDpadPhysicalWrap');
+            const dpadCb = document.getElementById('tvDpadPhysicalCheckbox');
+            if (dpadWrap) {
+                const hasNativeDpad = !!(window.AndroidApp && typeof window.AndroidApp.setTvDpadPhysical === 'function');
+                dpadWrap.style.display = (hasNativeDpad && tvRotationDeg !== 0) ? 'flex' : 'none';
+            }
+            if (dpadCb && window.AndroidApp && typeof window.AndroidApp.isTvDpadPhysical === 'function') {
+                try {
+                    dpadCb.checked = !!window.AndroidApp.isTvDpadPhysical();
+                } catch (e) {}
+            }
+        }
+
+        function applyTvRotationFromUi(deg) {
+            const norm = normalizeTvRotationDeg(deg);
+            try { localStorage.setItem(LS_TV_ROTATION_KEY, String(norm)); } catch (e) {}
+            updateTvRotationUi(norm);
+            if (window.AndroidApp && typeof window.AndroidApp.setTvRotation === 'function') {
+                try {
+                    window.AndroidApp.setTvRotation(norm);
+                } catch (e) {}
+            }
+            setTimeout(() => {
+                try {
+                    if (typeof productionChart !== 'undefined' && productionChart) {
+                        productionChart.resize();
+                    }
+                } catch (e) {}
+                tvSyncFocusAfterUiChange();
+            }, 220);
+        }
+
+        window.__onTvRotationChanged = function(deg) {
+            updateTvRotationUi(deg);
+            setTimeout(() => {
+                try {
+                    if (typeof productionChart !== 'undefined' && productionChart) {
+                        productionChart.resize();
+                    }
+                } catch (e) {}
+                tvSyncFocusAfterUiChange();
+            }, 200);
+        };
+
         function initTvNavigation() {
             if (!isTvMode()) return;
             document.documentElement.classList.add('tv-mode');
+            updateTvRotationUi(readInitialTvRotation());
+
+            document.querySelectorAll('#tvRotationBtnGroup .tv-rot-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const deg = Number(this.getAttribute('data-tv-rot')) || 0;
+                    applyTvRotationFromUi(deg);
+                });
+            });
+            const tvDpadCbEl = document.getElementById('tvDpadPhysicalCheckbox');
+            if (tvDpadCbEl) {
+                tvDpadCbEl.addEventListener('change', function() {
+                    if (window.AndroidApp && typeof window.AndroidApp.setTvDpadPhysical === 'function') {
+                        try { window.AndroidApp.setTvDpadPhysical(!!this.checked); } catch (e) {}
+                    }
+                });
+            }
 
             // Поддержка клавиатурных стрелок / Enter / Escape в режиме TV (для пультов с HID и отладки в браузере)
             document.addEventListener('keydown', function(e) {
