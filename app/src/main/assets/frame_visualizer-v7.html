@@ -3,6 +3,57 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+        (function() {
+            var root = document.documentElement;
+            root.classList.add('no-theme-anim');
+            var theme = null;
+            try {
+                var p = new URLSearchParams(window.location.search || '');
+                var qt = p.get('theme');
+                if (qt === 'light' || qt === 'dark') theme = qt;
+            } catch (e) {}
+            if (!theme) {
+                try {
+                    if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+                        var pt = window.parent.document.documentElement.getAttribute('data-theme');
+                        if (pt === 'light' || pt === 'dark') theme = pt;
+                    }
+                } catch (e) {}
+            }
+            if (!theme) {
+                try {
+                    var st = localStorage.getItem('monitoring_theme');
+                    if (st === 'light' || st === 'dark') theme = st;
+                } catch (e) {}
+            }
+            if (!theme) theme = 'light';
+            if (theme === 'light') {
+                root.classList.add('light-theme');
+            } else {
+                root.classList.remove('light-theme');
+            }
+            root.setAttribute('data-theme', theme);
+
+            var hol = null;
+            try {
+                if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+                    var ph = window.parent.document.documentElement.getAttribute('data-holiday');
+                    if (ph) hol = ph;
+                }
+            } catch (e) {}
+            if (!hol) {
+                try {
+                    hol = localStorage.getItem('monitoring_holiday_theme')
+                        || (localStorage.getItem('monitoring_new_year_server') === 'true' ? 'new_year' : 'none');
+                } catch (e) { hol = 'none'; }
+            }
+            if (hol && hol !== 'none') {
+                root.setAttribute('data-holiday', hol);
+                root.classList.add('holiday-' + hol);
+            }
+        })();
+    </script>
     <title>Визуализатор рам, створок и изделий</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20class%3D%22%22%20viewBox%3D%220%200%20100%20100%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20aria-hidden%3D%22true%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22fav_og%22%20x1%3D%2215%25%22%20y1%3D%2210%25%22%20x2%3D%2285%25%22%20y2%3D%2290%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FEC035%22%2F%3E%3Cstop%20offset%3D%2245%25%22%20stop-color%3D%22%23FB963B%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23EA8225%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22fav_gg%22%20x1%3D%2210%25%22%20y1%3D%2210%25%22%20x2%3D%2290%25%22%20y2%3D%2290%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23B0DF65%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%2398CB56%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%236FA551%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cg%20class%3D%22brand-rays%22%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%280%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2815%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2830%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2845%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2860%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2875%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%2890%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28105%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28120%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28135%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28150%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28165%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28180%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28195%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28210%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28225%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28240%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28255%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28270%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28285%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28300%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28315%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28330%2050%2050%29%22%2F%3E%3Crect%20x%3D%2248.55%22%20y%3D%224.5%22%20width%3D%222.9%22%20height%3D%2212.2%22%20rx%3D%220.9%22%20fill%3D%22%23F69841%22%20transform%3D%22rotate%28345%2050%2050%29%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2224.8%22%20fill%3D%22none%22%20stroke%3D%22url%28%23fav_og%29%22%20stroke-width%3D%226.4%22%2F%3E%3Crect%20x%3D%2246.9%22%20y%3D%2225.5%22%20width%3D%226.2%22%20height%3D%2249%22%20fill%3D%22url%28%23fav_og%29%22%2F%3E%3Crect%20x%3D%2225.5%22%20y%3D%2246.9%22%20width%3D%2249%22%20height%3D%226.2%22%20fill%3D%22url%28%23fav_og%29%22%2F%3E%3Cpath%20d%3D%22M%2030.5%2041%20A%2021.8%2021.8%200%200%201%2048%2028.4%22%20fill%3D%22none%22%20stroke%3D%22%23FFF4C2%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.85%22%2F%3E%3Cpath%20d%3D%22M%2054.5%2034%20C%2054.5%2025.8%2060.2%2022%2068.5%2022%20L%2077.2%2022%20C%2078.2%2022%2079%2022.8%2079%2023.8%20L%2079%2034.5%20C%2079%2042.8%2073.5%2046.8%2064.5%2046.8%20L%2054.5%2046.8%20Z%22%20fill%3D%22url%28%23fav_gg%29%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%222.4%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M%2069.5%2026.2%20L%2074.8%2026.2%20L%2074.8%2031.5%22%20fill%3D%22none%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20opacity%3D%220.92%22%2F%3E%3C%2Fsvg%3E">
     <style>
@@ -47,6 +98,8 @@
             --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
         }
 
+        html.light-theme,
+        html.light-theme,
         body.light-theme {
             --bg-main: #F2F2F2;
             --bg-panel: #ffffff;
@@ -381,7 +434,9 @@
             border-color: var(--accent-blue);
             background: rgba(56, 139, 253, 0.06);
         }
+        html.light-theme .dropzone:hover,
         body.light-theme .dropzone:hover,
+        html.light-theme .dropzone.dragover,
         body.light-theme .dropzone.dragover {
             background: rgba(246, 152, 65, 0.09);
         }
@@ -641,18 +696,21 @@
             border: 1px solid rgba(163, 113, 247, 0.4);
         }
 
+        html.light-theme .kind-badge.frame-kind,
         body.light-theme .kind-badge.frame-kind {
             background: rgba(246, 152, 65, 0.16);
             color: #C96614;
             border-color: rgba(224, 122, 34, 0.4);
         }
 
+        html.light-theme .kind-badge.sash-kind,
         body.light-theme .kind-badge.sash-kind {
             background: rgba(152, 203, 86, 0.20);
             color: #4d7a32;
             border-color: rgba(111, 165, 81, 0.45);
         }
 
+        html.light-theme .kind-badge.combined-kind,
         body.light-theme .kind-badge.combined-kind {
             background: rgba(152, 203, 86, 0.22);
             color: #4d7a32;
@@ -671,11 +729,13 @@
             border-color: #8e44ad;
         }
 
+        html.light-theme .btn-back-app,
         body.light-theme .btn-back-app {
             background: #E07A22;
             border-color: #E07A22;
         }
 
+        html.light-theme .btn-back-app:hover,
         body.light-theme .btn-back-app:hover {
             background: #E07A22;
             border-color: #E07A22;
@@ -734,6 +794,7 @@
             overflow: hidden;
         }
 
+        html.light-theme .svg-stage,
         body.light-theme .svg-stage {
             background: radial-gradient(circle at 50% 44%, #f1f4f8 0%, #e2e7ee 100%);
             border-color: rgba(38, 36, 34, 0.09);
@@ -799,6 +860,7 @@
             font-weight: 700;
         }
 
+        html.light-theme .tag.handle-tag,
         body.light-theme .tag.handle-tag {
             color: #b45309;
             background: rgba(217, 119, 6, 0.14);
@@ -847,6 +909,7 @@
             font-weight: 700;
         }
 
+        html.light-theme .tag.laminated-tag,
         body.light-theme .tag.laminated-tag {
             background: rgba(139, 90, 60, 0.14);
             color: #6b3d20;
@@ -913,6 +976,7 @@
             overflow: hidden;
         }
 
+        html.light-theme .modal-preview-stage,
         body.light-theme .modal-preview-stage {
             background: radial-gradient(circle at 50% 44%, #f4f7fa 0%, #e1e7ef 100%);
             border-color: rgba(38, 36, 34, 0.12);
@@ -987,6 +1051,8 @@
             box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.24) !important;
         }
 
+        html.light-theme body.tv-mode .tv-focused,
+        html.light-theme body.tv-mode :focus,
         body.light-theme.tv-mode .tv-focused,
         body.light-theme.tv-mode :focus {
             outline: 3px solid #E07A22 !important;
@@ -1000,6 +1066,8 @@
             background: var(--bg-card-hover);
         }
 
+        html.light-theme body.tv-mode .frame-card.tv-focused,
+        html.light-theme body.tv-mode .frame-card:focus,
         body.light-theme.tv-mode .frame-card.tv-focused,
         body.light-theme.tv-mode .frame-card:focus {
             border-color: #E07A22 !important;
@@ -1022,6 +1090,7 @@
             letter-spacing: 0.01em;
         }
 
+        html.light-theme .tv-hint-bar,
         body.light-theme .tv-hint-bar {
             background: rgba(38, 36, 34, 0.92);
             color: #ffffff;
@@ -1276,15 +1345,413 @@
                 background: #ffffff !important;
             }
         }
-    </style>
+    
+        html {
+            background: var(--bg-main);
+            color: var(--text-primary);
+        }
+
+        html.no-theme-anim,
+        html.no-theme-anim * {
+            transition: none !important;
+            animation-duration: 0.001ms !important;
+        }
+
+        /* ==================== ПРАЗДНИЧНЫЕ ТЕМЫ РФ И ТЕМА ПЕРЕЕЗДА ==================== */
+        .vis-holiday-layer {
+            display: none;
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 4;
+            overflow: hidden;
+        }
+        html[data-holiday]:not([data-holiday="none"]) .vis-holiday-layer {
+            display: block;
+        }
+        body.tv-mode .vis-holiday-layer {
+            display: none !important;
+        }
+        .vis-holiday-particle {
+            position: absolute;
+            top: -18px;
+            font-size: 13px;
+            opacity: 0;
+            animation-name: visHolidayFall;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+            user-select: none;
+        }
+        @keyframes visHolidayFall {
+            0%   { transform: translate3d(0, -16px, 0) rotate(0deg); opacity: 0; }
+            12%  { opacity: 0.85; }
+            55%  { transform: translate3d(18px, 52vh, 0) rotate(140deg); opacity: 0.78; }
+            90%  { opacity: 0.72; }
+            100% { transform: translate3d(-14px, 106vh, 0) rotate(290deg); opacity: 0; }
+        }
+
+        .holiday-badge-pill {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            white-space: nowrap;
+            margin-left: 4px;
+        }
+        html[data-holiday]:not([data-holiday="none"]) .holiday-badge-pill {
+            display: inline-flex;
+        }
+
+        .topbar {
+            position: sticky;
+            overflow: visible;
+        }
+        html[data-holiday]:not([data-holiday="none"]) .topbar::before {
+            content: "";
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 0;
+            height: 3px;
+            border-radius: 0 0 4px 4px;
+            pointer-events: none;
+        }
+
+        /* 1. Новый год */
+        html.holiday-new_year .topbar::before { background: linear-gradient(90deg, #38bdf8, #fde047, #ef4444, #38bdf8); }
+        html.holiday-new_year .topbar { border-color: rgba(250, 204, 21, 0.55); }
+        html.holiday-new_year .holiday-badge-pill { background: rgba(56, 189, 248, 0.16); border-color: rgba(250, 204, 21, 0.6); }
+
+        /* 2. 23 февраля */
+        html.holiday-defender_day .topbar::before { background: linear-gradient(90deg, #4d7c0f, #ca8a04, #dc2626, #4d7c0f); }
+        html.holiday-defender_day .topbar { border-color: rgba(132, 204, 22, 0.45); }
+        html.holiday-defender_day .holiday-badge-pill { background: rgba(77, 124, 15, 0.18); border-color: rgba(202, 138, 4, 0.6); }
+
+        /* 3. 8 марта */
+        html.holiday-womens_day .topbar::before { background: linear-gradient(90deg, #f472b6, #fb7185, #fbbf24, #f472b6); }
+        html.holiday-womens_day .topbar { border-color: rgba(244, 114, 182, 0.55); }
+        html.holiday-womens_day .holiday-badge-pill { background: rgba(244, 114, 182, 0.16); border-color: rgba(244, 114, 182, 0.6); }
+
+        /* 4. День космонавтики */
+        html.holiday-cosmonautics_day .topbar::before { background: linear-gradient(90deg, #6366f1, #38bdf8, #a855f7, #6366f1); }
+        html.holiday-cosmonautics_day .topbar { border-color: rgba(129, 140, 248, 0.55); }
+        html.holiday-cosmonautics_day .holiday-badge-pill { background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.6); }
+
+        /* 5. 1 мая */
+        html.holiday-labor_day .topbar::before { background: linear-gradient(90deg, #22c55e, #84cc16, #facc15, #22c55e); }
+        html.holiday-labor_day .topbar { border-color: rgba(34, 197, 94, 0.5); }
+        html.holiday-labor_day .holiday-badge-pill { background: rgba(34, 197, 94, 0.16); border-color: rgba(132, 204, 22, 0.6); }
+
+        /* 6. 9 мая (Георгиевская лента) */
+        html.holiday-victory_day .topbar::before {
+            background: repeating-linear-gradient(90deg, #f97316 0 12px, #111827 12px 24px);
+            height: 4px;
+        }
+        html.holiday-victory_day .topbar { border-color: rgba(249, 115, 22, 0.65); }
+        html.holiday-victory_day .holiday-badge-pill { background: rgba(249, 115, 22, 0.18); border-color: rgba(249, 115, 22, 0.65); }
+
+        /* 7. День России (Триколор) */
+        html.holiday-russia_day .topbar::before {
+            background: linear-gradient(90deg, #f8fafc 0 33%, #2563eb 33% 66%, #dc2626 66% 100%);
+            height: 4px;
+        }
+        html.holiday-russia_day .topbar { border-color: rgba(37, 99, 235, 0.5); }
+        html.holiday-russia_day .holiday-badge-pill { background: rgba(37, 99, 235, 0.14); border-color: rgba(220, 38, 38, 0.55); }
+
+        /* 8. День семьи, любви и верности */
+        html.holiday-family_day .topbar::before { background: linear-gradient(90deg, #fef08a, #ffffff, #38bdf8, #fef08a); }
+        html.holiday-family_day .topbar { border-color: rgba(250, 204, 21, 0.55); }
+        html.holiday-family_day .holiday-badge-pill { background: rgba(250, 204, 21, 0.16); border-color: rgba(56, 189, 248, 0.55); }
+
+        /* 9. День строителя */
+        html.holiday-builder_day .topbar::before {
+            background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1f2937 10px 20px);
+            height: 4px;
+        }
+        html.holiday-builder_day .topbar { border-color: rgba(245, 158, 11, 0.6); }
+        html.holiday-builder_day .holiday-badge-pill { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.65); }
+
+        /* 10. 1 сентября */
+        html.holiday-knowledge_day .topbar::before { background: linear-gradient(90deg, #ea580c, #f59e0b, #b91c1c, #ea580c); }
+        html.holiday-knowledge_day .topbar { border-color: rgba(234, 88, 12, 0.5); }
+        html.holiday-knowledge_day .holiday-badge-pill { background: rgba(234, 88, 12, 0.16); border-color: rgba(245, 158, 11, 0.6); }
+
+        /* 11. 4 ноября */
+        html.holiday-unity_day .topbar::before { background: linear-gradient(90deg, #1d4ed8, #dc2626, #eab308, #1d4ed8); }
+        html.holiday-unity_day .topbar { border-color: rgba(234, 179, 8, 0.5); }
+        html.holiday-unity_day .holiday-badge-pill { background: rgba(29, 78, 216, 0.16); border-color: rgba(234, 179, 8, 0.55); }
+
+        /* 12. ПЕРЕЕЗД ПРЕДПРИЯТИЯ — фирменный лейбл залезает в картонную коробку! */
+        html.holiday-moving .topbar::before {
+            background: repeating-linear-gradient(-45deg, #d99b52 0 12px, #a96d32 12px 24px);
+            height: 4px;
+        }
+        html.holiday-moving .topbar { border-color: rgba(217, 155, 82, 0.65); }
+        html.holiday-moving .holiday-badge-pill {
+            background: rgba(217, 155, 82, 0.2);
+            border-color: rgba(180, 115, 50, 0.65);
+        }
+
+        .brand-logo-mini {
+            position: relative;
+            overflow: visible;
+        }
+        .brand-logo-mini .brand-main-svg {
+            position: relative;
+            z-index: 2;
+            transform-origin: 50% 65%;
+            transition: transform 0.35s ease;
+        }
+        .moving-box-overlay {
+            display: none;
+            position: absolute;
+            left: -5px;
+            right: -5px;
+            bottom: -5px;
+            height: 26px;
+            pointer-events: none;
+            z-index: 3;
+        }
+        html.holiday-moving .brand-logo-mini {
+            width: 40px;
+            height: 40px;
+        }
+        html.holiday-moving .moving-box-overlay {
+            display: block;
+        }
+        html.holiday-moving .brand-logo-mini .brand-main-svg {
+            animation: visLogoClimbInBox 5.6s ease-in-out infinite;
+        }
+        html.holiday-moving .moving-box-flap-left {
+            transform-origin: 8px 18px;
+            animation: visBoxFlapLeft 5.6s ease-in-out infinite;
+        }
+        html.holiday-moving .moving-box-flap-right {
+            transform-origin: 56px 18px;
+            animation: visBoxFlapRight 5.6s ease-in-out infinite;
+        }
+        html.holiday-moving .moving-box-tape {
+            animation: visBoxTape 5.6s ease-in-out infinite;
+        }
+        @keyframes visLogoClimbInBox {
+            0%, 16%   { transform: translateY(-7px) scale(0.88) rotate(0deg); opacity: 1; }
+            24%       { transform: translateY(-13px) scale(0.92) rotate(-8deg); opacity: 1; }
+            34%       { transform: translateY(-5px) scale(0.82) rotate(7deg); opacity: 1; }
+            46%, 68%  { transform: translateY(8px) scale(0.54) rotate(0deg); opacity: 0.92; }
+            78%       { transform: translateY(-12px) scale(0.94) rotate(6deg); opacity: 1; }
+            88%, 100% { transform: translateY(-7px) scale(0.88) rotate(0deg); opacity: 1; }
+        }
+        @keyframes visBoxFlapLeft {
+            0%, 42%   { transform: rotate(-28deg); }
+            50%, 66%  { transform: rotate(22deg); }
+            75%, 100% { transform: rotate(-28deg); }
+        }
+        @keyframes visBoxFlapRight {
+            0%, 42%   { transform: rotate(28deg); }
+            50%, 66%  { transform: rotate(-22deg); }
+            75%, 100% { transform: rotate(28deg); }
+        }
+        @keyframes visBoxTape {
+            0%, 49%   { opacity: 0; }
+            53%, 65%  { opacity: 0.95; }
+            70%, 100% { opacity: 0; }
+        }
+
+        /* ==================== КНОПКА И ОКНО «СООБЩИТЬ О ПРОБЛЕМЕ» ==================== */
+        .modal-head-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .btn-report-issue {
+            background: rgba(248, 81, 73, 0.16);
+            color: #ff7b72;
+            border: 1px solid rgba(248, 81, 73, 0.55);
+            padding: 5px 11px;
+            font-size: 0.84rem;
+            font-weight: 700;
+        }
+        .btn-report-issue:hover {
+            background: rgba(248, 81, 73, 0.28);
+            border-color: #f85149;
+            color: #ffffff;
+        }
+        html.light-theme .btn-report-issue,
+        body.light-theme .btn-report-issue {
+            background: #fff1f0;
+            color: #cf222e;
+            border-color: #ff7875;
+        }
+        html.light-theme .btn-report-issue:hover,
+        body.light-theme .btn-report-issue:hover {
+            background: #cf222e;
+            color: #ffffff;
+            border-color: #cf222e;
+        }
+
+        .issue-modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.80);
+            z-index: 1200;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+        .issue-modal-backdrop.open {
+            display: flex;
+        }
+        .issue-modal-box {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            width: 100%;
+            max-width: 560px;
+            max-height: 92vh;
+            overflow-y: auto;
+            box-shadow: var(--shadow);
+            padding: 16px 18px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .issue-modal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+        .issue-item-summary {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.84rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+        .issue-item-summary strong {
+            color: var(--text-primary);
+        }
+        .issue-field-label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            margin-bottom: 5px;
+        }
+        .issue-presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .issue-preset-chip {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .issue-preset-chip:hover {
+            border-color: var(--accent-blue);
+            background: var(--bg-card-hover);
+        }
+        .issue-textarea {
+            width: 100%;
+            min-height: 92px;
+            resize: vertical;
+            background: var(--bg-input);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 9px 11px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+        .issue-textarea:focus {
+            outline: none;
+            border-color: var(--border-accent);
+        }
+        .issue-status-msg {
+            font-size: 0.84rem;
+            font-weight: 600;
+            min-height: 18px;
+        }
+        .issue-status-msg.ok { color: var(--accent-green); }
+        .issue-status-msg.err { color: var(--accent-red); }
+        .issue-modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        /* Уведомление-подсказка при переключении режимов/фильтров с пульта ТВ */
+        .tv-toast {
+            position: fixed;
+            left: 50%;
+            bottom: 52px;
+            transform: translateX(-50%) translateY(16px);
+            background: rgba(13, 17, 23, 0.94);
+            color: #f8fafc;
+            border: 1px solid rgba(56, 189, 248, 0.7);
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            z-index: 2500;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+        .tv-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        html.light-theme .tv-toast,
+        body.light-theme .tv-toast {
+            background: rgba(38, 36, 34, 0.94);
+            border-color: rgba(224, 122, 34, 0.85);
+        }
+
+        /* Более комфортный отступ прокрутки под sticky topbar на ТВ */
+        .frame-card,
+        .server-item,
+        .barcode-card,
+        .btn,
+        .seg-btn,
+        .search-input,
+        .select-input,
+        .issue-preset-chip,
+        .issue-textarea {
+            scroll-margin-top: 128px;
+            scroll-margin-bottom: 64px;
+        }
+</style>
 </head>
 <body>
     <div class="app-container">
         <div class="topbar">
             <div class="topbar-title-row">
-                <div class="brand-logo-mini" aria-hidden="true"><svg class="" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="vis_og" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#FEC035"/><stop offset="45%" stop-color="#FB963B"/><stop offset="100%" stop-color="#EA8225"/></linearGradient><linearGradient id="vis_gg" x1="10%" y1="10%" x2="90%" y2="90%"><stop offset="0%" stop-color="#B0DF65"/><stop offset="55%" stop-color="#98CB56"/><stop offset="100%" stop-color="#6FA551"/></linearGradient></defs><g class="brand-rays"><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(0 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(15 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(30 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(45 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(60 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(75 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(90 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(105 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(120 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(135 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(150 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(165 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(180 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(195 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(210 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(225 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(240 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(255 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(270 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(285 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(300 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(315 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(330 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(345 50 50)"/></g><circle cx="50" cy="50" r="24.8" fill="none" stroke="url(#vis_og)" stroke-width="6.4"/><rect x="46.9" y="25.5" width="6.2" height="49" fill="url(#vis_og)"/><rect x="25.5" y="46.9" width="49" height="6.2" fill="url(#vis_og)"/><path d="M 30.5 41 A 21.8 21.8 0 0 1 48 28.4" fill="none" stroke="#FFF4C2" stroke-width="2.1" stroke-linecap="round" opacity="0.85"/><path d="M 54.5 34 C 54.5 25.8 60.2 22 68.5 22 L 77.2 22 C 78.2 22 79 22.8 79 23.8 L 79 34.5 C 79 42.8 73.5 46.8 64.5 46.8 L 54.5 46.8 Z" fill="url(#vis_gg)" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/><path d="M 69.5 26.2 L 74.8 26.2 L 74.8 31.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/></svg></div>
+                <div class="brand-logo-mini" id="brandLogoMini" aria-hidden="true"><svg class="brand-main-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="vis_og" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#FEC035"/><stop offset="45%" stop-color="#FB963B"/><stop offset="100%" stop-color="#EA8225"/></linearGradient><linearGradient id="vis_gg" x1="10%" y1="10%" x2="90%" y2="90%"><stop offset="0%" stop-color="#B0DF65"/><stop offset="55%" stop-color="#98CB56"/><stop offset="100%" stop-color="#6FA551"/></linearGradient></defs><g class="brand-rays"><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(0 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(15 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(30 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(45 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(60 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(75 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(90 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(105 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(120 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(135 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(150 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(165 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(180 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(195 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(210 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(225 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(240 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(255 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(270 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(285 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(300 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(315 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(330 50 50)"/><rect x="48.55" y="4.5" width="2.9" height="12.2" rx="0.9" fill="#F69841" transform="rotate(345 50 50)"/></g><circle cx="50" cy="50" r="24.8" fill="none" stroke="url(#vis_og)" stroke-width="6.4"/><rect x="46.9" y="25.5" width="6.2" height="49" fill="url(#vis_og)"/><rect x="25.5" y="46.9" width="49" height="6.2" fill="url(#vis_og)"/><path d="M 30.5 41 A 21.8 21.8 0 0 1 48 28.4" fill="none" stroke="#FFF4C2" stroke-width="2.1" stroke-linecap="round" opacity="0.85"/><path d="M 54.5 34 C 54.5 25.8 60.2 22 68.5 22 L 77.2 22 C 78.2 22 79 22.8 79 23.8 L 79 34.5 C 79 42.8 73.5 46.8 64.5 46.8 L 54.5 46.8 Z" fill="url(#vis_gg)" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round"/><path d="M 69.5 26.2 L 74.8 26.2 L 74.8 31.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/></svg><svg class="moving-box-overlay" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="moving-box-flap-left" d="M8 18 L2 9 L26 11 L32 18 Z" fill="#E3B372" stroke="#8C5624" stroke-width="1.6" stroke-linejoin="round"/><path class="moving-box-flap-right" d="M56 18 L62 9 L38 11 L32 18 Z" fill="#D59F59" stroke="#8C5624" stroke-width="1.6" stroke-linejoin="round"/><rect x="8" y="17" width="48" height="17" rx="2.2" fill="#C98D46" stroke="#7E4B1D" stroke-width="1.8"/><path d="M8 23 H56" stroke="#A66B2B" stroke-width="1.2" opacity="0.65"/><rect class="moving-box-tape" x="24" y="15" width="16" height="6" rx="1" fill="#FDE68A" stroke="#B45309" stroke-width="1" opacity="0"/><path d="M15 29 H25" stroke="#FFF4D6" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/></svg></div>
                 <div class="title-block">
-                    <h1>Чертежи рам, створок и изделий</h1>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><h1>Чертежи рам, створок и изделий</h1><span class="holiday-badge-pill" id="visHolidayBadge"></span></div>
                     <p>Загрузка раскроев с сервера • Рамы, створки, дверные импосты, ручки и дренажи</p>
                 </div>
             </div>
@@ -1368,7 +1835,10 @@
         <div class="modal-box">
             <div class="modal-head">
                 <strong id="modalTitle">Детали изделия</strong>
-                <button class="btn" id="closeModalBtn" type="button" style="padding:5px 10px;">Закрыть</button>
+                <div class="modal-head-actions">
+                    <button class="btn btn-report-issue" id="reportIssueBtn" type="button">🚨 Сообщить о проблеме</button>
+                    <button class="btn" id="closeModalBtn" type="button" style="padding:5px 10px;">Закрыть</button>
+                </div>
             </div>
             <div class="modal-body" id="modalBody"></div>
         </div>
@@ -1383,7 +1853,55 @@
         </div>
     </div>
 
-    <div class="tv-hint-bar" id="tvHintBar" aria-hidden="true">Пульт ТВ: ◄ ▲ ▼ ► навигация • OK открыть • Назад закрыть</div>
+        <div class="issue-modal-backdrop" id="issueReportModal" role="dialog" aria-modal="true" aria-labelledby="issueModalTitle">
+        <div class="issue-modal-box">
+            <div class="issue-modal-head">
+                <strong id="issueModalTitle">🚨 Сообщить о проблеме с изделием</strong>
+                <button class="btn" id="closeIssueModalBtn" type="button" style="padding:4px 10px;">Закрыть</button>
+            </div>
+            <div class="issue-item-summary" id="issueItemSummary"></div>
+            <div>
+                <label class="issue-field-label" for="issueCategorySelect">Тип проблемы:</label>
+                <select class="select-input" id="issueCategorySelect" style="width:100%;">
+                    <option value="drawing_error">📐 Ошибка чертежа / размеров</option>
+                    <option value="profile">🧱 Проблема с профилем / армированием</option>
+                    <option value="hardware">🔩 Ошибка фурнитуры / открывания</option>
+                    <option value="glass">🪟 Проблема со стеклопакетом / штапиком</option>
+                    <option value="defect">⚠ Брак / повреждение изделия</option>
+                    <option value="missing">📦 Нехватка комплектующих</option>
+                    <option value="other">💬 Другая проблема</option>
+                </select>
+            </div>
+            <div>
+                <span class="issue-field-label">Быстрый выбор причины (нажмите, чтобы добавить):</span>
+                <div class="issue-presets" id="issuePresets">
+                    <button type="button" class="issue-preset-chip" data-text="Неверные размеры изделия">Неверные размеры</button>
+                    <button type="button" class="issue-preset-chip" data-text="Неверная сторона / высота ручки">Ошибка ручки</button>
+                    <button type="button" class="issue-preset-chip" data-text="Ошибка расположения или размера импоста">Ошибка импоста</button>
+                    <button type="button" class="issue-preset-chip" data-text="Ошибка фрезеровки дренажа">Ошибка дренажа</button>
+                    <button type="button" class="issue-preset-chip" data-text="Брак профиля или повреждения на изделии">Брак профиля</button>
+                    <button type="button" class="issue-preset-chip" data-text="Не хватает детали / комплектующих">Не хватает детали</button>
+                </div>
+            </div>
+            <div>
+                <label class="issue-field-label" for="issueDescriptionInput">Описание проблемы *:</label>
+                <textarea class="issue-textarea" id="issueDescriptionInput" placeholder="Опишите, что не так с этим изделием (что заметили, где ошибка)..."></textarea>
+            </div>
+            <div>
+                <label class="issue-field-label" for="issueReporterInput">Кто сообщает (ФИО / участок):</label>
+                <input type="text" class="search-input" id="issueReporterInput" style="width:100%;" placeholder="Ваше имя (подставляется автоматически)">
+            </div>
+            <div class="issue-status-msg" id="issueStatusMsg"></div>
+            <div class="issue-modal-footer">
+                <button class="btn" id="cancelIssueBtn" type="button">Отмена</button>
+                <button class="btn btn-primary" id="submitIssueBtn" type="button">📨 Отправить инженеру</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="vis-holiday-layer" id="visHolidayLayer" aria-hidden="true"></div>
+    <div class="tv-toast" id="tvToast" aria-live="polite"></div>
+    <div class="tv-hint-bar" id="tvHintBar" aria-hidden="true">Пульт ТВ: ◄ ▲ ▼ ► навигация • OK открыть/выбор • CH± режим • Назад закрыть</div>
 
     <script>
         let allItems = [];
@@ -1397,17 +1915,147 @@
         let rootServerPath = '';
 
         const APP_THEME_STORAGE_KEY = 'monitoring_theme';
+        const APP_HOLIDAY_STORAGE_KEY = 'monitoring_holiday_theme';
+        const DEFAULT_YANDEX_TOKEN_VIS = 'y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA';
+        let currentExternalMeta = {
+            lineName: '',
+            shiftDate: '',
+            folderPath: '',
+            yandexToken: '',
+            serverUrl: ''
+        };
+
+        const VIS_HOLIDAY_META = {
+            none: { label: '', particles: [] },
+            new_year: { label: '🎄 Новый год', particles: ['❄', '✦', '❄', '✨'] },
+            defender_day: { label: '⭐ 23 Февраля', particles: ['⭐', '✦'] },
+            womens_day: { label: '🌷 8 Марта', particles: ['🌸', '🌷', '✿'] },
+            cosmonautics_day: { label: '🚀 День космонавтики', particles: ['✦', '★', '🚀'] },
+            labor_day: { label: '🌿 1 Мая', particles: ['🌿', '✿', '☀'] },
+            victory_day: { label: '🎖 9 Мая', particles: ['★', '✦', '🎗'] },
+            russia_day: { label: '🇷🇺 День России', particles: ['✦', '★'] },
+            family_day: { label: '🌼 День семьи', particles: ['🌼', '✿'] },
+            builder_day: { label: '🏗 День строителя', particles: ['✦', '🧱', '⭐'] },
+            knowledge_day: { label: '🍂 1 Сентября', particles: ['🍂', '🍁'] },
+            unity_day: { label: '🤝 4 Ноября', particles: ['✦', '★'] },
+            moving: { label: '📦 Переезд цеха', particles: ['📦', '✦', '📦'] }
+        };
+
+        function resolveHolidayAutoVis(themeId) {
+            const id = String(themeId || 'none').trim().toLowerCase();
+            if (id !== 'auto') return VIS_HOLIDAY_META[id] ? id : 'none';
+            const now = new Date();
+            const m = now.getMonth() + 1;
+            const d = now.getDate();
+            if ((m === 12 && d >= 20) || (m === 1 && d <= 14)) return 'new_year';
+            if (m === 2 && d >= 21 && d <= 24) return 'defender_day';
+            if (m === 3 && d >= 6 && d <= 9) return 'womens_day';
+            if (m === 4 && d >= 11 && d <= 13) return 'cosmonautics_day';
+            if ((m === 4 && d === 30) || (m === 5 && d <= 2)) return 'labor_day';
+            if (m === 5 && d >= 7 && d <= 10) return 'victory_day';
+            if (m === 6 && d >= 11 && d <= 13) return 'russia_day';
+            if (m === 7 && d >= 7 && d <= 9) return 'family_day';
+            if (m === 8) {
+                const first = new Date(now.getFullYear(), 7, 1);
+                const sun = 1 + ((7 - first.getDay()) % 7) + 7;
+                if (d >= sun - 2 && d <= sun) return 'builder_day';
+            }
+            if ((m === 8 && d === 31) || (m === 9 && d <= 2)) return 'knowledge_day';
+            if (m === 11 && d >= 3 && d <= 5) return 'unity_day';
+            return 'none';
+        }
+
+        function applyHolidayThemeVis(rawThemeId) {
+            const eff = resolveHolidayAutoVis(rawThemeId);
+            const root = document.documentElement;
+            Object.keys(VIS_HOLIDAY_META).forEach(k => root.classList.remove('holiday-' + k));
+            if (eff && eff !== 'none') {
+                root.setAttribute('data-holiday', eff);
+                root.classList.add('holiday-' + eff);
+            } else {
+                root.removeAttribute('data-holiday');
+            }
+            const badge = document.getElementById('visHolidayBadge');
+            const meta = VIS_HOLIDAY_META[eff] || VIS_HOLIDAY_META.none;
+            if (badge) {
+                badge.textContent = meta.label || '';
+            }
+            const layer = document.getElementById('visHolidayLayer');
+            if (layer) {
+                if (eff === 'none' || !meta.particles.length) {
+                    layer.innerHTML = '';
+                    layer.dataset.builtHoliday = '';
+                } else if (layer.dataset.builtHoliday !== eff) {
+                    layer.innerHTML = '';
+                    layer.dataset.builtHoliday = eff;
+                    const frag = document.createDocumentFragment();
+                    const count = 12;
+                    for (let i = 0; i < count; i++) {
+                        const sp = document.createElement('span');
+                        sp.className = 'vis-holiday-particle';
+                        sp.textContent = meta.particles[i % meta.particles.length];
+                        sp.style.left = ((i * 8.3 + (i % 3) * 2.1) % 96).toFixed(1) + '%';
+                        sp.style.fontSize = (11 + (i % 4) * 2.2).toFixed(1) + 'px';
+                        sp.style.animationDuration = (7.5 + (i % 5) * 1.6).toFixed(2) + 's';
+                        sp.style.animationDelay = (-((i * 1.45) % 10)).toFixed(2) + 's';
+                        frag.appendChild(sp);
+                    }
+                    layer.appendChild(frag);
+                }
+            }
+        }
+
+        function syncHolidayFromMainApp() {
+            try {
+                if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+                    const ph = window.parent.document.documentElement.getAttribute('data-holiday');
+                    if (ph) {
+                        applyHolidayThemeVis(ph);
+                        return;
+                    }
+                }
+            } catch (e) {}
+            try {
+                const saved = localStorage.getItem(APP_HOLIDAY_STORAGE_KEY);
+                if (saved) {
+                    applyHolidayThemeVis(saved);
+                    return;
+                }
+                if (localStorage.getItem('monitoring_new_year_server') === 'true') {
+                    applyHolidayThemeVis('new_year');
+                    return;
+                }
+            } catch (e) {}
+            applyHolidayThemeVis('none');
+        }
+
+        async function fetchStandaloneHolidayConfig() {
+            try {
+                const base = normalizeServerUrl(serverBaseUrl || getDefaultServerUrl());
+                if (!base) return;
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 2000);
+                const r = await fetch(`${base}/api/ui-config`, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (!r.ok) return;
+                const d = await r.json();
+                if (d && typeof d === 'object') {
+                    const hol = d.effective_holiday_theme || d.holiday_theme || (d.new_year_theme ? 'new_year' : 'none');
+                    applyHolidayThemeVis(hol);
+                }
+            } catch (e) {}
+        }
 
         function applyAppTheme(themeName) {
-            if (themeName === 'light') {
-                document.body.classList.add('light-theme');
-            } else {
-                document.body.classList.remove('light-theme');
+            const isLight = (themeName === 'light');
+            document.documentElement.classList.toggle('light-theme', isLight);
+            document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+            if (document.body) {
+                document.body.classList.toggle('light-theme', isLight);
             }
         }
 
         function syncThemeFromMainApp() {
-            // 1. Если открыто внутри iframe основного окна — читаем атрибут data-theme родителя
             try {
                 if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
                     const parentTheme = window.parent.document.documentElement.getAttribute('data-theme');
@@ -1418,7 +2066,6 @@
                 }
             } catch (e) {}
 
-            // 2. Читаем сохранённую тему основного приложения из localStorage (monitoring_theme)
             try {
                 const saved = localStorage.getItem(APP_THEME_STORAGE_KEY);
                 if (saved === 'light' || saved === 'dark') {
@@ -1427,13 +2074,14 @@
                 }
             } catch (e) {}
 
-            // 3. По умолчанию при первом включении — светлая фирменная тема
             applyAppTheme('light');
         }
 
         window.addEventListener('storage', e => {
             if (e.key === APP_THEME_STORAGE_KEY && (e.newValue === 'light' || e.newValue === 'dark')) {
                 applyAppTheme(e.newValue);
+            } else if (e.key === APP_HOLIDAY_STORAGE_KEY) {
+                applyHolidayThemeVis(e.newValue || 'none');
             }
         });
 
@@ -4482,6 +5130,12 @@
                     if (item) openItemModal(item, card);
                 });
             });
+
+            if (typeof isTvModeActive === 'function' && isTvModeActive()) {
+                if (!tvFocusEl || !document.contains(tvFocusEl) || !isElementFocusableVisible(tvFocusEl)) {
+                    setTimeout(() => ensureInitialTvFocus(), 30);
+                }
+            }
         }
 
         // ==================== ГЕНЕРАТОР ШТРИХ-КОДА CODE 128 (ОФЛАЙН SVG) ====================
@@ -4632,6 +5286,8 @@
 
         let lastFocusedBeforeModal = null;
         let lastFocusedBeforeBcZoom = null;
+        let lastFocusedBeforeIssue = null;
+        let currentModalItem = null;
 
         function closeItemModal() {
             const modal = document.getElementById('detailModal');
@@ -4647,6 +5303,7 @@
             const modal = document.getElementById('detailModal');
             const title = document.getElementById('modalTitle');
             const body = document.getElementById('modalBody');
+            currentModalItem = item;
             lastFocusedBeforeModal = triggerEl || document.activeElement || null;
 
             const isSash = item.entityType === 'sash' || !!item.isStandaloneSash;
@@ -5019,6 +5676,286 @@
             if (e.target.id === 'barcodeZoomModal') closeVisBarcodeZoom();
         });
 
+        // ==================== СООБЩИТЬ О ПРОБЛЕМЕ С ИЗДЕЛИЕМ ====================
+        function getSavedReporterProfile() {
+            let name = '';
+            let department = '';
+            let clientId = '';
+            try {
+                clientId = localStorage.getItem('monitoring_client_uid_v1') || '';
+                const authRaw = localStorage.getItem('monitoring_emp_auth_v1');
+                if (authRaw) {
+                    const a = JSON.parse(authRaw);
+                    if (a && typeof a === 'object') {
+                        name = a.employeeName || [a.lastName, a.firstName].filter(Boolean).join(' ') || '';
+                        department = a.department || '';
+                    }
+                }
+                if (!name) {
+                    name = localStorage.getItem('monitoring_feedback_author') || '';
+                }
+            } catch (e) {}
+            return { name: String(name || '').trim(), department: String(department || '').trim(), clientId: String(clientId || '').trim() };
+        }
+
+        function openIssueReportModal(triggerEl) {
+            if (!currentModalItem) return;
+            const modal = document.getElementById('issueReportModal');
+            if (!modal) return;
+            lastFocusedBeforeIssue = triggerEl || document.activeElement || null;
+
+            const item = currentModalItem;
+            const isSash = item.entityType === 'sash' || !!item.isStandaloneSash;
+            const isCombined = item.entityType === 'combined' && !item.isStandaloneSash;
+            const kindTitle = isSash
+                ? (item.isFixedSash ? `Глухая створка ${item.subCode}` : `Створка ${item.subCode}`)
+                : (isCombined ? 'Изделие (рама + створка)' : 'Рама');
+            const bcs = collectEntityBarcodes(item);
+            const mainBarcode = (bcs && bcs.length > 0) ? bcs[0].code : (item.barcodeCode || '');
+
+            const summaryEl = document.getElementById('issueItemSummary');
+            if (summaryEl) {
+                summaryEl.innerHTML =
+                    `<strong>${escapeHtml(kindTitle)}</strong> • Заказ № <strong>${escapeHtml(item.orderNo || '—')}</strong>` +
+                    `${item.itemNo ? ` / изд. <strong>${escapeHtml(item.itemNo)}</strong>` : ''}<br>` +
+                    `Габариты: <strong>${formatMm(item.widthMm)} × ${formatMm(item.heightMm)} мм</strong>` +
+                    `${mainBarcode ? ` • Штрихкод: <strong>${escapeHtml(mainBarcode)}</strong>` : ''}<br>` +
+                    `Файл: <strong>${escapeHtml(item.fileName || '—')}</strong>` +
+                    `${currentExternalMeta.lineName ? ` • Линия: <strong>${escapeHtml(currentExternalMeta.lineName)}</strong>` : ''}` +
+                    `${currentExternalMeta.shiftDate ? ` • Смена: <strong>${escapeHtml(currentExternalMeta.shiftDate)}</strong>` : ''}`;
+            }
+
+            const prof = getSavedReporterProfile();
+            const repInput = document.getElementById('issueReporterInput');
+            if (repInput && !repInput.value.trim() && prof.name) {
+                repInput.value = prof.name;
+            }
+            const descInput = document.getElementById('issueDescriptionInput');
+            if (descInput) descInput.value = '';
+            const statusEl = document.getElementById('issueStatusMsg');
+            if (statusEl) {
+                statusEl.textContent = '';
+                statusEl.className = 'issue-status-msg';
+            }
+            const submitBtn = document.getElementById('submitIssueBtn');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '📨 Отправить инженеру';
+            }
+
+            modal.classList.add('open');
+            if (isTvModeActive()) {
+                const firstChip = modal.querySelector('.issue-preset-chip');
+                setTvFocus(firstChip || document.getElementById('issueCategorySelect'), false);
+            } else if (descInput) {
+                setTimeout(() => descInput.focus(), 60);
+            }
+        }
+
+        function closeIssueReportModal() {
+            const modal = document.getElementById('issueReportModal');
+            if (!modal) return;
+            modal.classList.remove('open');
+            if (lastFocusedBeforeIssue && document.contains(lastFocusedBeforeIssue)) {
+                setTvFocus(lastFocusedBeforeIssue, false);
+            }
+            lastFocusedBeforeIssue = null;
+        }
+
+        async function uploadIssueToYandexFallback(issuePayload) {
+            let token = currentExternalMeta.yandexToken || '';
+            if (!token) {
+                try { token = localStorage.getItem('monitoring_yandex_token') || ''; } catch (e) {}
+            }
+            token = String(token || DEFAULT_YANDEX_TOKEN_VIS).trim();
+            if (!token) throw new Error('Нет токена облачной синхронизации');
+
+            const remotePath = `app:/issues/${issuePayload.id}.json`;
+            const encFolder = encodeURIComponent('app:/issues').replace(/%3A/g, ':').replace(/%2F/g, '/');
+            try {
+                await fetch(`https://cloud-api.yandex.net/v1/disk/resources?path=${encFolder}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': 'OAuth ' + token, 'Accept': 'application/json' }
+                });
+            } catch (e) {}
+
+            const encPath = encodeURIComponent(remotePath).replace(/%3A/g, ':').replace(/%2F/g, '/');
+            const metaResp = await fetch(
+                `https://cloud-api.yandex.net/v1/disk/resources/upload?path=${encPath}&overwrite=true`,
+                { headers: { 'Authorization': 'OAuth ' + token, 'Accept': 'application/json' } }
+            );
+            if (!metaResp.ok) throw new Error('Облако: HTTP ' + metaResp.status);
+            const meta = await metaResp.json();
+            if (!meta.href) throw new Error('Не получена ссылка загрузки');
+            const putResp = await fetch(meta.href, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: JSON.stringify(issuePayload)
+            });
+            if (!putResp.ok) throw new Error('Ошибка отправки: HTTP ' + putResp.status);
+            return true;
+        }
+
+        async function submitProductIssueReport() {
+            if (!currentModalItem) return;
+            const catEl = document.getElementById('issueCategorySelect');
+            const descEl = document.getElementById('issueDescriptionInput');
+            const repEl = document.getElementById('issueReporterInput');
+            const statusEl = document.getElementById('issueStatusMsg');
+            const submitBtn = document.getElementById('submitIssueBtn');
+
+            const description = String(descEl ? descEl.value : '').trim();
+            if (!description) {
+                if (statusEl) {
+                    statusEl.textContent = '⚠ Опишите проблему или выберите быструю причину выше';
+                    statusEl.className = 'issue-status-msg err';
+                }
+                return;
+            }
+
+            const item = currentModalItem;
+            const isSash = item.entityType === 'sash' || !!item.isStandaloneSash;
+            const isCombined = item.entityType === 'combined' && !item.isStandaloneSash;
+            const kindTitle = isSash
+                ? (item.isFixedSash ? `Глухая створка ${item.subCode}` : `Створка ${item.subCode}`)
+                : (isCombined ? 'Изделие' : 'Рама');
+            const bcs = collectEntityBarcodes(item);
+            const mainBarcode = (bcs && bcs.length > 0) ? bcs[0].code : (item.barcodeCode || '');
+            const prof = getSavedReporterProfile();
+            const reporterName = String(repEl ? repEl.value : '').trim() || prof.name || 'Сотрудник';
+            if (reporterName && reporterName !== 'Сотрудник') {
+                try { localStorage.setItem('monitoring_feedback_author', reporterName); } catch (e) {}
+            }
+
+            const issueId = 'iss_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            const issuePayload = {
+                id: issueId,
+                created_at: new Date().toISOString(),
+                category: catEl ? catEl.value : 'other',
+                description: description,
+                order_number: String(item.orderNo || ''),
+                product_name: `${kindTitle}${item.itemNo ? ' #' + item.itemNo : ''} (${formatMm(item.widthMm)}×${formatMm(item.heightMm)} мм)`,
+                barcode: String(mainBarcode || ''),
+                line_name: String(currentExternalMeta.lineName || ''),
+                shift_date: String(currentExternalMeta.shiftDate || ''),
+                file_name: String(item.fileName || ''),
+                reporter_name: reporterName,
+                department: prof.department || '',
+                client_id: prof.clientId || '',
+                platform: window.AndroidVisualizer ? (isTvModeActive() ? 'android_tv' : 'android_apk') : 'web',
+                app_version: 'vis-v7.2',
+                details: {
+                    entity_type: item.entityType || '',
+                    width_mm: item.widthMm || 0,
+                    height_mm: item.heightMm || 0,
+                    client: item.client || '',
+                    article: item.article || '',
+                    is_laminated: !!item.isLaminated,
+                    is_oversize: !!item.isOversize,
+                    all_barcodes: (bcs || []).map(x => x.code)
+                }
+            };
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = '⏳ Отправка...';
+            }
+            if (statusEl) {
+                statusEl.textContent = 'Отправляем сообщение на сервер...';
+                statusEl.className = 'issue-status-msg';
+            }
+
+            let sent = false;
+            let lastErr = '';
+
+            // 1. Локальный сервер /api/issues/report
+            const localBase = normalizeServerUrl(currentExternalMeta.serverUrl || serverBaseUrl || getDefaultServerUrl());
+            if (localBase && /^https?:\/\//i.test(localBase) && !/localhost:?\d*$/i.test(localBase) || (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+                try {
+                    const ctrl = new AbortController();
+                    const timer = setTimeout(() => ctrl.abort(), 3500);
+                    const resp = await fetch(`${localBase}/api/issues/report`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(issuePayload),
+                        signal: ctrl.signal
+                    });
+                    clearTimeout(timer);
+                    if (resp.ok) {
+                        const resJson = await resp.json();
+                        if (resJson && resJson.success) sent = true;
+                    }
+                } catch (e) {
+                    lastErr = e.message || String(e);
+                }
+            }
+
+            // 2. Мост AndroidVisualizer.reportIssue (если есть в APK — надёжная фоновая отправка)
+            if (!sent && window.AndroidVisualizer && typeof window.AndroidVisualizer.reportIssue === 'function') {
+                try {
+                    const r = window.AndroidVisualizer.reportIssue(JSON.stringify(issuePayload));
+                    if (r === true || r === 'ok' || r === '1') sent = true;
+                } catch (e) {
+                    lastErr = e.message || String(e);
+                }
+            }
+
+            // 3. Прямая выгрузка в облако app:/issues/
+            if (!sent) {
+                try {
+                    await uploadIssueToYandexFallback(issuePayload);
+                    sent = true;
+                } catch (e) {
+                    lastErr = e.message || String(e);
+                }
+            }
+
+            // 4. Уведомим родительское окно (если открыто в iframe)
+            if (!sent && window.parent && window.parent !== window) {
+                try {
+                    window.parent.postMessage({ type: 'REPORT_PRODUCT_ISSUE', payload: issuePayload }, '*');
+                    sent = true;
+                } catch (e) {}
+            }
+
+            if (sent) {
+                if (statusEl) {
+                    statusEl.textContent = '✅ Сообщение отправлено! Инженер увидит его во вкладке «Проблемы изделий».';
+                    statusEl.className = 'issue-status-msg ok';
+                }
+                showTvToast('✅ Проблема отправлена инженеру');
+                setTimeout(() => closeIssueReportModal(), 1150);
+            } else {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '📨 Повторить отправку';
+                }
+                if (statusEl) {
+                    statusEl.textContent = '❌ Не удалось отправить: ' + (lastErr || 'нет связи с сервером');
+                    statusEl.className = 'issue-status-msg err';
+                }
+            }
+        }
+
+        document.getElementById('reportIssueBtn').addEventListener('click', e => openIssueReportModal(e.currentTarget));
+        document.getElementById('closeIssueModalBtn').addEventListener('click', closeIssueReportModal);
+        document.getElementById('cancelIssueBtn').addEventListener('click', closeIssueReportModal);
+        document.getElementById('submitIssueBtn').addEventListener('click', submitProductIssueReport);
+        document.getElementById('issueReportModal').addEventListener('click', e => {
+            if (e.target.id === 'issueReportModal') closeIssueReportModal();
+        });
+        document.querySelectorAll('#issuePresets .issue-preset-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                const ta = document.getElementById('issueDescriptionInput');
+                const txt = chip.getAttribute('data-text') || chip.textContent || '';
+                if (!ta || !txt) return;
+                const cur = ta.value.trim();
+                if (!cur) ta.value = txt;
+                else if (!cur.toLowerCase().includes(txt.toLowerCase())) ta.value = cur + '. ' + txt;
+                showTvToast('Добавлено: ' + chip.textContent);
+            });
+        });
+
         // ==================== ЗАПУСК ИЗ ПРИЛОЖЕНИЯ МОНИТОРИНГА ====================
         let isEmbeddedLaunch = false;
 
@@ -5075,6 +6012,20 @@
                 } else {
                     syncThemeFromMainApp();
                 }
+                if (payload.effectiveHolidayTheme || payload.holidayTheme) {
+                    applyHolidayThemeVis(payload.effectiveHolidayTheme || payload.holidayTheme);
+                } else if (typeof payload.newYearTheme === 'boolean') {
+                    applyHolidayThemeVis(payload.newYearTheme ? 'new_year' : 'none');
+                } else {
+                    syncHolidayFromMainApp();
+                }
+                currentExternalMeta = {
+                    lineName: payload.lineName || '',
+                    shiftDate: payload.shiftDate || '',
+                    folderPath: payload.folderPath || '',
+                    yandexToken: payload.yandexToken || '',
+                    serverUrl: payload.serverUrl || ''
+                };
 
                 const parsedAll = [];
                 const names = [];
@@ -5106,6 +6057,9 @@
 
                 applyLoadedItems(parsedAll, names, 'из мониторинга');
                 window.scrollTo(0, 0);
+                if (isTvModeActive()) {
+                    setTimeout(() => ensureInitialTvFocus(), 60);
+                }
             } catch (e) {
                 console.error('Ошибка загрузки переданных CSV данных:', e);
             }
@@ -5120,6 +6074,8 @@
                 window.loadExternalCsvData(msg);
             } else if (msg.type === 'THEME_CHANGE' && (msg.theme === 'light' || msg.theme === 'dark')) {
                 applyAppTheme(msg.theme);
+            } else if (msg.type === 'HOLIDAY_CHANGE') {
+                applyHolidayThemeVis(msg.effectiveHolidayTheme || msg.holidayTheme || 'none');
             }
         });
 
@@ -5127,6 +6083,17 @@
         // ==================== ПОДДЕРЖКА ПУЛЬТА ANDROID TV (D-PAD) ====================
         const TV_UA_REGEX = /Android.*TV|GoogleTV|BRAVIA|AFT[A-Z0-9]|MIBOX|SHIELD|SmartTV|CrKey|TV Safari|Web0S|Tizen/i;
         let tvFocusEl = null;
+        let lastTvActionTs = 0;
+        let tvToastTimer = null;
+
+        function showTvToast(text) {
+            const el = document.getElementById('tvToast');
+            if (!el || !text) return;
+            el.textContent = text;
+            el.classList.add('show');
+            if (tvToastTimer) clearTimeout(tvToastTimer);
+            tvToastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+        }
 
         function isTvModeActive() {
             return document.body.classList.contains('tv-mode');
@@ -5135,6 +6102,33 @@
         function enableTvMode() {
             if (!document.body.classList.contains('tv-mode')) {
                 document.body.classList.add('tv-mode');
+            }
+        }
+
+        function scrollElementIntoSafeView(el) {
+            if (!el) return;
+            const detailModal = document.getElementById('detailModal');
+            const issueModal = document.getElementById('issueReportModal');
+            if (issueModal && issueModal.classList.contains('open') && issueModal.contains(el)) {
+                try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                return;
+            }
+            if (detailModal && detailModal.classList.contains('open') && detailModal.contains(el)) {
+                try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                return;
+            }
+            try {
+                const topbar = document.querySelector('.topbar');
+                const topPad = (topbar ? topbar.getBoundingClientRect().height : 72) + 22;
+                const rect = el.getBoundingClientRect();
+                const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+                if (rect.top < topPad) {
+                    window.scrollBy({ top: rect.top - topPad, behavior: 'smooth' });
+                } else if (rect.bottom > vh - 44) {
+                    window.scrollBy({ top: rect.bottom - (vh - 44), behavior: 'smooth' });
+                }
+            } catch (e) {
+                try { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (err) {}
             }
         }
 
@@ -5151,11 +6145,7 @@
                 try { el.focus(); } catch (err) {}
             }
             if (shouldScroll) {
-                try {
-                    el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-                } catch (e) {
-                    el.scrollIntoView(false);
-                }
+                scrollElementIntoSafeView(el);
             }
         }
 
@@ -5170,14 +6160,36 @@
             return rect.width > 2 && rect.height > 2;
         }
 
+        function ensureInitialTvFocus() {
+            const candidates = getActiveTvFocusables();
+            if (!candidates.length) return;
+            const firstCard = document.querySelector('.frames-grid .frame-card[tabindex="0"]');
+            if (firstCard && candidates.includes(firstCard)) {
+                setTvFocus(firstCard, false);
+                return;
+            }
+            const activeSeg = document.querySelector('#entityModeGroup .seg-btn.active');
+            if (activeSeg && candidates.includes(activeSeg)) {
+                setTvFocus(activeSeg, false);
+                return;
+            }
+            setTvFocus(candidates[0], false);
+        }
+
         function getActiveTvFocusables() {
             const bcModal = document.getElementById('barcodeZoomModal');
             if (bcModal && bcModal.classList.contains('open')) {
                 return Array.from(bcModal.querySelectorAll('button, [tabindex="0"]')).filter(isElementFocusableVisible);
             }
+            const issueModal = document.getElementById('issueReportModal');
+            if (issueModal && issueModal.classList.contains('open')) {
+                return Array.from(issueModal.querySelectorAll(
+                    '#closeIssueModalBtn, #issueCategorySelect, .issue-preset-chip, #issueDescriptionInput, #issueReporterInput, #cancelIssueBtn, #submitIssueBtn'
+                )).filter(isElementFocusableVisible);
+            }
             const detailModal = document.getElementById('detailModal');
             if (detailModal && detailModal.classList.contains('open')) {
-                return Array.from(detailModal.querySelectorAll('#closeModalBtn, #modalPreviewStage, #modalScrollHintBtn, .barcode-card[tabindex="0"]'))
+                return Array.from(detailModal.querySelectorAll('#reportIssueBtn, #closeModalBtn, #modalPreviewStage, #modalScrollHintBtn, .barcode-card[tabindex="0"]'))
                     .filter(isElementFocusableVisible);
             }
             const selector = [
@@ -5225,56 +6237,85 @@
                     if (primary === 0) primary = dx * 0.6;
                     secondary = Math.abs(dy);
                     const overlapY = Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top);
-                    if (overlapY > 4) overlapBonus = -Math.min(180, overlapY * 1.4);
+                    if (overlapY > 4) overlapBonus = -Math.min(200, overlapY * 1.5);
                 } else if (dir === 'left') {
                     if (dx >= -6) continue;
                     primary = Math.max(0, curRect.left - r.right);
                     if (primary === 0) primary = (-dx) * 0.6;
                     secondary = Math.abs(dy);
                     const overlapY = Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top);
-                    if (overlapY > 4) overlapBonus = -Math.min(180, overlapY * 1.4);
+                    if (overlapY > 4) overlapBonus = -Math.min(200, overlapY * 1.5);
                 } else if (dir === 'down') {
                     if (dy <= 6) continue;
                     primary = Math.max(0, r.top - curRect.bottom);
                     if (primary === 0) primary = dy * 0.6;
                     secondary = Math.abs(dx);
                     const overlapX = Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left);
-                    if (overlapX > 4) overlapBonus = -Math.min(180, overlapX * 1.4);
+                    if (overlapX > 4) overlapBonus = -Math.min(200, overlapX * 1.5);
                 } else if (dir === 'up') {
                     if (dy >= -6) continue;
                     primary = Math.max(0, curRect.top - r.bottom);
                     if (primary === 0) primary = (-dy) * 0.6;
                     secondary = Math.abs(dx);
                     const overlapX = Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left);
-                    if (overlapX > 4) overlapBonus = -Math.min(180, overlapX * 1.4);
+                    if (overlapX > 4) overlapBonus = -Math.min(200, overlapX * 1.5);
                 }
 
-                const score = primary + secondary * 2.4 + overlapBonus;
+                const score = primary + secondary * 2.2 + overlapBonus;
                 if (score < bestScore) {
                     bestScore = score;
                     best = cand;
                 }
             }
+
+            // Запасной переход: если вниз/вверх строго по оси не нашлось (например, последняя строка карточек короче),
+            // ищем ближайший элемент в следующем/предыдущем ряду
+            if (!best && (dir === 'down' || dir === 'up')) {
+                const ordered = candidates.slice().sort((a, b) => {
+                    const ra = a.getBoundingClientRect();
+                    const rb = b.getBoundingClientRect();
+                    return (ra.top - rb.top) || (ra.left - rb.left);
+                });
+                const idx = ordered.indexOf(currentEl);
+                if (dir === 'down' && idx >= 0 && idx < ordered.length - 1) return ordered[idx + 1];
+                if (dir === 'up' && idx > 0) return ordered[idx - 1];
+            }
             return best;
+        }
+
+        function cycleDrawingModeFromRemote(step) {
+            const btns = Array.from(document.querySelectorAll('#entityModeGroup .seg-btn')).filter(isElementFocusableVisible);
+            if (!btns.length) return;
+            const curIdx = Math.max(0, btns.findIndex(b => b.classList.contains('active')));
+            const nextIdx = (curIdx + step + btns.length) % btns.length;
+            const targetBtn = btns[nextIdx];
+            if (targetBtn) {
+                targetBtn.click();
+                showTvToast('Режим: ' + targetBtn.textContent.trim());
+                setTimeout(() => ensureInitialTvFocus(), 40);
+            }
         }
 
         function handleTvModalDpad(dir) {
             const modalBody = document.getElementById('modalBody');
+            const reportBtn = document.getElementById('reportIssueBtn');
             const closeBtn = document.getElementById('closeModalBtn');
             const previewStage = document.getElementById('modalPreviewStage');
             const barcodeCards = modalBody ? Array.from(modalBody.querySelectorAll('.barcode-card[tabindex="0"]')).filter(isElementFocusableVisible) : [];
-            const cur = (document.activeElement && document.getElementById('detailModal').contains(document.activeElement))
+            const detailModal = document.getElementById('detailModal');
+            const cur = (document.activeElement && detailModal && detailModal.contains(document.activeElement))
                 ? document.activeElement
                 : tvFocusEl;
 
             if (!modalBody) return;
 
+            const isHeaderBtn = (cur === closeBtn || cur === reportBtn);
             const isBarcodeFocused = !!(cur && cur.classList && cur.classList.contains('barcode-card'));
             const maxScroll = Math.max(0, modalBody.scrollHeight - modalBody.clientHeight);
-            const scrollStep = Math.max(180, Math.round(modalBody.clientHeight * 0.42));
+            const scrollStep = Math.max(180, Math.round(modalBody.clientHeight * 0.44));
 
             if (dir === 'down') {
-                if (cur === closeBtn) {
+                if (isHeaderBtn) {
                     if (previewStage) {
                         setTvFocus(previewStage, false);
                         modalBody.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5290,12 +6331,10 @@
                     }
                     return;
                 }
-                // Если прокрутка ещё не внизу — плавно пролистываем к информации ниже картинки
                 if (modalBody.scrollTop < maxScroll - 12) {
                     const nextTop = Math.min(maxScroll, modalBody.scrollTop + scrollStep);
                     modalBody.scrollTo({ top: nextTop, behavior: 'smooth' });
-                    // Если после прокрутки достигли блока штрих-кодов внизу — переводим фокус на первый штрих-код
-                    if (barcodeCards.length > 0 && nextTop >= maxScroll - 40) {
+                    if (barcodeCards.length > 0 && nextTop >= maxScroll - 48) {
                         setTimeout(() => setTvFocus(barcodeCards[0], true), 180);
                     }
                     return;
@@ -5321,19 +6360,24 @@
                     modalBody.scrollTo({ top: Math.max(0, modalBody.scrollTop - scrollStep), behavior: 'smooth' });
                     return;
                 }
-                if (cur !== closeBtn && closeBtn) {
-                    setTvFocus(closeBtn, false);
+                if (!isHeaderBtn) {
+                    setTvFocus(reportBtn || closeBtn, false);
                 }
                 return;
             }
 
             if (dir === 'left' || dir === 'right') {
+                if (isHeaderBtn) {
+                    if (dir === 'right' && cur === reportBtn && closeBtn) setTvFocus(closeBtn, false);
+                    else if (dir === 'left' && cur === closeBtn && reportBtn) setTvFocus(reportBtn, false);
+                    return;
+                }
                 if (isBarcodeFocused && barcodeCards.length > 1) {
                     const nextBc = findBestSpatialCandidate(cur, dir, barcodeCards);
                     if (nextBc) setTvFocus(nextBc, true);
-                } else if (dir === 'right' && cur !== closeBtn && closeBtn && modalBody.scrollTop <= 12) {
-                    setTvFocus(closeBtn, false);
-                } else if (dir === 'left' && cur === closeBtn && previewStage) {
+                } else if (dir === 'right' && closeBtn && modalBody.scrollTop <= 12) {
+                    setTvFocus(reportBtn || closeBtn, false);
+                } else if (dir === 'left' && previewStage) {
                     setTvFocus(previewStage, false);
                 }
             }
@@ -5343,6 +6387,11 @@
             const bcModal = document.getElementById('barcodeZoomModal');
             if (bcModal && bcModal.classList.contains('open')) {
                 closeVisBarcodeZoom();
+                return true;
+            }
+            const issueModal = document.getElementById('issueReportModal');
+            if (issueModal && issueModal.classList.contains('open')) {
+                closeIssueReportModal();
                 return true;
             }
             const detailModal = document.getElementById('detailModal');
@@ -5364,6 +6413,172 @@
             return false;
         }
 
+        // Вызывается из MainActivity.onBackPressed() перед закрытием всего визуализатора
+        window.closeTopModalIfOpen = function() {
+            const bcModal = document.getElementById('barcodeZoomModal');
+            if (bcModal && bcModal.classList.contains('open')) {
+                closeVisBarcodeZoom();
+                return true;
+            }
+            const issueModal = document.getElementById('issueReportModal');
+            if (issueModal && issueModal.classList.contains('open')) {
+                closeIssueReportModal();
+                return true;
+            }
+            const detailModal = document.getElementById('detailModal');
+            if (detailModal && detailModal.classList.contains('open')) {
+                closeItemModal();
+                return true;
+            }
+            const srvPanel = document.getElementById('serverPanel');
+            if (srvPanel && srvPanel.classList.contains('open')) {
+                srvPanel.classList.remove('open');
+                return true;
+            }
+            return false;
+        };
+
+        function processTvRemoteAction(action) {
+            enableTvMode();
+            const act = String(action || '').toLowerCase();
+
+            if (act === 'back') {
+                return handleTvBackKey();
+            }
+            if (act === 'prev_line') {
+                if (!document.querySelector('.modal-backdrop.open, .issue-modal-backdrop.open, .bc-zoom-backdrop.open')) {
+                    cycleDrawingModeFromRemote(-1);
+                }
+                return true;
+            }
+            if (act === 'next_line') {
+                if (!document.querySelector('.modal-backdrop.open, .issue-modal-backdrop.open, .bc-zoom-backdrop.open')) {
+                    cycleDrawingModeFromRemote(1);
+                }
+                return true;
+            }
+            if (act === 'menu') {
+                const detailModal = document.getElementById('detailModal');
+                if (detailModal && detailModal.classList.contains('open')) {
+                    openIssueReportModal(document.getElementById('reportIssueBtn'));
+                    return true;
+                }
+                const firstSeg = document.querySelector('#entityModeGroup .seg-btn.active') || document.querySelector('#entityModeGroup .seg-btn');
+                if (firstSeg && isElementFocusableVisible(firstSeg)) {
+                    setTvFocus(firstSeg, true);
+                    return true;
+                }
+                return false;
+            }
+
+            if (act === 'up' || act === 'down' || act === 'left' || act === 'right') {
+                const bcModal = document.getElementById('barcodeZoomModal');
+                if (bcModal && bcModal.classList.contains('open')) {
+                    const closeBtn = document.getElementById('closeVisBcZoomBtn');
+                    if (closeBtn) setTvFocus(closeBtn, false);
+                    return true;
+                }
+
+                const issueModal = document.getElementById('issueReportModal');
+                if (issueModal && issueModal.classList.contains('open')) {
+                    const candidates = getActiveTvFocusables();
+                    if (!candidates.length) return true;
+                    const active = document.activeElement;
+                    const cur = (active && candidates.includes(active))
+                        ? active
+                        : (tvFocusEl && candidates.includes(tvFocusEl) ? tvFocusEl : null);
+                    if (!cur) {
+                        setTvFocus(candidates[0], true);
+                        return true;
+                    }
+                    const next = findBestSpatialCandidate(cur, act, candidates);
+                    if (next) setTvFocus(next, true);
+                    return true;
+                }
+
+                const detailModal = document.getElementById('detailModal');
+                if (detailModal && detailModal.classList.contains('open')) {
+                    handleTvModalDpad(act);
+                    return true;
+                }
+
+                const candidates = getActiveTvFocusables();
+                if (!candidates.length) return true;
+                const active = document.activeElement;
+                const cur = (active && candidates.includes(active))
+                    ? active
+                    : (tvFocusEl && candidates.includes(tvFocusEl) ? tvFocusEl : null);
+
+                if (!cur) {
+                    ensureInitialTvFocus();
+                    return true;
+                }
+
+                const next = findBestSpatialCandidate(cur, act, candidates);
+                if (next) {
+                    setTvFocus(next, true);
+                }
+                return true;
+            }
+
+            if (act === 'ok') {
+                const bcModal = document.getElementById('barcodeZoomModal');
+                if (bcModal && bcModal.classList.contains('open')) {
+                    closeVisBarcodeZoom();
+                    return true;
+                }
+
+                const candidates = getActiveTvFocusables();
+                const active = (document.activeElement && candidates.includes(document.activeElement))
+                    ? document.activeElement
+                    : (tvFocusEl && candidates.includes(tvFocusEl) ? tvFocusEl : null);
+
+                if (!active) {
+                    ensureInitialTvFocus();
+                    return true;
+                }
+
+                // На Android TV нативный <select> часто перехватывает и теряет фокус — переключаем циклически по OK
+                if (active.tagName === 'SELECT') {
+                    const len = active.options ? active.options.length : 0;
+                    if (len > 0) {
+                        active.selectedIndex = (active.selectedIndex + 1) % len;
+                        active.dispatchEvent(new Event('change', { bubbles: true }));
+                        const opt = active.options[active.selectedIndex];
+                        if (opt) showTvToast('Выбрано: ' + opt.textContent.trim());
+                        setTvFocus(active, false);
+                    }
+                    return true;
+                }
+
+                if (active.id === 'modalPreviewStage') {
+                    const detailsEl = document.getElementById('modalDetailsStart');
+                    if (detailsEl) detailsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    return true;
+                }
+
+                if (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') {
+                    try { active.focus(); } catch (e) {}
+                    return true;
+                }
+
+                // Кнопки, карточки изделий, штрихкоды, чипсы пресетов, seg-btn
+                active.click();
+                if (active.classList.contains('seg-btn')) {
+                    showTvToast('Режим: ' + active.textContent.trim());
+                    setTvFocus(active, false);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        // Мост для прямых вызовов из MainActivity.dispatchKeyEvent
+        window.__onTvRemoteKey = function(action) {
+            lastTvActionTs = Date.now();
+            return processTvRemoteAction(action);
+        };
+
         function initAndroidTvRemoteSupport() {
             if (TV_UA_REGEX.test(navigator.userAgent || '')) {
                 enableTvMode();
@@ -5376,10 +6591,12 @@
             }, { passive: true });
 
             document.addEventListener('keydown', e => {
+                // Защита от двойного срабатывания, если событие уже обработано через __onTvRemoteKey
+                if (Date.now() - lastTvActionTs < 45) return;
+
                 const key = e.key || '';
                 const kc = e.keyCode || e.which || 0;
 
-                // Определение направлений пульта (стандартные + Android TV D-Pad)
                 let dir = null;
                 if (key === 'ArrowUp' || key === 'DPadUp' || kc === 19 || kc === 38) dir = 'up';
                 else if (key === 'ArrowDown' || key === 'DPadDown' || kc === 20 || kc === 40) dir = 'down';
@@ -5388,8 +6605,14 @@
 
                 const isOk = (key === 'Enter' || key === 'DPadCenter' || key === 'Select' || kc === 23 || kc === 66 || kc === 13);
                 const isBack = (key === 'Escape' || key === 'GoBack' || key === 'BrowserBack' || kc === 4 || kc === 27 || kc === 461 || kc === 10009);
+                const isPageUp = (key === 'PageUp' || key === 'ChannelUp' || kc === 33 || kc === 166);
+                const isPageDown = (key === 'PageDown' || key === 'ChannelDown' || kc === 34 || kc === 167);
+
                 const active = document.activeElement;
-                const isTextInput = !!(active && active.tagName === 'INPUT' && (active.type === 'text' || active.type === 'search' || !active.type));
+                const isTextInput = !!(active && (
+                    (active.tagName === 'INPUT' && (active.type === 'text' || active.type === 'search' || !active.type)) ||
+                    active.tagName === 'TEXTAREA'
+                ));
                 const isBackspaceBack = (key === 'Backspace' || kc === 8) && !isTextInput;
 
                 if (isBack || isBackspaceBack) {
@@ -5400,10 +6623,15 @@
                     return;
                 }
 
-                if (dir) {
-                    enableTvMode();
+                if (isPageUp || isPageDown) {
+                    if (processTvRemoteAction(isPageUp ? 'prev_line' : 'next_line')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                    return;
+                }
 
-                    // Внутри текстового поля даём двигать курсор влево/вправо, если текст не в крайнем положении
+                if (dir) {
                     if (isTextInput && (dir === 'left' || dir === 'right')) {
                         const valLen = (active.value || '').length;
                         const selStart = active.selectionStart ?? 0;
@@ -5411,81 +6639,30 @@
                         if (dir === 'left' && selStart > 0) return;
                         if (dir === 'right' && selEnd < valLen) return;
                     }
-
+                    if (active && active.tagName === 'TEXTAREA' && (dir === 'up' || dir === 'down')) {
+                        const selStart = active.selectionStart ?? 0;
+                        const val = active.value || '';
+                        if (dir === 'up' && val.slice(0, selStart).includes('\n')) return;
+                        if (dir === 'down' && val.slice(selStart).includes('\n')) return;
+                    }
                     e.preventDefault();
-
-                    const bcModal = document.getElementById('barcodeZoomModal');
-                    if (bcModal && bcModal.classList.contains('open')) {
-                        const closeBtn = document.getElementById('closeVisBcZoomBtn');
-                        if (closeBtn) setTvFocus(closeBtn, false);
-                        return;
-                    }
-
-                    const detailModal = document.getElementById('detailModal');
-                    if (detailModal && detailModal.classList.contains('open')) {
-                        handleTvModalDpad(dir);
-                        return;
-                    }
-
-                    const candidates = getActiveTvFocusables();
-                    if (candidates.length === 0) return;
-
-                    const cur = (active && candidates.includes(active))
-                        ? active
-                        : (tvFocusEl && candidates.includes(tvFocusEl) ? tvFocusEl : null);
-
-                    if (!cur) {
-                        const firstCard = document.querySelector('.frames-grid .frame-card[tabindex="0"]');
-                        setTvFocus((firstCard && candidates.includes(firstCard)) ? firstCard : candidates[0], true);
-                        return;
-                    }
-
-                    const next = findBestSpatialCandidate(cur, dir, candidates);
-                    if (next) {
-                        setTvFocus(next, true);
-                    }
+                    e.stopPropagation();
+                    processTvRemoteAction(dir);
                     return;
                 }
 
                 if (isOk) {
-                    const bcModal = document.getElementById('barcodeZoomModal');
-                    if (bcModal && bcModal.classList.contains('open')) {
-                        e.preventDefault();
-                        closeVisBarcodeZoom();
-                        return;
-                    }
-
-                    if (!active || active === document.body) {
-                        if (isTvModeActive()) {
-                            const candidates = getActiveTvFocusables();
-                            if (candidates.length > 0) {
-                                e.preventDefault();
-                                setTvFocus(candidates[0], true);
-                            }
-                        }
-                        return;
-                    }
-
-                    // На кастомных элементах с tabindex="0" (карточки, строки сервера, штрих-коды, дропзона) Enter вызывает click()
-                    if (active.classList.contains('frame-card') ||
+                    if (isTextInput) return;
+                    if (isTvModeActive() || (active && (
+                        active.classList.contains('frame-card') ||
                         active.classList.contains('server-item') ||
                         active.classList.contains('barcode-card') ||
-                        active.id === 'dropzone') {
+                        active.id === 'dropzone' ||
+                        active.id === 'modalPreviewStage'
+                    ))) {
                         e.preventDefault();
-                        active.click();
-                        return;
-                    }
-
-                    if (active.id === 'modalPreviewStage') {
-                        e.preventDefault();
-                        const detailsEl = document.getElementById('modalDetailsStart');
-                        if (detailsEl) detailsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        return;
-                    }
-
-                    if (isTvModeActive() && active.tagName === 'SELECT') {
-                        // На некоторых пультах Android TV нативный select удобнее переключать циклически по OK, если системный диалог не открылся
-                        return;
+                        e.stopPropagation();
+                        processTvRemoteAction('ok');
                     }
                 }
             }, true);
@@ -5494,6 +6671,10 @@
         // Автоинициализация: подгружаем тему основного окна -> AndroidVisualizer -> iframe embedded -> URL ?file= -> обычный режим
         window.addEventListener('DOMContentLoaded', async () => {
             syncThemeFromMainApp();
+            syncHolidayFromMainApp();
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                document.documentElement.classList.remove('no-theme-anim');
+            }));
             restoreUiPrefs();
             initAndroidTvRemoteSupport();
             document.getElementById('serverUrlInput').value = getDefaultServerUrl();
@@ -5542,6 +6723,7 @@
                 }
             }
 
+            fetchStandaloneHolidayConfig();
             checkServerAndLoad(false);
         });
     </script>

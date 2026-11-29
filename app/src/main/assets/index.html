@@ -1798,11 +1798,480 @@
             font-size: 11px;
             opacity: 0.9;
         }
+    
+        /* ==================== КОЛОКОЛЬЧИК УВЕДОМЛЕНИЙ В ШАПКЕ ==================== */
+        .notif-bell-btn {
+            position: relative;
+        }
+        .notif-bell-badge {
+            display: none;
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 17px;
+            height: 17px;
+            padding: 0 4px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 17px;
+            text-align: center;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+            pointer-events: none;
+        }
+        .notif-bell-badge.visible {
+            display: inline-block;
+        }
+
+        /* ==================== ПЛАШКА-ОБЪЯВЛЕНИЕ ПОД ШАПКОЙ ==================== */
+        .broadcast-banner {
+            display: none;
+            margin: 0.55rem 0 0.75rem 0;
+            padding: 0.72rem 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid rgba(56, 139, 253, 0.45);
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(14, 165, 233, 0.10));
+            color: var(--text-primary);
+            box-shadow: var(--shadow-card);
+            align-items: flex-start;
+            gap: 0.7rem;
+            line-height: 1.42;
+            font-size: 0.9rem;
+            animation: broadcastSlideIn 0.25s ease;
+        }
+        .broadcast-banner.visible {
+            display: flex;
+        }
+        .broadcast-banner.style-warning {
+            border-color: rgba(245, 158, 11, 0.65);
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(251, 191, 36, 0.10));
+        }
+        .broadcast-banner.style-urgent {
+            border-color: rgba(239, 68, 68, 0.7);
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(220, 38, 38, 0.11));
+        }
+        .broadcast-banner-icon {
+            font-size: 1.18rem;
+            line-height: 1.25;
+            flex-shrink: 0;
+        }
+        .broadcast-banner-body {
+            flex: 1;
+            min-width: 0;
+        }
+        .broadcast-banner-text {
+            font-weight: 600;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .broadcast-banner-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 0.2rem;
+        }
+        @keyframes broadcastSlideIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ==================== ПЛАШКА ОБНОВЛЕНИЯ СО СПИСКОМ ИЗМЕНЕНИЙ ==================== */
+        .app-update-banner {
+            display: none;
+            margin: 0.55rem 0 0.75rem 0;
+            padding: 0.85rem 1rem;
+            border-radius: 0.8rem;
+            border: 1px solid rgba(16, 185, 129, 0.65);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(59, 130, 246, 0.12));
+            color: var(--text-primary);
+            box-shadow: var(--shadow-card);
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+        .app-update-banner.visible {
+            display: flex;
+        }
+        .app-update-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+        .app-update-title {
+            font-weight: 800;
+            font-size: 0.96rem;
+            color: var(--text-primary);
+        }
+        .app-update-changelog {
+            background: var(--bg-soft);
+            border: 1px solid var(--border-soft);
+            border-radius: 0.55rem;
+            padding: 0.6rem 0.75rem;
+            font-size: 0.84rem;
+            line-height: 1.48;
+            color: var(--text-primary);
+            white-space: pre-wrap;
+            max-height: 11rem;
+            overflow-y: auto;
+        }
+        .app-update-actions {
+            display: flex;
+            gap: 0.5rem;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+        }
+
+        /* ==================== ЦЕНТР УВЕДОМЛЕНИЙ ==================== */
+        #notificationsModal {
+            z-index: 2650;
+        }
+        .notif-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+            max-height: 62vh;
+            overflow-y: auto;
+        }
+        .notif-empty {
+            text-align: center;
+            padding: 2rem 1rem;
+            color: var(--text-muted);
+            font-size: 0.92rem;
+        }
+        .notif-item {
+            background: var(--bg-soft);
+            border: 1px solid var(--border-soft);
+            border-left: 4px solid var(--color-info);
+            border-radius: 0.65rem;
+            padding: 0.7rem 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+        .notif-item.unread {
+            border-color: rgba(56, 139, 253, 0.5);
+            box-shadow: 0 2px 10px rgba(56, 139, 253, 0.10);
+        }
+        .notif-item.kind-broadcast { border-left-color: #f59e0b; }
+        .notif-item.kind-urgent    { border-left-color: #ef4444; }
+        .notif-item.kind-update    { border-left-color: #10b981; }
+        .notif-item.kind-new_day   { border-left-color: #3b82f6; }
+        .notif-item-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .notif-item-title {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--text-primary);
+        }
+        .notif-item-time {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .notif-item-body {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            white-space: pre-wrap;
+            line-height: 1.42;
+        }
+
+        /* ==================== МОДАЛКА ПАРОЛЯ СКРЫТЫХ НАСТРОЕК (1502) ==================== */
+        #devPinModal {
+            z-index: 2950;
+        }
+        .dev-pin-box {
+            max-width: 23rem !important;
+        }
+        .dev-pin-input {
+            width: 100%;
+            font-size: 1.35rem;
+            letter-spacing: 0.35em;
+            text-align: center;
+            padding: 0.65rem;
+            border: 2px solid var(--border-input);
+            border-radius: 0.6rem;
+            background: var(--bg-input);
+            color: var(--text-primary);
+            font-weight: 800;
+        }
+        .dev-pin-input:focus {
+            outline: none;
+            border-color: var(--color-info);
+        }
+        .dev-pin-error {
+            color: var(--color-danger);
+            font-size: 0.82rem;
+            font-weight: 700;
+            min-height: 1.1rem;
+            margin-top: 0.45rem;
+            text-align: center;
+        }
+
+        /* ==================== КУРС ОБУЧЕНИЯ ПРИ ПЕРВОМ ВКЛЮЧЕНИИ ==================== */
+        #onboardingModal {
+            z-index: 3100;
+        }
+        .onboarding-box {
+            max-width: 34rem !important;
+        }
+        .onboarding-progress-wrap {
+            width: 100%;
+            height: 6px;
+            background: var(--bg-muted);
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 0.95rem;
+        }
+        .onboarding-progress-bar {
+            height: 100%;
+            width: 12%;
+            background: var(--modal-header-bg);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+        }
+        .onboarding-hero {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            margin-bottom: 0.85rem;
+        }
+        .onboarding-icon {
+            width: 3.2rem;
+            height: 3.2rem;
+            border-radius: 0.9rem;
+            background: var(--bg-soft);
+            border: 1px solid var(--border-soft);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.65rem;
+            flex-shrink: 0;
+        }
+        .onboarding-step-title {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+        .onboarding-step-counter {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 0.15rem;
+        }
+        .onboarding-desc {
+            font-size: 0.9rem;
+            color: var(--text-primary);
+            line-height: 1.52;
+            margin-bottom: 0.8rem;
+        }
+        .onboarding-list {
+            margin: 0 0 0.8rem 1.15rem;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.42rem;
+            font-size: 0.86rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+        .onboarding-list strong {
+            color: var(--text-primary);
+        }
+        .onboarding-tip {
+            background: var(--bg-soft);
+            border: 1px solid var(--border-soft);
+            border-radius: 0.6rem;
+            padding: 0.6rem 0.8rem;
+            font-size: 0.82rem;
+            color: var(--text-secondary);
+        }
+        .onboarding-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+            padding-top: 0.9rem;
+            margin-top: 0.85rem;
+            border-top: 1px solid var(--border-soft);
+            flex-wrap: wrap;
+        }
+        .onboarding-nav-btns {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        /* ==================== ВСЕ ПРАЗДНИКИ РФ + ТЕМА ПЕРЕЕЗДА (ЛЕЙБЛ В КОРОБКЕ) ==================== */
+        .holiday-particles-layer {
+            display: none;
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3;
+            overflow: hidden;
+        }
+        html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-particles-layer {
+            display: block;
+        }
+        body.tv-mode .holiday-particles-layer,
+        body.tv-mode .ny-snow-layer {
+            display: none !important;
+        }
+        .holiday-bg-particle {
+            position: absolute;
+            top: -18px;
+            opacity: 0;
+            animation-name: holidayBgFall;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+            user-select: none;
+        }
+        @keyframes holidayBgFall {
+            0%   { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
+            12%  { opacity: 0.82; }
+            55%  { transform: translate3d(18px, 52vh, 0) rotate(135deg); opacity: 0.78; }
+            90%  { opacity: 0.7; }
+            100% { transform: translate3d(-16px, 106vh, 0) rotate(280deg); opacity: 0; }
+        }
+
+        .header-holiday-ribbon {
+            display: none;
+            margin-top: 0.4rem;
+            text-align: center;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            width: fit-content;
+            margin-left: auto;
+            margin-right: auto;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-soft);
+            color: var(--text-primary);
+        }
+        html[data-holiday]:not([data-holiday="none"]) .header-holiday-ribbon {
+            display: block;
+        }
+
+        html[data-holiday]:not([data-holiday="none"]) .header {
+            position: relative;
+            overflow: visible;
+        }
+        html[data-holiday]:not([data-holiday="none"]) .header::before {
+            content: "";
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 0;
+            height: 4px;
+            border-radius: 0 0 4px 4px;
+            pointer-events: none;
+        }
+
+        html.holiday-new_year .header::before { background: linear-gradient(90deg, #38bdf8, #fde047, #ef4444, #38bdf8); }
+        html.holiday-defender_day .header::before { background: linear-gradient(90deg, #4d7c0f, #ca8a04, #dc2626, #4d7c0f); }
+        html.holiday-defender_day .brand-logo-wrap { border: 0.125rem solid rgba(132, 204, 22, 0.7); }
+        html.holiday-womens_day .header::before { background: linear-gradient(90deg, #f472b6, #fb7185, #fbbf24, #f472b6); }
+        html.holiday-womens_day .brand-logo-wrap { border: 0.125rem solid rgba(244, 114, 182, 0.72); }
+        html.holiday-cosmonautics_day .header::before { background: linear-gradient(90deg, #6366f1, #38bdf8, #a855f7, #6366f1); }
+        html.holiday-cosmonautics_day .brand-logo-wrap { border: 0.125rem solid rgba(129, 140, 248, 0.75); }
+        html.holiday-labor_day .header::before { background: linear-gradient(90deg, #22c55e, #84cc16, #facc15, #22c55e); }
+        html.holiday-labor_day .brand-logo-wrap { border: 0.125rem solid rgba(34, 197, 94, 0.7); }
+        html.holiday-victory_day .header::before {
+            background: repeating-linear-gradient(90deg, #f97316 0 12px, #111827 12px 24px);
+        }
+        html.holiday-victory_day .brand-logo-wrap { border: 0.125rem solid rgba(249, 115, 22, 0.8); }
+        html.holiday-russia_day .header::before {
+            background: linear-gradient(90deg, #f8fafc 0 33%, #2563eb 33% 66%, #dc2626 66% 100%);
+        }
+        html.holiday-russia_day .brand-logo-wrap { border: 0.125rem solid rgba(37, 99, 235, 0.72); }
+        html.holiday-family_day .header::before { background: linear-gradient(90deg, #fef08a, #ffffff, #38bdf8, #fef08a); }
+        html.holiday-family_day .brand-logo-wrap { border: 0.125rem solid rgba(250, 204, 21, 0.75); }
+        html.holiday-builder_day .header::before {
+            background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1f2937 10px 20px);
+        }
+        html.holiday-builder_day .brand-logo-wrap { border: 0.125rem solid rgba(245, 158, 11, 0.78); }
+        html.holiday-knowledge_day .header::before { background: linear-gradient(90deg, #ea580c, #f59e0b, #b91c1c, #ea580c); }
+        html.holiday-knowledge_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 88, 12, 0.7); }
+        html.holiday-unity_day .header::before { background: linear-gradient(90deg, #1d4ed8, #dc2626, #eab308, #1d4ed8); }
+        html.holiday-unity_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 179, 8, 0.72); }
+
+        /* === ТЕМА «ПЕРЕЕЗД ПРЕДПРИЯТИЯ»: фирменный лейбл залезает в картонную коробку! === */
+        html.holiday-moving .header::before {
+            background: repeating-linear-gradient(-45deg, #d99b52 0 12px, #a96d32 12px 24px);
+        }
+        html.holiday-moving .brand-logo-wrap {
+            overflow: visible !important;
+            border: 0.125rem solid rgba(201, 141, 70, 0.8);
+            box-shadow: 0 0 20px rgba(201, 141, 70, 0.28), var(--shadow-card);
+        }
+        .header-moving-box {
+            display: none;
+            position: absolute;
+            left: -10%;
+            right: -10%;
+            bottom: -10%;
+            height: 62%;
+            pointer-events: none;
+            z-index: 4;
+        }
+        html.holiday-moving .header-moving-box {
+            display: block;
+        }
+        html.holiday-moving .brand-logo-wrap .brand-logo-svg {
+            position: relative;
+            z-index: 2;
+            transform-origin: 50% 68%;
+            animation: hdrLogoClimbIntoBox 6.2s ease-in-out infinite;
+        }
+        html.holiday-moving .hdr-box-flap-left {
+            transform-origin: 12px 28px;
+            animation: hdrBoxFlapLeft 6.2s ease-in-out infinite;
+        }
+        html.holiday-moving .hdr-box-flap-right {
+            transform-origin: 88px 28px;
+            animation: hdrBoxFlapRight 6.2s ease-in-out infinite;
+        }
+        html.holiday-moving .hdr-box-tape {
+            animation: hdrBoxTape 6.2s ease-in-out infinite;
+        }
+        @keyframes hdrLogoClimbIntoBox {
+            0%, 15%   { transform: translateY(-10%) scale(0.88) rotate(0deg); opacity: 1; }
+            24%       { transform: translateY(-20%) scale(0.92) rotate(-8deg); opacity: 1; }
+            34%       { transform: translateY(-6%) scale(0.82) rotate(8deg); opacity: 1; }
+            46%, 68%  { transform: translateY(18%) scale(0.50) rotate(0deg); opacity: 0.9; }
+            78%       { transform: translateY(-18%) scale(0.95) rotate(6deg); opacity: 1; }
+            88%, 100% { transform: translateY(-10%) scale(0.88) rotate(0deg); opacity: 1; }
+        }
+        @keyframes hdrBoxFlapLeft {
+            0%, 42%   { transform: rotate(-28deg); }
+            50%, 66%  { transform: rotate(24deg); }
+            75%, 100% { transform: rotate(-28deg); }
+        }
+        @keyframes hdrBoxFlapRight {
+            0%, 42%   { transform: rotate(28deg); }
+            50%, 66%  { transform: rotate(-24deg); }
+            75%, 100% { transform: rotate(28deg); }
+        }
+        @keyframes hdrBoxTape {
+            0%, 49%   { opacity: 0; }
+            53%, 65%  { opacity: 0.96; }
+            70%, 100% { opacity: 0; }
+        }
+
     </style>
 </head>
 <body>
     <div class="tv-remote-hint" id="tvRemoteHint" aria-hidden="true">▲▼◀▶ Навигация • OK Выбор • CH± Линия • Назад</div>
     <div class="ny-snow-layer" id="nySnowLayer" aria-hidden="true"></div>
+    <div class="holiday-particles-layer" id="holidayParticlesLayer" aria-hidden="true"></div>
     <div class="brand-weather-pill" id="brandWeatherPill" aria-hidden="true"></div>
     <div class="swipe-toast" id="swipeToast" aria-hidden="true"></div>
     <div class="container" id="mainContainer">
@@ -1831,6 +2300,13 @@
                             <line x1="17" y1="5" x2="17" y2="19"/>
                             <line x1="21" y1="5" x2="21" y2="19"/>
                         </svg>
+                    </button>
+                    <button class="theme-toggle notif-bell-btn" id="notificationsBellBtn" title="История уведомлений" aria-label="История уведомлений">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                        </svg>
+                        <span class="notif-bell-badge" id="notifBellBadge">0</span>
                     </button>
                 </div>
                 <div class="brand-logo-wrap season-summer tod-day weather-clear" id="headerBrandLogo" role="button" tabindex="0" title="Погода в Саратове — нажмите, чтобы открыть окно"><svg class="brand-logo-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -2026,12 +2502,40 @@
   <rect x="24" y="25" width="52" height="7.5" rx="3.75" fill="#FFFFFF" stroke="#E8EDF2" stroke-width="1"/>
   <circle cx="82" cy="27" r="4.6" fill="#FFFFFF" stroke="#E8EDF2" stroke-width="1"/>
 </g>
+</svg><svg class="header-moving-box" viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path class="hdr-box-flap-left" d="M12 28 L3 13 L40 16 L50 28 Z" fill="#E3B372" stroke="#8C5624" stroke-width="2.2" stroke-linejoin="round"/>
+  <path class="hdr-box-flap-right" d="M88 28 L97 13 L60 16 L50 28 Z" fill="#D59F59" stroke="#8C5624" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="12" y="27" width="76" height="30" rx="4" fill="#C98D46" stroke="#7E4B1D" stroke-width="2.4"/>
+  <path d="M12 36 H88" stroke="#A66B2B" stroke-width="1.8" opacity="0.65"/>
+  <rect class="hdr-box-tape" x="37" y="24" width="26" height="9" rx="1.8" fill="#FDE68A" stroke="#B45309" stroke-width="1.4" opacity="0"/>
+  <path d="M22 47 H38" stroke="#FFF4D6" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+  <text x="72" y="50" text-anchor="middle" fill="#6B3B12" font-size="9" font-weight="800" font-family="sans-serif">ЦЕХ</text>
 </svg></div>
             </div>
+            <div class="header-holiday-ribbon" id="headerHolidayRibbon" aria-hidden="true"></div>
             <div id="autoScanInfo" class="auto-scan-info" style="display: none;">
                 <span id="autoSwitchRow" style="display: none;">
                     <span id="autoScanLabel">Автопереключение линий</span>: следующее через <span id="autoScanTimer">--</span>с
                 </span>
+            </div>
+        </div>
+
+        <div class="broadcast-banner" id="broadcastBanner" role="status" aria-live="polite">
+            <span class="broadcast-banner-icon" id="broadcastBannerIcon">📢</span>
+            <div class="broadcast-banner-body">
+                <div class="broadcast-banner-text" id="broadcastBannerText"></div>
+                <div class="broadcast-banner-meta" id="broadcastBannerMeta"></div>
+            </div>
+        </div>
+
+        <div class="app-update-banner" id="appUpdateBanner" role="region" aria-label="Доступно обновление">
+            <div class="app-update-head">
+                <div class="app-update-title" id="appUpdateTitle">🆕 Доступно обновление</div>
+                <button class="btn btn-xs" id="appUpdateDismissBtn" type="button">Позже</button>
+            </div>
+            <div class="app-update-changelog" id="appUpdateChangelog"></div>
+            <div class="app-update-actions">
+                <button class="btn btn-success btn-sm" id="appUpdateInstallBtn" type="button">⬇ Установить обновление</button>
             </div>
         </div>
 
@@ -2208,6 +2712,14 @@
                     <div class="hint">Фоновая проверка выбранных линий (приходит одно общее уведомление на телефон).</div>
                 </div>
 
+                <div class="settings-group" id="broadcastBannerSettingsGroup">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="showBroadcastBannerCheckbox">
+                        <label for="showBroadcastBannerCheckbox" style="font-weight: bold; margin:0;">Показывать плашку объявлений под шапкой</label>
+                    </div>
+                    <div class="hint">По умолчанию выключено. Когда включено, под шапкой отображаются важные объявления от администрации.</div>
+                </div>
+
                 <div class="settings-group">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
                         <h3 style="font-size: 14.4px; margin:0;">Настройка линий и папок</h3>
@@ -2293,9 +2805,9 @@
                     </div>
                 </div>
 
-                <div class="settings-group">
+                <div class="settings-group dev-hidden-setting" id="weightsDevSettingsGroup">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                        <h3 style="font-size: 14px; margin:0;">Веса условных окон по линиям</h3>
+                        <h3 style="font-size: 14px; margin:0;">🔐 Веса условных окон по линиям</h3>
                         <button class="btn btn-xs" id="resetWeightsTo1CBtn" type="button">Сбросить к 1С</button>
                     </div>
                     <div class="hint" style="margin-bottom:10.4px;">
@@ -2341,6 +2853,13 @@
                             <div class="hint" style="margin-top:2.4px;">Напишите идею по улучшению или сообщите об ошибке</div>
                         </div>
                         <button class="btn btn-success btn-sm" id="openFeedbackBtn" type="button">Предложения</button>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10.4px; margin-bottom:10.4px; border-top:1px solid var(--border-soft);">
+                        <div>
+                            <div style="font-weight:bold; color:var(--text-primary);">Курс обучения по приложению</div>
+                            <div class="hint" style="margin-top:2.4px;">Подробное описание всех функций программы от и до</div>
+                        </div>
+                        <button class="btn btn-sm" id="openOnboardingBtn" type="button">🎓 Обучение</button>
                     </div>
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10.4px; border-top:1px solid var(--border-soft);">
                         <div>
@@ -2465,6 +2984,74 @@
         <iframe id="browserVisualizerFrame" title="Чертежи рам и створок"></iframe>
     </div>
 
+
+    <div class="modal" id="notificationsModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>🔔 Уведомления</h3>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button class="btn btn-sm" id="clearNotificationsBtn" type="button">Очистить</button>
+                    <button class="btn btn-sm" id="closeNotificationsModalBtn" type="button">Закрыть</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div class="notif-list" id="notificationsList">
+                    <div class="notif-empty">Пока нет уведомлений</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="devPinModal">
+        <div class="modal-content dev-pin-box">
+            <div class="modal-header">
+                <h3>🔐 Скрытые настройки</h3>
+                <button class="btn btn-sm" id="closeDevPinModalBtn" type="button">Закрыть</button>
+            </div>
+            <div class="modal-body">
+                <div style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:0.7rem;">
+                    Введите пароль для доступа к скрытым инженерным настройкам и весам условных окон:
+                </div>
+                <input type="password" inputmode="numeric" maxlength="10" id="devPinInput" class="dev-pin-input" placeholder="••••" autocomplete="off">
+                <div class="dev-pin-error" id="devPinError"></div>
+                <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:0.85rem;">
+                    <button class="btn btn-sm" id="cancelDevPinBtn" type="button">Отмена</button>
+                    <button class="btn btn-success btn-sm" id="confirmDevPinBtn" type="button">Открыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="onboardingModal">
+        <div class="modal-content onboarding-box">
+            <div class="modal-header">
+                <h3>🎓 Обучение работе с приложением</h3>
+                <button class="btn btn-sm" id="skipOnboardingTopBtn" type="button">Пропустить</button>
+            </div>
+            <div class="modal-body">
+                <div class="onboarding-progress-wrap">
+                    <div class="onboarding-progress-bar" id="onboardingProgressBar"></div>
+                </div>
+                <div class="onboarding-hero">
+                    <div class="onboarding-icon" id="onboardingStepIcon">🏭</div>
+                    <div>
+                        <div class="onboarding-step-title" id="onboardingStepTitle">Добро пожаловать!</div>
+                        <div class="onboarding-step-counter" id="onboardingStepCounter">Шаг 1 из 8</div>
+                    </div>
+                </div>
+                <div class="onboarding-desc" id="onboardingStepDesc"></div>
+                <ul class="onboarding-list" id="onboardingStepList"></ul>
+                <div class="onboarding-tip" id="onboardingStepTip"></div>
+                <div class="onboarding-footer">
+                    <button class="btn btn-sm" id="onboardingPrevBtn" type="button">← Назад</button>
+                    <div class="onboarding-nav-btns">
+                        <button class="btn btn-success btn-sm" id="onboardingNextBtn" type="button">Далее →</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal" id="feedbackModal">
         <div class="modal-content">
             <div class="modal-header">
@@ -2556,6 +3143,12 @@
             if (window.AndroidApp && typeof window.AndroidApp.syncTheme === 'function') {
                 try { window.AndroidApp.syncTheme(theme); } catch (e) {}
             }
+            const visOverlay = document.getElementById('browserVisualizerOverlay');
+            if (visOverlay) visOverlay.style.background = (theme === 'dark' ? '#0d1117' : '#F2F2F2');
+            const visFrame = document.getElementById('browserVisualizerFrame');
+            if (visFrame && visFrame.contentWindow) {
+                try { visFrame.contentWindow.postMessage({ type: 'THEME_CHANGE', theme: theme }, '*'); } catch (e) {}
+            }
             if (typeof productionChart !== 'undefined' && productionChart) {
                 updateChart();
             }
@@ -2571,10 +3164,61 @@
             }
         }
 
-        // ==================== НОВОГОДНЯЯ ТЕМА (СЮРПРИЗ — ТОЛЬКО С СЕРВЕРА) ====================
+        // ==================== ПРАЗДНИЧНЫЕ ТЕМЫ РФ, ПЕРЕЕЗД И ОБЪЯВЛЕНИЯ ====================
         const LS_NY_SERVER_KEY = 'monitoring_new_year_server';
+        const LS_HOLIDAY_THEME_KEY = 'monitoring_holiday_theme';
+        const LS_SHOW_BROADCAST_KEY = 'monitoring_show_broadcast_banner';
+        const LS_BROADCAST_CACHE_KEY = 'monitoring_broadcast_banner_cache_v1';
+        const LS_NOTIF_HISTORY_KEY = 'monitoring_notifications_history_v1';
+        const LS_ONBOARDING_DONE_KEY = 'monitoring_onboarding_done_v1';
+
         let newYearServerFlag = false;
         let newYearActive = false;
+        let currentHolidayRaw = 'none';
+        let currentHolidayEffective = 'none';
+        let showBroadcastBannerEnabled = false;
+        let currentBroadcastData = { enabled: false, message: '', style: 'info', updated_at: '', updated_ts: 0 };
+        let lastRecordedBroadcastKey = '';
+
+        const RU_HOLIDAY_THEMES = {
+            none:             { label: '', particles: [] },
+            new_year:         { label: '🎄 С Новым годом и Рождеством!', particles: [] },
+            defender_day:     { label: '⭐ С Днём защитника Отечества — 23 Февраля!', particles: ['⭐', '✦'] },
+            womens_day:       { label: '🌷 С Международным женским днём — 8 Марта!', particles: ['🌸', '🌷', '✿'] },
+            cosmonautics_day: { label: '🚀 С Днём космонавтики — 12 Апреля!', particles: ['✦', '★', '🚀'] },
+            labor_day:        { label: '🌿 С Праздником Весны и Труда — 1 Мая!', particles: ['🌿', '✿', '☀'] },
+            victory_day:      { label: '🎖 С Днём Победы — 9 Мая!', particles: ['★', '✦', '🎗'] },
+            russia_day:       { label: '🇷🇺 С Днём России — 12 Июня!', particles: ['✦', '★'] },
+            family_day:       { label: '🌼 С Днём семьи, любви и верности!', particles: ['🌼', '✿'] },
+            builder_day:      { label: '🏗 С Днём строителя!', particles: ['✦', '🧱', '⭐'] },
+            knowledge_day:    { label: '🍂 С Днём знаний — 1 Сентября!', particles: ['🍂', '🍁'] },
+            unity_day:        { label: '🤝 С Днём народного единства — 4 Ноября!', particles: ['✦', '★'] },
+            moving:           { label: '📦 Переезд предприятия — пакуем цех!', particles: ['📦', '✦', '📦'] }
+        };
+
+        function resolveHolidayAutoClient(themeId) {
+            const id = String(themeId || 'none').trim().toLowerCase();
+            if (id !== 'auto') return RU_HOLIDAY_THEMES[id] ? id : 'none';
+            const now = new Date();
+            const m = now.getMonth() + 1;
+            const d = now.getDate();
+            if ((m === 12 && d >= 20) || (m === 1 && d <= 14)) return 'new_year';
+            if (m === 2 && d >= 21 && d <= 24) return 'defender_day';
+            if (m === 3 && d >= 6 && d <= 9) return 'womens_day';
+            if (m === 4 && d >= 11 && d <= 13) return 'cosmonautics_day';
+            if ((m === 4 && d === 30) || (m === 5 && d <= 2)) return 'labor_day';
+            if (m === 5 && d >= 7 && d <= 10) return 'victory_day';
+            if (m === 6 && d >= 11 && d <= 13) return 'russia_day';
+            if (m === 7 && d >= 7 && d <= 9) return 'family_day';
+            if (m === 8) {
+                const first = new Date(now.getFullYear(), 7, 1);
+                const sun = 1 + ((7 - first.getDay()) % 7) + 7;
+                if (d >= sun - 2 && d <= sun) return 'builder_day';
+            }
+            if ((m === 8 && d === 31) || (m === 9 && d <= 2)) return 'knowledge_day';
+            if (m === 11 && d >= 3 && d <= 5) return 'unity_day';
+            return 'none';
+        }
 
         function ensureNySnowFlakes() {
             const layer = document.getElementById('nySnowLayer');
@@ -2595,45 +3239,542 @@
             layer.appendChild(frag);
         }
 
-        function updateNewYearThemeState() {
-            newYearActive = !!newYearServerFlag;
-            document.documentElement.classList.toggle('theme-new-year', newYearActive);
+        function ensureHolidayParticles(effId) {
+            const layer = document.getElementById('holidayParticlesLayer');
+            if (!layer) return;
+            const meta = RU_HOLIDAY_THEMES[effId] || RU_HOLIDAY_THEMES.none;
+            if (!meta.particles || !meta.particles.length) {
+                layer.innerHTML = '';
+                layer.dataset.builtHoliday = '';
+                return;
+            }
+            if (layer.dataset.builtHoliday === effId) return;
+            layer.innerHTML = '';
+            layer.dataset.builtHoliday = effId;
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < 14; i++) {
+                const sp = document.createElement('span');
+                sp.className = 'holiday-bg-particle';
+                sp.textContent = meta.particles[i % meta.particles.length];
+                sp.style.left = ((i * 7.2 + (i % 3) * 2.1) % 96).toFixed(1) + '%';
+                sp.style.fontSize = (12 + (i % 4) * 2.5).toFixed(1) + 'px';
+                sp.style.animationDuration = (7.2 + (i % 5) * 1.65).toFixed(2) + 's';
+                sp.style.animationDelay = (-((i * 1.4) % 10)).toFixed(2) + 's';
+                frag.appendChild(sp);
+            }
+            layer.appendChild(frag);
+        }
+
+        function applyHolidayThemeClient(rawThemeId) {
+            const raw = String(rawThemeId || 'none').trim().toLowerCase();
+            const eff = resolveHolidayAutoClient(raw);
+            currentHolidayRaw = raw;
+            currentHolidayEffective = eff;
+            newYearServerFlag = (eff === 'new_year');
+            newYearActive = newYearServerFlag;
+
+            const root = document.documentElement;
+            Object.keys(RU_HOLIDAY_THEMES).forEach(k => root.classList.remove('holiday-' + k));
+            root.classList.toggle('theme-new-year', newYearActive);
+            if (eff && eff !== 'none') {
+                root.setAttribute('data-holiday', eff);
+                root.classList.add('holiday-' + eff);
+            } else {
+                root.removeAttribute('data-holiday');
+            }
+
+            try {
+                localStorage.setItem(LS_HOLIDAY_THEME_KEY, eff);
+                localStorage.setItem(LS_NY_SERVER_KEY, String(newYearActive));
+            } catch (e) {}
+
             if (newYearActive) ensureNySnowFlakes();
+            ensureHolidayParticles(eff);
+
+            const ribbon = document.getElementById('headerHolidayRibbon');
+            const meta = RU_HOLIDAY_THEMES[eff] || RU_HOLIDAY_THEMES.none;
+            if (ribbon) {
+                ribbon.textContent = meta.label || '';
+            }
+
+            // Синхронизируем с открытым iframe чертежей (веб-режим)
+            const frame = document.getElementById('browserVisualizerFrame');
+            if (frame && frame.contentWindow) {
+                try {
+                    frame.contentWindow.postMessage({
+                        type: 'HOLIDAY_CHANGE',
+                        holidayTheme: raw,
+                        effectiveHolidayTheme: eff
+                    }, '*');
+                } catch (e) {}
+            }
+        }
+
+        function updateNewYearThemeState() {
+            applyHolidayThemeClient(newYearServerFlag ? 'new_year' : 'none');
         }
 
         function initNewYearTheme() {
-            newYearServerFlag = localStorage.getItem(LS_NY_SERVER_KEY) === 'true';
-            updateNewYearThemeState();
+            const savedHol = localStorage.getItem(LS_HOLIDAY_THEME_KEY);
+            if (savedHol) {
+                applyHolidayThemeClient(savedHol);
+            } else {
+                newYearServerFlag = localStorage.getItem(LS_NY_SERVER_KEY) === 'true';
+                applyHolidayThemeClient(newYearServerFlag ? 'new_year' : 'none');
+            }
+            showBroadcastBannerEnabled = localStorage.getItem(LS_SHOW_BROADCAST_KEY) === 'true';
+            try {
+                const cachedBc = JSON.parse(localStorage.getItem(LS_BROADCAST_CACHE_KEY) || 'null');
+                if (cachedBc && typeof cachedBc === 'object') {
+                    currentBroadcastData = cachedBc;
+                }
+            } catch (e) {}
+            renderBroadcastBanner();
         }
 
         function applyServerNewYearFlag(val) {
             if (typeof val !== 'boolean') return;
-            const changed = (newYearServerFlag !== val);
-            newYearServerFlag = val;
-            localStorage.setItem(LS_NY_SERVER_KEY, String(val));
-            if (changed) updateNewYearThemeState();
+            if (currentHolidayRaw && currentHolidayRaw !== 'none' && currentHolidayRaw !== 'new_year') return;
+            applyHolidayThemeClient(val ? 'new_year' : 'none');
+        }
+
+        function renderBroadcastBanner() {
+            const el = document.getElementById('broadcastBanner');
+            const iconEl = document.getElementById('broadcastBannerIcon');
+            const textEl = document.getElementById('broadcastBannerText');
+            const metaEl = document.getElementById('broadcastBannerMeta');
+            if (!el) return;
+
+            const bc = currentBroadcastData || {};
+            const msg = String(bc.message || '').trim();
+            const shouldShow = !!showBroadcastBannerEnabled && !!bc.enabled && !!msg;
+            el.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+            if (!shouldShow) return;
+
+            const style = (bc.style === 'warning' || bc.style === 'urgent') ? bc.style : 'info';
+            el.classList.add('visible', 'style-' + style);
+            if (iconEl) iconEl.textContent = style === 'urgent' ? '🚨' : (style === 'warning' ? '⚠' : '📢');
+            if (textEl) textEl.textContent = msg;
+            if (metaEl) metaEl.textContent = bc.updated_at ? ('Объявление • ' + bc.updated_at) : 'Объявление администрации';
+        }
+
+        function applyServerUiConfigPayload(d) {
+            if (!d || typeof d !== 'object') return;
+            const ui = (d.ui_config && typeof d.ui_config === 'object') ? d.ui_config : d;
+
+            if (typeof ui.effective_holiday_theme === 'string' || typeof ui.holiday_theme === 'string') {
+                applyHolidayThemeClient(ui.effective_holiday_theme || ui.holiday_theme || 'none');
+            } else {
+                const flag = (typeof ui.new_year_theme === 'boolean') ? ui.new_year_theme
+                    : (typeof ui.newYearTheme === 'boolean') ? ui.newYearTheme
+                    : (typeof d.new_year_theme === 'boolean') ? d.new_year_theme
+                    : null;
+                if (typeof flag === 'boolean') {
+                    applyHolidayThemeClient(flag ? 'new_year' : 'none');
+                }
+            }
+
+            const bc = ui.broadcast_banner || d.broadcast_banner;
+            if (bc && typeof bc === 'object') {
+                const prevMsg = String((currentBroadcastData && currentBroadcastData.message) || '').trim();
+                const prevTs = Number((currentBroadcastData && currentBroadcastData.updated_ts) || 0);
+                currentBroadcastData = {
+                    enabled: !!bc.enabled,
+                    message: String(bc.message || '').trim(),
+                    style: String(bc.style || 'info'),
+                    updated_at: String(bc.updated_at || ''),
+                    updated_ts: Number(bc.updated_ts || 0)
+                };
+                try {
+                    localStorage.setItem(LS_BROADCAST_CACHE_KEY, JSON.stringify(currentBroadcastData));
+                } catch (e) {}
+                renderBroadcastBanner();
+
+                // Если пришло новое активное объявление — сохраняем его в центр уведомлений (колокольчик)
+                if (currentBroadcastData.enabled && currentBroadcastData.message) {
+                    const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
+                    if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevMsg || currentBroadcastData.updated_ts > prevTs)) {
+                        lastRecordedBroadcastKey = bcKey;
+                        pushAppNotification({
+                            title: currentBroadcastData.style === 'urgent' ? '🚨 Срочное объявление' : '📢 Объявление администрации',
+                            body: currentBroadcastData.message,
+                            kind: currentBroadcastData.style === 'urgent' ? 'urgent' : 'broadcast',
+                            ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
+                            dedupeKey: 'bc_' + bcKey
+                        });
+                    }
+                }
+            }
+
+            if (d.weather && typeof d.weather === 'object') {
+                applyExternalWeatherPayload(d.weather);
+            }
         }
 
         async function fetchServerUiConfig() {
-            if (!isLocalNetworkAvailable()) return;
-            try {
-                const r = await fetchWithTimeout('/api/ui-config', {}, 2000);
-                if (!r || !r.ok) return;
-                const d = await r.json();
-                if (!d || typeof d !== 'object') return;
-                const flag = (typeof d.new_year_theme === 'boolean') ? d.new_year_theme
-                    : (typeof d.newYearTheme === 'boolean') ? d.newYearTheme
-                    : (d.holidays && typeof d.holidays.new_year === 'boolean') ? d.holidays.new_year
-                    : null;
-                if (typeof flag === 'boolean') {
-                    applyServerNewYearFlag(flag);
-                }
-                if (d.weather && typeof d.weather === 'object') {
-                    applyExternalWeatherPayload(d.weather);
-                }
-            } catch (e) {
-                // Сервер пока не поддерживает /api/ui-config — тихо игнорируем
+            // 1. Локальный сервер /api/ui-config
+            if (isLocalNetworkAvailable()) {
+                try {
+                    const r = await fetchWithTimeout('/api/ui-config', {}, 2200);
+                    if (r && r.ok) {
+                        const d = await r.json();
+                        applyServerUiConfigPayload(d);
+                        return;
+                    }
+                } catch (e) {}
             }
+            // 2. Облачный быстрый файл app:/ui_config.json (если вне LAN)
+            if (typeof yandexDiskEnabled !== 'undefined' && yandexDiskEnabled && typeof yandexDownloadText === 'function') {
+                try {
+                    const raw = await yandexDownloadText('app:/ui_config.json');
+                    if (raw) {
+                        const d = JSON.parse(raw);
+                        applyServerUiConfigPayload(d);
+                    }
+                } catch (e) {}
+            }
+        }
+
+        // ==================== ЦЕНТР УВЕДОМЛЕНИЙ (КОЛОКОЛЬЧИК) ====================
+        function loadNotificationsHistory() {
+            try {
+                const raw = localStorage.getItem(LS_NOTIF_HISTORY_KEY);
+                const arr = raw ? JSON.parse(raw) : [];
+                return Array.isArray(arr) ? arr : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveNotificationsHistory(list) {
+            try {
+                const trimmed = (Array.isArray(list) ? list : []).slice(0, 120);
+                localStorage.setItem(LS_NOTIF_HISTORY_KEY, JSON.stringify(trimmed));
+            } catch (e) {}
+        }
+
+        function updateNotificationsBellBadge() {
+            const list = loadNotificationsHistory();
+            const unread = list.filter(x => !x.read).length;
+            const badge = document.getElementById('notifBellBadge');
+            if (!badge) return;
+            if (unread > 0) {
+                badge.textContent = unread > 99 ? '99+' : String(unread);
+                badge.classList.add('visible');
+            } else {
+                badge.classList.remove('visible');
+            }
+        }
+
+        function pushAppNotification(entry) {
+            if (!entry || (!entry.title && !entry.body)) return;
+            const list = loadNotificationsHistory();
+            const dedupeKey = entry.dedupeKey ? String(entry.dedupeKey) : '';
+            if (dedupeKey && list.some(x => x.dedupeKey === dedupeKey)) {
+                return;
+            }
+            const ts = Number(entry.ts) || Date.now();
+            const item = {
+                id: entry.id || ('ntf_' + ts + '_' + Math.random().toString(36).slice(2, 6)),
+                title: String(entry.title || 'Уведомление'),
+                body: String(entry.body || ''),
+                kind: String(entry.kind || 'info'),
+                ts: ts,
+                read: !!entry.read,
+                dedupeKey: dedupeKey
+            };
+            list.unshift(item);
+            list.sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+            saveNotificationsHistory(list);
+            updateNotificationsBellBadge();
+        }
+        window.__pushAppNotification = pushAppNotification;
+
+        function syncNativeNotificationHistory() {
+            if (window.AndroidApp && typeof window.AndroidApp.getNotificationHistory === 'function') {
+                try {
+                    const raw = window.AndroidApp.getNotificationHistory();
+                    if (!raw) return;
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr)) {
+                        arr.forEach(n => {
+                            if (n && (n.title || n.body)) {
+                                pushAppNotification({
+                                    title: n.title || 'Новая смена',
+                                    body: n.body || '',
+                                    kind: n.kind || 'new_day',
+                                    ts: Number(n.ts) || Date.now(),
+                                    dedupeKey: n.id || ('native_' + (n.ts || '') + '_' + (n.title || ''))
+                                });
+                            }
+                        });
+                    }
+                } catch (e) {}
+            }
+        }
+
+        function formatNotifTime(ts) {
+            try {
+                const d = new Date(Number(ts) || Date.now());
+                const pad = n => String(n).padStart(2, '0');
+                return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function renderNotificationsModalList() {
+            const box = document.getElementById('notificationsList');
+            if (!box) return;
+            const list = loadNotificationsHistory().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+            if (list.length === 0) {
+                box.innerHTML = '<div class="notif-empty">Уведомлений пока нет.<br><span style="font-size:0.8rem;">Здесь будут появляться оповещения о новых сменах, объявлениях и обновлениях.</span></div>';
+                return;
+            }
+            const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            box.innerHTML = list.map(n => `
+                <div class="notif-item kind-${esc(n.kind || 'info')} ${n.read ? '' : 'unread'}">
+                    <div class="notif-item-head">
+                        <div class="notif-item-title">${esc(n.title)}</div>
+                        <div class="notif-item-time">${esc(formatNotifTime(n.ts))}</div>
+                    </div>
+                    ${n.body ? `<div class="notif-item-body">${esc(n.body)}</div>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function showNotificationsModal() {
+            syncNativeNotificationHistory();
+            const list = loadNotificationsHistory();
+            renderNotificationsModalList();
+            // Помечаем все прочитанными после открытия
+            if (list.some(x => !x.read)) {
+                list.forEach(x => { x.read = true; });
+                saveNotificationsHistory(list);
+                updateNotificationsBellBadge();
+            }
+            const m = document.getElementById('notificationsModal');
+            if (m) m.style.display = 'block';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+        }
+
+        function hideNotificationsModal() {
+            const m = document.getElementById('notificationsModal');
+            if (m) m.style.display = 'none';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+        }
+
+        // ==================== ПЛАШКА ОБНОВЛЕНИЯ СО СПИСКОМ ИЗМЕНЕНИЙ ====================
+        let pendingAppUpdateInfo = null;
+
+        window.__showAppUpdateBanner = function(versionName, changelogText, downloadUrl) {
+            pendingAppUpdateInfo = {
+                version: String(versionName || ''),
+                changelog: String(changelogText || '').trim(),
+                url: String(downloadUrl || '')
+            };
+            const banner = document.getElementById('appUpdateBanner');
+            const titleEl = document.getElementById('appUpdateTitle');
+            const logEl = document.getElementById('appUpdateChangelog');
+            if (titleEl) titleEl.textContent = '🆕 Доступно обновление' + (pendingAppUpdateInfo.version ? ' v' + pendingAppUpdateInfo.version : '');
+            if (logEl) {
+                logEl.textContent = pendingAppUpdateInfo.changelog || '• Улучшена стабильность и исправлены ошибки';
+            }
+            if (banner) banner.classList.add('visible');
+
+            pushAppNotification({
+                title: '🆕 Доступно обновление ' + (pendingAppUpdateInfo.version || ''),
+                body: pendingAppUpdateInfo.changelog || 'Доступна новая версия приложения.',
+                kind: 'update',
+                ts: Date.now(),
+                dedupeKey: 'upd_' + pendingAppUpdateInfo.version
+            });
+        };
+
+        // ==================== ПАРОЛЬ СКРЫТЫХ НАСТРОЕК (1502) ====================
+        const DEV_SETTINGS_PIN = '1502';
+
+        function showDevPinModal() {
+            const m = document.getElementById('devPinModal');
+            const inp = document.getElementById('devPinInput');
+            const err = document.getElementById('devPinError');
+            if (inp) inp.value = '';
+            if (err) err.textContent = '';
+            if (m) m.style.display = 'block';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+            if (inp) setTimeout(() => inp.focus(), 60);
+        }
+
+        function hideDevPinModal() {
+            const m = document.getElementById('devPinModal');
+            if (m) m.style.display = 'none';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+        }
+
+        function submitDevPinCheck() {
+            const inp = document.getElementById('devPinInput');
+            const err = document.getElementById('devPinError');
+            const val = String(inp ? inp.value : '').trim();
+            if (val !== DEV_SETTINGS_PIN) {
+                if (err) err.textContent = 'Неверный пароль';
+                if (inp) { inp.value = ''; inp.focus(); }
+                return;
+            }
+            hideDevPinModal();
+            const sm = document.getElementById('settingsModal');
+            if (sm) {
+                sm.classList.add('dev-unlocked');
+                const sb = sm.querySelector('.settings-body');
+                if (sb) sb.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            if (typeof showSwipeToast === 'function') {
+                showSwipeToast('🔐 Скрытые настройки и веса открыты', 2000);
+            }
+        }
+
+        // ==================== КУРС ОБУЧЕНИЯ ПРИ ПЕРВОМ ВКЛЮЧЕНИИ ====================
+        const ONBOARDING_STEPS = [
+            {
+                icon: '🏭',
+                title: 'Добро пожаловать в Мониторинг!',
+                desc: 'Приложение показывает загрузку производственных линий по сменам, состав заказов, расчёт армирования и чертежи всех изделий.',
+                points: [
+                    '<strong>Свайпы влево/вправо</strong> по экрану (или кнопки CH± на пульте ТВ) переключают линии производства.',
+                    '<strong>Потяните экран вниз</strong>, чтобы мгновенно обновить данные по сменам.',
+                    '<strong>График загрузки</strong> наглядно показывает объём изделий и условных окон по дням.'
+                ],
+                tip: '💡 Все функции работают как в цеховом Wi-Fi, так и удалённо через облако.'
+            },
+            {
+                icon: '📋',
+                title: 'Карточки смен и файлы раскроя',
+                desc: 'Каждая карточка на главном экране — это одна производственная смена (дата и день недели).',
+                points: [
+                    '<strong>Нажмите на карточку дня</strong>, чтобы открыть список всех CSV-файлов раскроя за эту смену.',
+                    '<strong>Поиск внутри смены</strong> позволяет сразу найти нужный номер заказа и открыть его чертежи.',
+                    '<strong>Вкладка «Армирование»</strong> внутри смены автоматически считает потребность в хлыстах армирования по 6 м.'
+                ],
+                tip: '💡 Зелёная подсветка показывает, что данные по смене свежие.'
+            },
+            {
+                icon: '📐',
+                title: 'Чертежи изделий и «Сообщить о проблеме»',
+                desc: 'Нажмите на любой файл раскроя или кнопку чертежей, чтобы открыть визуализатор рам, створок и изделий.',
+                points: [
+                    '<strong>Режимы отображения:</strong> «Рама + створка», только «Рамы», только «Створки» или раздельно.',
+                    '<strong>Нажмите на карточку изделия</strong>, чтобы увеличить чертёж, посмотреть дренажи, импосты, ручки и штрих-коды.',
+                    '<strong>Кнопка «🚨 Сообщить о проблеме»</strong> в окне подробностей изделия отправляет заявку прямо инженеру с номером заказа и штрих-кодом.'
+                ],
+                tip: '💡 Нажмите на любой штрих-код внизу окна изделия, чтобы открыть его крупно для сканера.'
+            },
+            {
+                icon: '🔍',
+                title: 'Глобальный поиск заказа и сканер',
+                desc: 'Кнопка с лупой в шапке ищет заказ сразу по всем линиям и всем загруженным сменам.',
+                points: [
+                    '<strong>Введите номер заказа</strong> — приложение покажет дату смены, линию и нужный файл.',
+                    '<strong>Кнопка сканера штрих-кода</strong> позволяет навести камеру телефона на этикетку профиля — номер заказа подставится автоматически.',
+                    '<strong>Нажмите на найденный файл</strong>, чтобы сразу открыть чертёж нужного заказа.'
+                ],
+                tip: '💡 Поиск работает даже по последним цифрам заказа.'
+            },
+            {
+                icon: '🏷',
+                title: 'Генератор штрих-кодов',
+                desc: 'Кнопка со значком штрих-кода в шапке позволяет вручную создать читаемый сканером штрих-код Code 128.',
+                points: [
+                    '<strong>Выберите тип элемента</strong> (Рама, Створка, Импост, Штульп) и введите номер заказа и изделия.',
+                    '<strong>Нажмите на готовый штрих-код</strong>, чтобы развернуть его на весь экран с максимальной яркостью для сканера.'
+                ],
+                tip: '💡 Удобно, если бумажная этикетка на профиле повредилась или затёрлась.'
+            },
+            {
+                icon: '🔔',
+                title: 'Уведомления и плашка объявлений',
+                desc: 'Будьте в курсе новых смен и важных сообщений от руководства.',
+                points: [
+                    '<strong>Кнопка колокольчика 🔔 в шапке</strong> открывает всю историю уведомлений от новых к старым.',
+                    '<strong>Плашка объявлений под шапкой</strong> (включается в Настройках галочкой) показывает важные общие сообщения для всего цеха.',
+                    '<strong>Уведомления о новых сменах</strong> приходят в фоне, когда появляется новая дата раскроя.'
+                ],
+                tip: '💡 Если на колокольчике горит красная цифра — есть непрочитанные уведомления.'
+            },
+            {
+                icon: '⚙',
+                title: 'Настройки, темы и живой логотип',
+                desc: 'Нажмите на значок меню (☰) в шапке для тонкой настройки приложения под себя.',
+                points: [
+                    '<strong>Темы оформления:</strong> переключение Светлой и Тёмной темы, а в праздники включаются фирменные праздничные оформления.',
+                    '<strong>Живой логотип в шапке:</strong> показывает реальную погоду и время суток в Саратове — нажмите на него, чтобы открыть окно и прогноз.',
+                    '<strong>«Предложения» в Настройках</strong> — быстрая отправка идей и замечаний разработчику.'
+                ],
+                tip: '💡 Масштаб интерфейса и размер шрифтов в карточках также настраиваются в Настройках.'
+            },
+            {
+                icon: '📺',
+                title: 'Управление с пульта Android TV',
+                desc: 'Приложение полностью адаптировано для больших экранов и телевизоров в цехе.',
+                points: [
+                    '<strong>Стрелки ◄ ▲ ▼ ►</strong> перемещают рамку фокуса по карточкам, кнопкам и чертежам.',
+                    '<strong>Кнопка OK / Enter</strong> открывает выбранную смену, изделие или переключает фильтр.',
+                    '<strong>Кнопки CH+ / CH-</strong> быстро переключают линии производства (или режимы в чертежах), а <strong>Назад</strong> закрывает окна по очереди.'
+                ],
+                tip: '🎉 Готово! Этот курс всегда можно открыть повторно в Настройках → «🎓 Обучение».'
+            }
+        ];
+
+        let onboardingStepIdx = 0;
+
+        function renderOnboardingStep() {
+            const step = ONBOARDING_STEPS[onboardingStepIdx] || ONBOARDING_STEPS[0];
+            const total = ONBOARDING_STEPS.length;
+            const iconEl = document.getElementById('onboardingStepIcon');
+            const titleEl = document.getElementById('onboardingStepTitle');
+            const cntEl = document.getElementById('onboardingStepCounter');
+            const descEl = document.getElementById('onboardingStepDesc');
+            const listEl = document.getElementById('onboardingStepList');
+            const tipEl = document.getElementById('onboardingStepTip');
+            const barEl = document.getElementById('onboardingProgressBar');
+            const prevBtn = document.getElementById('onboardingPrevBtn');
+            const nextBtn = document.getElementById('onboardingNextBtn');
+
+            if (iconEl) iconEl.textContent = step.icon;
+            if (titleEl) titleEl.textContent = step.title;
+            if (cntEl) cntEl.textContent = `Шаг ${onboardingStepIdx + 1} из ${total}`;
+            if (descEl) descEl.textContent = step.desc;
+            if (listEl) listEl.innerHTML = step.points.map(p => `<li>${p}</li>`).join('');
+            if (tipEl) tipEl.textContent = step.tip;
+            if (barEl) barEl.style.width = Math.round(((onboardingStepIdx + 1) / total) * 100) + '%';
+            if (prevBtn) prevBtn.style.visibility = onboardingStepIdx === 0 ? 'hidden' : 'visible';
+            if (nextBtn) nextBtn.textContent = (onboardingStepIdx >= total - 1) ? '✅ Начать работу' : 'Далее →';
+        }
+
+        function showOnboardingModal(startStep = 0) {
+            onboardingStepIdx = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, startStep));
+            renderOnboardingStep();
+            const m = document.getElementById('onboardingModal');
+            if (m) m.style.display = 'block';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+        }
+
+        function finishOnboardingModal() {
+            try { localStorage.setItem(LS_ONBOARDING_DONE_KEY, '1'); } catch (e) {}
+            const m = document.getElementById('onboardingModal');
+            if (m) m.style.display = 'none';
+            if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
+        }
+
+        function maybeShowFirstLaunchOnboarding() {
+            try {
+                if (localStorage.getItem(LS_ONBOARDING_DONE_KEY) === '1') return;
+            } catch (e) { return; }
+            const authOverlay = document.getElementById('employeeAuthOverlay');
+            if (authOverlay && authOverlay.style.display !== 'none' && getComputedStyle(authOverlay).display !== 'none') {
+                // Ждём, пока сотрудник пройдёт авторизацию
+                setTimeout(maybeShowFirstLaunchOnboarding, 1800);
+                return;
+            }
+            showOnboardingModal(0);
         }
 
         // ==================== РЕАЛЬНАЯ ПОГОДА И ВРЕМЯ СУТОК (САРАТОВ, UTC+4) ====================
@@ -4248,13 +5389,7 @@
                 if (!rawText) throw new Error('Пустой ответ cache.json');
                 const cacheObj = JSON.parse(rawText);
                 lastYandexCache = cacheObj;
-                const ydNyFlag = (typeof cacheObj.new_year_theme === 'boolean') ? cacheObj.new_year_theme
-                    : (cacheObj.ui_config && typeof cacheObj.ui_config.new_year_theme === 'boolean') ? cacheObj.ui_config.new_year_theme
-                    : (cacheObj.ui && typeof cacheObj.ui.new_year_theme === 'boolean') ? cacheObj.ui.new_year_theme
-                    : null;
-                if (typeof ydNyFlag === 'boolean') {
-                    applyServerNewYearFlag(ydNyFlag);
-                }
+                applyServerUiConfigPayload(cacheObj);
                 if (cacheObj.weather && typeof cacheObj.weather === 'object') {
                     applyExternalWeatherPayload(cacheObj.weather);
                 }
@@ -4635,6 +5770,8 @@
             document.getElementById('folderPattern1').value = folderPatterns[1] || '';
             document.getElementById('folderPattern2').value = folderPatterns[2] || '';
             document.getElementById('showChartCheckbox').checked = showChart;
+            const bcCb = document.getElementById('showBroadcastBannerCheckbox');
+            if (bcCb) bcCb.checked = !!showBroadcastBannerEnabled;
             const autoScrollCb = document.getElementById('autoScrollTilesCheckbox');
             if (autoScrollCb) autoScrollCb.checked = autoScrollTiles;
             const autoSwCb = document.getElementById('autoSwitchEnabledCheckbox');
@@ -4871,6 +6008,12 @@
             localStorage.setItem(STORAGE_KEYS.AUTO_SCROLL_TILES, String(autoScrollTiles));
             localStorage.setItem(STORAGE_KEYS.SCALE, String(scalePercent));
             localStorage.setItem(STORAGE_KEYS.NOTIFY_NEW_DAYS, String(notifyNewDays));
+                const bcCbSave = document.getElementById('showBroadcastBannerCheckbox');
+                if (bcCbSave) {
+                    showBroadcastBannerEnabled = !!bcCbSave.checked;
+                    localStorage.setItem(LS_SHOW_BROADCAST_KEY, String(showBroadcastBannerEnabled));
+                    renderBroadcastBanner();
+                }
             localStorage.setItem(STORAGE_KEYS.YANDEX_ENABLED, String(yandexDiskEnabled));
             localStorage.setItem(STORAGE_KEYS.YANDEX_TOKEN, getEffectiveYandexToken());
             syncAndroidNotificationConfig(false);
@@ -6913,13 +8056,23 @@
                 }
 
                 const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+                const activeLineTitle = (typeof getLineName === 'function' && typeof activeIndex === 'number') ? getLineName(activeIndex) : '';
+                const curServerUrl = (window.AndroidApp && typeof window.AndroidApp.getServerUrl === 'function')
+                    ? (window.AndroidApp.getServerUrl() || '') : '';
                 const payload = {
                     type: 'LOAD_CSV_DATA',
                     files: filesPayload,
                     initialQuery: initialQuery || '',
                     title: titleText || ((blockData.folder_name || 'Смена') + (initialQuery ? (' • Заказ ' + initialQuery) : '')),
                     embedded: true,
-                    theme: curTheme
+                    theme: curTheme,
+                    holidayTheme: currentHolidayRaw || 'none',
+                    effectiveHolidayTheme: currentHolidayEffective || 'none',
+                    newYearTheme: !!newYearActive,
+                    lineName: activeLineTitle || '',
+                    shiftDate: (blockData && blockData.folder_name) ? String(blockData.folder_name) : '',
+                    yandexToken: (typeof getEffectiveYandexToken === 'function') ? getEffectiveYandexToken() : '',
+                    serverUrl: curServerUrl
                 };
 
                 launchVisualizerPayload(payload);
@@ -6944,10 +8097,13 @@
             if (!overlay || !frame) return;
 
             pendingBrowserVisualizerPayload = payload;
+            const curVisTheme = (payload && payload.theme === 'dark') ? 'dark' : 'light';
+            overlay.style.background = (curVisTheme === 'dark' ? '#0d1117' : '#F2F2F2');
+            frame.style.background = (curVisTheme === 'dark' ? '#0d1117' : '#F2F2F2');
             overlay.style.display = 'block';
 
             if (!frame.getAttribute('src')) {
-                frame.setAttribute('src', '/frame_visualizer-v7.html?embedded=1');
+                frame.setAttribute('src', '/frame_visualizer-v7.html?embedded=1&theme=' + encodeURIComponent(curVisTheme));
             } else if (frame.contentWindow) {
                 frame.contentWindow.postMessage(payload, '*');
             }
@@ -7296,6 +8452,12 @@
                     }
                 }
             }
+            const obMod = document.getElementById('onboardingModal');
+            if (obMod && obMod.style.display === 'block') { finishOnboardingModal(); return true; }
+            const pinMod = document.getElementById('devPinModal');
+            if (pinMod && pinMod.style.display === 'block') { hideDevPinModal(); return true; }
+            const ntfMod = document.getElementById('notificationsModal');
+            if (ntfMod && ntfMod.style.display === 'block') { hideNotificationsModal(); return true; }
             const fbMod = document.getElementById('feedbackModal');
             if (fbMod && fbMod.style.display === 'block') { hideFeedbackModal(); return true; }
             const bcZoom = document.getElementById('barcodeZoomModal');
@@ -8389,10 +9551,7 @@
                         showSwipeToast('Инженерные настройки: ещё ' + remaining, 1100);
                     } else if (remaining <= 0) {
                         devSettingsTapCount = 0;
-                        sm.classList.add('dev-unlocked');
-                        showSwipeToast('Инженерные настройки открыты', 1800);
-                        const sb = sm.querySelector('.settings-body');
-                        if (sb) sb.scrollTo({ top: 0, behavior: 'smooth' });
+                        showDevPinModal();
                     }
                 });
             }
@@ -8400,6 +9559,79 @@
             // Кнопка «Предложения» и обработчики окна обратной связи
             const openFbBtn = document.getElementById('openFeedbackBtn');
             if (openFbBtn) openFbBtn.addEventListener('click', showFeedbackModal);
+
+            // Колокольчик уведомлений
+            const bellBtn = document.getElementById('notificationsBellBtn');
+            if (bellBtn) bellBtn.addEventListener('click', showNotificationsModal);
+            const closeNotifBtn = document.getElementById('closeNotificationsModalBtn');
+            if (closeNotifBtn) closeNotifBtn.addEventListener('click', hideNotificationsModal);
+            const clearNotifBtn = document.getElementById('clearNotificationsBtn');
+            if (clearNotifBtn) clearNotifBtn.addEventListener('click', function() {
+                saveNotificationsHistory([]);
+                if (window.AndroidApp && typeof window.AndroidApp.clearNotificationHistory === 'function') {
+                    try { window.AndroidApp.clearNotificationHistory(); } catch (e) {}
+                }
+                updateNotificationsBellBadge();
+                renderNotificationsModalList();
+            });
+            const notifModEl = document.getElementById('notificationsModal');
+            if (notifModEl) notifModEl.addEventListener('click', function(e) {
+                if (e.target === notifModEl) hideNotificationsModal();
+            });
+
+            // Пароль скрытых настроек (1502)
+            const closePinBtn = document.getElementById('closeDevPinModalBtn');
+            if (closePinBtn) closePinBtn.addEventListener('click', hideDevPinModal);
+            const cancelPinBtn = document.getElementById('cancelDevPinBtn');
+            if (cancelPinBtn) cancelPinBtn.addEventListener('click', hideDevPinModal);
+            const confirmPinBtn = document.getElementById('confirmDevPinBtn');
+            if (confirmPinBtn) confirmPinBtn.addEventListener('click', submitDevPinCheck);
+            const devPinInput = document.getElementById('devPinInput');
+            if (devPinInput) devPinInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') { e.preventDefault(); submitDevPinCheck(); }
+            });
+
+            // Курс обучения
+            const openObBtn = document.getElementById('openOnboardingBtn');
+            if (openObBtn) openObBtn.addEventListener('click', function() {
+                hideSettingsModal();
+                showOnboardingModal(0);
+            });
+            const skipObBtn = document.getElementById('skipOnboardingTopBtn');
+            if (skipObBtn) skipObBtn.addEventListener('click', finishOnboardingModal);
+            const prevObBtn = document.getElementById('onboardingPrevBtn');
+            if (prevObBtn) prevObBtn.addEventListener('click', function() {
+                if (onboardingStepIdx > 0) { onboardingStepIdx--; renderOnboardingStep(); }
+            });
+            const nextObBtn = document.getElementById('onboardingNextBtn');
+            if (nextObBtn) nextObBtn.addEventListener('click', function() {
+                if (onboardingStepIdx >= ONBOARDING_STEPS.length - 1) {
+                    finishOnboardingModal();
+                } else {
+                    onboardingStepIdx++;
+                    renderOnboardingStep();
+                }
+            });
+
+            // Плашка обновления
+            const updDismissBtn = document.getElementById('appUpdateDismissBtn');
+            if (updDismissBtn) updDismissBtn.addEventListener('click', function() {
+                const b = document.getElementById('appUpdateBanner');
+                if (b) b.classList.remove('visible');
+            });
+            const updInstallBtn = document.getElementById('appUpdateInstallBtn');
+            if (updInstallBtn) updInstallBtn.addEventListener('click', function() {
+                if (window.AndroidApp && typeof window.AndroidApp.startPendingAppUpdate === 'function') {
+                    window.AndroidApp.startPendingAppUpdate();
+                } else if (pendingAppUpdateInfo && pendingAppUpdateInfo.url) {
+                    window.open(pendingAppUpdateInfo.url, '_blank');
+                }
+            });
+
+            syncNativeNotificationHistory();
+            updateNotificationsBellBadge();
+            setTimeout(maybeShowFirstLaunchOnboarding, 900);
+            setInterval(fetchServerUiConfig, 60000);
             const closeFbBtn = document.getElementById('closeFeedbackModalBtn');
             if (closeFbBtn) closeFbBtn.addEventListener('click', hideFeedbackModal);
             const cancelFbBtn = document.getElementById('cancelFeedbackBtn');
