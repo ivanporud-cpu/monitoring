@@ -2101,7 +2101,7 @@
                     <button type="button" class="seg-btn" data-mode="both">Отдельно рамы и створки</button>
                 </div>
 
-                <input type="text" class="search-input" id="searchInput" placeholder="Поиск по заказу, заказчику, размеру или стороне ручки...">
+                <input type="text" class="search-input" id="searchInput" placeholder="Поиск по заказу, размеру, артикулу или стороне ручки...">
 
                 <select class="select-input" id="viewModeSelect">
                     <option value="flat">Единый список</option>
@@ -3474,7 +3474,6 @@
                     heightMm: heightMm,
                     cutMm: cutMm,
                     article: safeCol(cols, 2),
-                    client: safeCol(cols, 8),
                     steel: safeCol(cols, 12),
                     side: safeCol(cols, 16).toUpperCase(),
                     cell: safeCol(cols, 18),
@@ -3585,7 +3584,6 @@
                     widthMm: fr.widthMm,
                     heightMm: fr.heightMm,
                     article: fr.article,
-                    client: fr.client,
                     cell: fr.cell,
                     frame: fr,
                     sashes: matchedSashes,
@@ -3709,7 +3707,6 @@
                         widthMm: first.widthMm,
                         heightMm: first.heightMm,
                         article: first.article,
-                        client: first.client,
                         cell: cellValue,
                         bars: bars,
                         mullions: mullions,
@@ -5255,7 +5252,7 @@
                 const stulpStr = (item.stulps && item.stulps.length > 0) ? 'штульп ш1' : '';
                 const manualStr = item.hasManualCut ? 'ручная резка' : '';
                 const lamStr = item.isLaminated ? 'ламинация ламинированный коричневый дерево' : 'белый';
-                const hay = `${item.orderNo} ${item.itemNo} ${kindStr} ${item.client} ${item.article} ${dimStr} ${mulStr} ${handleStr} ${aluStr} ${stulpStr} ${manualStr} ${lamStr}`.toLowerCase();
+                const hay = `${item.orderNo} ${item.itemNo} ${kindStr} ${item.article} ${dimStr} ${mulStr} ${handleStr} ${aluStr} ${stulpStr} ${manualStr} ${lamStr}`.toLowerCase();
                 return hay.includes(query);
             });
 
@@ -5304,10 +5301,9 @@
                 if (viewMode === 'grouped' && item.orderNo !== lastOrderNo) {
                     lastOrderNo = item.orderNo;
                     const cnt = orderCounts.get(item.orderNo) || 1;
-                    const clientPart = item.client ? ` • ${escapeHtml(item.client)}` : '';
                     html += `
                         <div class="order-group-header">
-                            <div class="order-group-title">Заказ № ${escapeHtml(item.orderNo)}${clientPart}</div>
+                            <div class="order-group-title">Заказ № ${escapeHtml(item.orderNo)}</div>
                             <div class="order-group-meta">Позиций: <strong>${cnt}</strong></div>
                         </div>
                     `;
@@ -5381,7 +5377,6 @@
                                 ${handleTag}
                                 ${combinedSashTags}
                                 ${mullionTags}
-                                ${item.client ? `<span class="tag">${escapeHtml(item.client)}</span>` : ''}
                                 ${item.article ? `<span class="tag">${escapeHtml(item.article)}</span>` : ''}
                             </div>
                         </div>
@@ -5782,14 +5777,6 @@
                     <div class="detail-spec-row stack-row">
                         <span class="detail-spec-label">Файл раскроя</span>
                         <span class="detail-spec-value">${escapeHtml(formatDisplayTitle(item.fileName))}</span>
-                    </div>
-                `);
-            }
-            if (item.client) {
-                specRows.push(`
-                    <div class="detail-spec-row">
-                        <span class="detail-spec-label">Заказчик</span>
-                        <span class="detail-spec-value">${escapeHtml(item.client)}</span>
                     </div>
                 `);
             }
@@ -6260,7 +6247,6 @@
                     entity_type: item.entityType || '',
                     width_mm: item.widthMm || 0,
                     height_mm: item.heightMm || 0,
-                    client: item.client || '',
                     article: item.article || '',
                     is_laminated: !!item.isLaminated,
                     is_oversize: !!item.isOversize,
