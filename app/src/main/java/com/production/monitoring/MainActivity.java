@@ -1567,6 +1567,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void showUrgentBroadcastNotification(final String message, final String dedupeKey, final long tsMs) {
+            if (isAndroidTvDevice) return;
+            bannerMediaPool.execute(() -> NewDayWorker.showUrgentBroadcastNotificationIfNeeded(
+                    MainActivity.this,
+                    prefs,
+                    message,
+                    dedupeKey,
+                    tsMs
+            ));
+        }
+
+        @JavascriptInterface
         public void onServerUnreachable() {
             if (NewDayWorker.isWifiOrLanConnected(MainActivity.this)) {
                 silentDiscoverServer(true);

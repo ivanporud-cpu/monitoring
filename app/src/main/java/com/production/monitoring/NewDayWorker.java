@@ -3,10 +3,12 @@ package com.production.monitoring;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -85,6 +87,9 @@ public class NewDayWorker extends Worker {
 
     public static final String CHANNEL_ID = "new_day_channel";
     public static final int NOTIFICATION_ID = 7701;
+    public static final String URGENT_CHANNEL_ID = "urgent_broadcast_channel";
+    public static final int URGENT_NOTIFICATION_ID = 7702;
+    public static final String KEY_LAST_URGENT_BC_KEY = "last_urgent_bc_key";
     private static final String FOLLOWUP_WORK_NAME = "new_day_followup_work";
 
     private static final String[] MONTHS_RU = {
@@ -109,15 +114,6 @@ public class NewDayWorker extends Worker {
         Context ctx = getApplicationContext();
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
-        if (!prefs.getBoolean(KEY_NOTIFY_ENABLED, true)) {
-            return Result.success();
-        }
-
-        String configJson = prefs.getString(KEY_LINES_CONFIG, "");
-        if (configJson == null || configJson.trim().isEmpty()) {
-            return Result.success();
-        }
-
         String serverUrl = null;
         JSONObject yandexCache = null;
 
@@ -127,13 +123,17 @@ public class NewDayWorker extends Worker {
                 serverUrl = servers.get(0);
             }
         }
-        if (serverUrl == null && prefs.getBoolean(KEY_YANDEX_ENABLED, true)) {
-            String token = prefs.getString(KEY_YANDEX_TOKEN, DEFAULT_YANDEX_TOKEN);
-            if (token == null || token.trim().isEmpty()) {
-                token = DEFAULT_YANDEX_TOKEN;
-            }
+
+        String yandexToken = prefs.getString(KEY_YANDEX_TOKEN, DEFAULT_YANDEX_TOKEN);
+        if (yandexToken == null || yandexToken.trim().isEmpty()) {
+            yandexToken = DEFAULT_YANDEX_TOKEN;
+        }
+        String cleanToken = yandexToken.trim();
+        boolean yandexAllowed = prefs.getBoolean(KEY_YANDEX_ENABLED, true);
+
+        if (serverUrl == null && yandexAllowed) {
             try {
-                String raw = downloadYandexStringOrThrow("app:/cache.json", token.trim());
+                String raw = downloadYandexStringOrThrow("app:/cache.json", cleanToken);
                 if (raw != null && !raw.trim().isEmpty()) {
                     yandexCache = new JSONObject(raw);
                 }
@@ -141,16 +141,24 @@ public class NewDayWorker extends Worker {
             }
         }
 
-        if (serverUrl == null && yandexCache == null) {
+        if (!isDeviceAccessApproved(prefs, serverUrl, cleanToken)) {
+            clearPendingNotifications(ctx);
             return Result.success();
         }
 
-        String yandexToken = prefs.getString(KEY_YANDEX_TOKEN, DEFAULT_YANDEX_TOKEN);
-        if (yandexToken == null || yandexToken.trim().isEmpty()) {
-            yandexToken = DEFAULT_YANDEX_TOKEN;
+        // Проверка срочных оповещений (стиль "urgent") для телефона — работает независимо от уведомлений о новых сменах
+        checkUrgentBroadcastInBackground(ctx, prefs, serverUrl, yandexAllowed ? cleanToken : "", yandexCache);
+
+        if (!prefs.getBoolean(KEY_NOTIFY_ENABLED, true)) {
+            return Result.success();
         }
-        if (!isDeviceAccessApproved(prefs, serverUrl, yandexToken.trim())) {
-            clearPendingNotifications(ctx);
+
+        String configJson = prefs.getString(KEY_LINES_CONFIG, "");
+        if (configJson == null || configJson.trim().isEmpty()) {
+            return Result.success();
+        }
+
+        if (serverUrl == null && yandexCache == null) {
             return Result.success();
         }
 
@@ -1111,16 +1119,217 @@ public class NewDayWorker extends Worker {
     public static void ensureNotificationChannel(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-            if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
-                NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID,
-                        "Новые смены на производстве",
-                        NotificationManager.IMPORTANCE_HIGH
-                );
-                channel.setDescription("Уведомления о появлении новых смен на производстве");
-                nm.createNotificationChannel(channel);
+            if (nm != null) {
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    NotificationChannel channel = new NotificationChannel(
+                            CHANNEL_ID,
+                            "Новые смены на производстве",
+                            NotificationManager.IMPORTANCE_HIGH
+                    );
+                    channel.setDescription("Уведомления о появлении новых смен на производстве");
+                    nm.createNotificationChannel(channel);
+                }
+                if (nm.getNotificationChannel(URGENT_CHANNEL_ID) == null) {
+                    NotificationChannel urgentCh = new NotificationChannel(
+                            URGENT_CHANNEL_ID,
+                            "Срочные объявления",
+                            NotificationManager.IMPORTANCE_HIGH
+                    );
+                    urgentCh.setDescription("Срочные оповещения от администрации");
+                    urgentCh.enableLights(true);
+                    urgentCh.setLightColor(Color.RED);
+                    urgentCh.enableVibration(true);
+                    nm.createNotificationChannel(urgentCh);
+                }
             }
         }
+    }
+
+    public static boolean isAndroidTvContext(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            UiModeManager um = (UiModeManager) ctx.getSystemService(Context.UI_MODE_SERVICE);
+            if (um != null && um.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) {
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            if (pm != null) {
+                if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                        || pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)) {
+                    return true;
+                }
+                if (!pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static JSONObject fetchUiConfigFromLocalServer(String serverUrl) {
+        if (serverUrl == null || serverUrl.trim().isEmpty()) return null;
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(normalizeBaseUrl(serverUrl) + "api/ui-config");
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(3500);
+            conn.setReadTimeout(4500);
+            if (conn.getResponseCode() != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            return new JSONObject(sb.toString());
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void checkUrgentBroadcastInBackground(
+            Context ctx,
+            SharedPreferences prefs,
+            String serverUrl,
+            String yandexToken,
+            JSONObject yandexCache
+    ) {
+        if (ctx == null || prefs == null || isAndroidTvContext(ctx)) return;
+        try {
+            JSONObject uiObj = null;
+            if (serverUrl != null && !serverUrl.trim().isEmpty()) {
+                uiObj = fetchUiConfigFromLocalServer(serverUrl);
+            }
+            if (uiObj == null && yandexToken != null && !yandexToken.trim().isEmpty()) {
+                try {
+                    String rawUi = downloadYandexStringOrThrow("app:/ui_config.json", yandexToken.trim());
+                    if (rawUi != null && !rawUi.trim().isEmpty()) {
+                        uiObj = new JSONObject(rawUi);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            JSONObject bc = null;
+            if (uiObj != null) {
+                bc = uiObj.optJSONObject("broadcast_banner");
+                if (bc == null && uiObj.optJSONObject("ui_config") != null) {
+                    bc = uiObj.optJSONObject("ui_config").optJSONObject("broadcast_banner");
+                }
+            }
+            if (bc == null && yandexCache != null) {
+                bc = yandexCache.optJSONObject("broadcast_banner");
+                if (bc == null && yandexCache.optJSONObject("ui_config") != null) {
+                    bc = yandexCache.optJSONObject("ui_config").optJSONObject("broadcast_banner");
+                }
+            }
+            if (bc == null) return;
+
+            String style = bc.optString("style", "info").trim().toLowerCase(Locale.ROOT);
+            if (!"urgent".equals(style)) return;
+
+            boolean phoneEnabled = bc.optBoolean("enabled", false);
+            JSONObject phoneObj = bc.optJSONObject("phone");
+            if (phoneObj != null) {
+                phoneEnabled = phoneObj.optBoolean("enabled", phoneEnabled);
+            }
+            if (!phoneEnabled) return;
+
+            String msg = bc.optString("message", "").trim();
+            JSONArray media = bc.optJSONArray("media");
+            boolean hasMedia = media != null && media.length() > 0;
+            if (msg.isEmpty() && !hasMedia) return;
+
+            long updatedTs = bc.optLong("updated_ts", 0L);
+            String dedupeKey = updatedTs + "|" + msg;
+            String bodyText = msg.isEmpty() ? "Срочное оповещение (фото/видео/PDF)" : msg;
+            long tsMs = updatedTs > 0 ? updatedTs * 1000L : System.currentTimeMillis();
+            showUrgentBroadcastNotificationIfNeeded(ctx, prefs, bodyText, dedupeKey, tsMs);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void showUrgentBroadcastNotificationIfNeeded(
+            Context ctx,
+            SharedPreferences prefs,
+            String message,
+            String dedupeKey,
+            long tsMs
+    ) {
+        if (ctx == null || prefs == null || isAndroidTvContext(ctx)) return;
+        String cleanKey = (dedupeKey != null) ? dedupeKey.trim() : "";
+        if (cleanKey.isEmpty()) return;
+
+        String prevKey = prefs.getString(KEY_LAST_URGENT_BC_KEY, "");
+        if (cleanKey.equals(prevKey)) {
+            return;
+        }
+        prefs.edit().putString(KEY_LAST_URGENT_BC_KEY, cleanKey).apply();
+
+        String body = (message != null && !message.trim().isEmpty())
+                ? message.trim()
+                : "Срочное оповещение от администрации";
+        long whenMs = tsMs > 0 ? tsMs : System.currentTimeMillis();
+
+        // Сохраняем в общую историю уведомлений
+        try {
+            String raw = prefs.getString(MainActivity.KEY_NOTIF_HISTORY, "[]");
+            JSONArray existing = new JSONArray(raw != null ? raw : "[]");
+            JSONArray updated = new JSONArray();
+            String histId = "bc_" + cleanKey;
+            JSONObject item = new JSONObject();
+            item.put("id", histId);
+            item.put("title", "Срочное объявление");
+            item.put("body", body);
+            item.put("kind", "urgent");
+            item.put("ts", whenMs);
+            updated.put(item);
+            for (int i = 0; i < existing.length() && updated.length() < 100; i++) {
+                JSONObject prev = existing.optJSONObject(i);
+                if (prev == null) continue;
+                if (histId.equals(prev.optString("id", ""))) continue;
+                updated.put(prev);
+            }
+            prefs.edit().putString(MainActivity.KEY_NOTIF_HISTORY, updated.toString()).apply();
+        } catch (Exception ignored) {
+        }
+
+        ensureNotificationChannel(ctx);
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(ctx, "android.permission.POST_NOTIFICATIONS")
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+        }
+
+        Intent openIntent = new Intent(ctx, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent contentPendingIntent = PendingIntent.getActivity(ctx, 210, openIntent, piFlags);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, URGENT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_monitoring)
+                .setColor(Color.parseColor("#EF4444"))
+                .setContentTitle("Срочное объявление")
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .setContentIntent(contentPendingIntent);
+
+        NotificationManagerCompat.from(ctx).notify(URGENT_NOTIFICATION_ID, builder.build());
     }
 
     public static void clearPendingNotifications(Context ctx) {
