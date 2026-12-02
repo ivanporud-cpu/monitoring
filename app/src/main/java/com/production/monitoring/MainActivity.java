@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Загрузка производства")
+                        .setTitle("МСК-Технологии")
                         .setMessage(message)
                         .setPositiveButton("ОК", (d, w) -> result.confirm())
                         .setOnCancelListener(d -> result.cancel())
@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Загрузка производства")
+                        .setTitle("МСК-Технологии")
                         .setMessage(message)
                         .setPositiveButton("Да", (d, w) -> result.confirm())
                         .setNegativeButton("Отмена", (d, w) -> result.cancel())
@@ -217,6 +217,7 @@ public class MainActivity extends Activity {
     private void configureWebViewSettings(WebView wv) {
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
@@ -1085,6 +1086,21 @@ public class MainActivity extends Activity {
                     dispatchAsyncCallback(callbackId, true, data);
                 } catch (Exception e) {
                     dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка загрузки");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void yandexGetHrefAsync(final String remotePath, final String token, final String callbackId) {
+            final String effectiveToken = (token != null && !token.trim().isEmpty())
+                    ? token.trim()
+                    : getYandexToken();
+            new Thread(() -> {
+                try {
+                    String href = NewDayWorker.getYandexDownloadHrefOrThrow(remotePath, effectiveToken);
+                    dispatchAsyncCallback(callbackId, true, href);
+                } catch (Exception e) {
+                    dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка получения ссылки");
                 }
             }).start();
         }

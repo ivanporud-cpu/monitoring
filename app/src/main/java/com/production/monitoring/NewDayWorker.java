@@ -302,6 +302,25 @@ public class NewDayWorker extends Worker {
         }
     }
 
+    /** Свежая прямая ссылка на скачивание файла с Яндекс.Диска (для фото/видео в плашке объявлений). */
+    public static String getYandexDownloadHrefOrThrow(String remotePath, String token) throws IOException {
+        if (token == null || token.trim().isEmpty()) {
+            throw new IOException("Не настроено подключение к удалённому серверу");
+        }
+        String encodedPath = URLEncoder.encode(remotePath, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+        String metaResp = httpGetString(YANDEX_API_BASE + "/download?path=" + encodedPath,
+                "OAuth " + token.trim(), 12000, 15000);
+        try {
+            String href = new JSONObject(metaResp).optString("href", "");
+            if (href.isEmpty()) throw new IOException("Удалённый сервер не вернул ссылку для скачивания");
+            return href;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Ошибка разбора ответа удалённого сервера: " + e.getMessage(), e);
+        }
+    }
+
     private static void ensureYandexParentFolderSilent(String remotePath, String token) {
         if (remotePath == null || token == null) return;
         int lastSlash = remotePath.lastIndexOf('/');
