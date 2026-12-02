@@ -59,6 +59,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -124,6 +125,7 @@ public class MainActivity extends Activity {
     private final ExecutorService bannerMediaPool = Executors.newFixedThreadPool(2);
     private final ConcurrentHashMap<String, Object> bannerFileLocks = new ConcurrentHashMap<>();
     private static final String BANNER_CACHE_URL_PREFIX = "/__banner_cache__/";
+    private long lastTvRepeatKeyMs = 0L;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -198,6 +200,7 @@ public class MainActivity extends Activity {
                 if (request != null && request.getUrl() != null) {
                     WebResourceResponse cached = interceptBannerCacheRequest(
                             request.getUrl().getPath(),
+                            request.getMethod(),
                             request.getRequestHeaders()
                     );
                     if (cached != null) return cached;
@@ -210,7 +213,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (url != null) {
                     try {
-                        WebResourceResponse cached = interceptBannerCacheRequest(Uri.parse(url).getPath(), null);
+                        WebResourceResponse cached = interceptBannerCacheRequest(Uri.parse(url).getPath(), "GET", null);
                         if (cached != null) return cached;
                     } catch (Exception ignored) {
                     }
@@ -440,6 +443,16 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         NewDayWorker.clearPendingNotifications(this);
+        if (webView != null) {
+            webView.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed() && webView != null) {
+                    webView.evaluateJavascript(
+                            "if (typeof fetchServerUiConfig === 'function') fetchServerUiConfig();",
+                            null
+                    );
+                }
+            }, 400);
+        }
     }
 
     private void handleNotificationIntent(Intent intent) {
@@ -1070,12 +1083,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private WebResourceResponse interceptBannerCacheRequest(String path, Map<String, String> reqHeaders) {
+    private WebResourceResponse interceptBannerCacheRequest(String path, String method, Map<String, String> reqHeaders) {
         if (path == null || !path.startsWith(BANNER_CACHE_URL_PREFIX)) {
             return null;
         }
         try {
             String rawTail = path.substring(BANNER_CACHE_URL_PREFIX.length());
+            int qPos = rawTail.indexOf('?');
+            if (qPos >= 0) rawTail = rawTail.substring(0, qPos);
             String decoded = URLDecoder.decode(rawTail, "UTF-8");
             String safeName = new File(decoded).getName();
             if (safeName.isEmpty() || safeName.contains("..")) return null;
@@ -1084,6 +1099,8 @@ public class MainActivity extends Activity {
             if (!target.isFile() || target.length() <= 0) return null;
 
             String mime = guessBannerMimeType(safeName);
+            boolean isVideo = mime.startsWith("video/");
+            boolean isHead = "HEAD".equalsIgnoreCase(method);
             long fileLen = target.length();
 
             String rangeHeader = null;
@@ -1099,7 +1116,21 @@ public class MainActivity extends Activity {
             Map<String, String> respHeaders = new HashMap<>();
             respHeaders.put("Accept-Ranges", "bytes");
             respHeaders.put("Access-Control-Allow-Origin", "*");
-            respHeaders.put("Cache-Control", "public, max-age=86400");
+            if (isVideo) {
+                // Для видео запрещаем частичный HTTP-кэш Chromium, чтобы на Android TV не зависал повторный запуск
+                respHeaders.put("Cache-Control", "no-store, no-cache, must-revalidate");
+                respHeaders.put("Pragma", "no-cache");
+            } else {
+                respHeaders.put("Cache-Control", "public, max-age=86400");
+            }
+
+            if (isHead) {
+                respHeaders.put("Content-Length", String.valueOf(fileLen));
+                return new WebResourceResponse(
+                        mime, null, 200, "OK", respHeaders,
+                        new ByteArrayInputStream(new byte[0])
+                );
+            }
 
             if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
                 String spec = rangeHeader.substring(6).trim();
@@ -1119,16 +1150,23 @@ public class MainActivity extends Activity {
                         if (!sEnd.isEmpty()) end = Math.min(fileLen - 1, Long.parseLong(sEnd));
                     }
                     if (start < 0) start = 0;
-                    if (start >= fileLen) start = Math.max(0L, fileLen - 1);
+                    if (start >= fileLen) {
+                        respHeaders.put("Content-Range", "bytes */" + fileLen);
+                        respHeaders.put("Content-Length", "0");
+                        return new WebResourceResponse(
+                                mime, null, 416, "Range Not Satisfiable", respHeaders,
+                                new ByteArrayInputStream(new byte[0])
+                        );
+                    }
                     if (end < start) end = fileLen - 1;
                     long contentLen = end - start + 1;
 
                     FileInputStream fis = new FileInputStream(target);
-                    long skipped = 0;
-                    while (skipped < start) {
-                        long s = fis.skip(start - skipped);
-                        if (s <= 0) break;
-                        skipped += s;
+                    try {
+                        fis.getChannel().position(start);
+                    } catch (IOException seekErr) {
+                        try { fis.close(); } catch (Exception ignored) {}
+                        throw seekErr;
                     }
                     respHeaders.put("Content-Range", "bytes " + start + "-" + end + "/" + fileLen);
                     respHeaders.put("Content-Length", String.valueOf(contentLen));
@@ -1813,6 +1851,11 @@ public class MainActivity extends Activity {
                 }
                 if (tvAction != null) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        long nowMs = System.currentTimeMillis();
+                        if (event.getRepeatCount() > 0 && (nowMs - lastTvRepeatKeyMs) < 95L) {
+                            return true;
+                        }
+                        lastTvRepeatKeyMs = nowMs;
                         final String actionToSend = mapDpadActionForRotation(tvAction);
                         targetWv.evaluateJavascript(
                                 "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
