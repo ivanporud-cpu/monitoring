@@ -613,7 +613,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 10.6rem;
+            min-height: 12.2rem;
         }
         .header-actions,
         .header-actions-right {
@@ -656,14 +656,14 @@
             height: 1.2rem;
         }
         @media (max-width: 480px) {
-            .header-inner { min-height: 9.4rem; }
+            .header-inner { min-height: 10.8rem; }
             .header-actions,
             .header-actions-right { gap: 0.38rem; }
             .header-actions .theme-toggle,
             .header-actions-right .theme-toggle { width: 2.45rem; height: 2.45rem; border-radius: 0.65rem; }
         }
         @media (min-width: 1024px) {
-            .header-inner { min-height: 11.6rem; }
+            .header-inner { min-height: 13.3rem; }
         }
         .line-tabs {
             position: relative;
@@ -906,9 +906,9 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 10.5rem;
-            height: 10.5rem;
-            padding: 0.45rem;
+            width: 12.1rem;
+            height: 12.1rem;
+            padding: 0.52rem;
             border-radius: 50%;
             background: var(--bg-card);
             border: 0.125rem solid var(--border-soft);
@@ -930,16 +930,16 @@
         }
         @media (max-width: 480px) {
             .brand-logo-wrap {
-                width: 9.2rem;
-                height: 9.2rem;
-                padding: 0.4rem;
+                width: 10.6rem;
+                height: 10.6rem;
+                padding: 0.46rem;
             }
         }
         @media (min-width: 1024px) {
             .brand-logo-wrap {
-                width: 11.4rem;
-                height: 11.4rem;
-                padding: 0.5rem;
+                width: 13.1rem;
+                height: 13.1rem;
+                padding: 0.58rem;
             }
         }
         .brand-logo-wrap.is-loading {
@@ -1555,12 +1555,12 @@
             max-width: 100%;
         }
         html.tv-mode .brand-logo-wrap {
-            width: 11.4rem;
-            height: 11.4rem;
-            padding: 0.5rem;
+            width: 13.1rem;
+            height: 13.1rem;
+            padding: 0.58rem;
         }
         html.tv-mode .header-inner {
-            min-height: 11.6rem;
+            min-height: 13.3rem;
         }
         html.tv-mode .tv-focus {
             outline: 3px solid #FEC035 !important;
@@ -1643,12 +1643,12 @@
             box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
         }
         html.tv-mode.tv-portrait .brand-logo-wrap {
-            width: 7.4rem;
-            height: 7.4rem;
-            padding: 0.35rem;
+            width: 8.5rem;
+            height: 8.5rem;
+            padding: 0.4rem;
         }
         html.tv-mode.tv-portrait .header-inner {
-            min-height: 7.6rem;
+            min-height: 8.8rem;
         }
         html.tv-mode.tv-portrait .blocks-grid {
             grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)) !important;
@@ -1929,6 +1929,11 @@
             object-fit: contain;
             margin: 0 auto;
             background: #000;
+        }
+        .broadcast-banner-media .bc-slide-el,
+        .tv-broadcast-stage .bc-slide-el {
+            transition: opacity 0.42s ease-in-out;
+            will-change: opacity;
         }
         .broadcast-banner-media iframe.broadcast-pdf-frame {
             display: block;
@@ -2301,14 +2306,14 @@
         .brand-logo-svg { position: relative; z-index: 2; }
         .holiday-stage-front { z-index: 4; }
 
-        html[data-holiday]:not([data-holiday="none"]) .holiday-stage-back,
-        html[data-holiday]:not([data-holiday="none"]) .holiday-stage-front {
+        html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-back,
+        html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-front {
             display: block;
         }
         html[data-holiday]:not([data-holiday="none"]) .brand-logo-wrap {
             overflow: visible !important;
         }
-        html[data-holiday]:not([data-holiday="none"]) .header-inner {
+        html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .header-inner {
             padding-top: 1.45rem;
             padding-bottom: 0.9rem;
         }
@@ -2319,7 +2324,6 @@
 
         /* Показываем только элементы активного праздника (неактивные не рендерятся) */
         .hol-prop { display: none; }
-        html.holiday-new_year .hol-new_year,
         html.holiday-moving .hol-moving,
         html.holiday-defender_day .hol-defender_day,
         html.holiday-womens_day .hol-womens_day,
@@ -2461,11 +2465,6 @@
         }
 
         /* === АНИМАЦИИ ПРАЗДНИЧНЫХ ЭЛЕМЕНТОВ === */
-        /* Новый год: мигающая гирлянда вокруг лейбла */
-        .ny-bulb { animation: holTwinkle 1.4s ease-in-out infinite alternate; }
-        .ny-bulb.b2 { animation-delay: -0.35s; }
-        .ny-bulb.b3 { animation-delay: -0.7s; }
-        .ny-bulb.b4 { animation-delay: -1.05s; }
 
         /* Общие мерцания, вспышки салюта, пламя, волны, всплывающие сердца */
         @keyframes holTwinkle {
@@ -3138,18 +3137,6 @@
       <line x1="65" y1="103" x2="95" y2="103" stroke="#D97706" stroke-width="1.2" stroke-dasharray="4 3"/>
     </g>
   </g>
-</g>
-
-<!-- 2. НОВЫЙ ГОД (ПЕРЕДНИЙ ПЛАН): ГИРЛЯНДА ОГОНЬКОВ ВОКРУГ ЛЕЙБЛА -->
-<g class="hol-prop hol-new_year">
-  <path d="M32 104 Q56 138 80 136 Q104 138 128 104" fill="none" stroke="#1E293B" stroke-width="1.6"/>
-  <circle class="ny-bulb" cx="38" cy="112" r="3.4" fill="#EF4444"/>
-  <circle class="ny-bulb b2" cx="52" cy="126" r="3.6" fill="#FACC15"/>
-  <circle class="ny-bulb b3" cx="68" cy="134" r="3.6" fill="#38BDF8"/>
-  <circle class="ny-bulb b4" cx="80" cy="136" r="3.8" fill="#22C55E"/>
-  <circle class="ny-bulb" cx="92" cy="134" r="3.6" fill="#EF4444"/>
-  <circle class="ny-bulb b2" cx="108" cy="126" r="3.6" fill="#FACC15"/>
-  <circle class="ny-bulb b3" cx="122" cy="112" r="3.4" fill="#38BDF8"/>
 </g>
 
 <!-- 3. 23 ФЕВРАЛЯ (ПЕРЕДНИЙ ПЛАН): МЕДАЛЬОН «23» И БЛИКИ -->
@@ -4372,6 +4359,8 @@
         let broadcastActiveTargetEl = null;
         let broadcastActiveCounterEl = null;
         let broadcastSessionGen = 0;
+        let broadcastFadeTimer = null;
+        let broadcastFadeSeq = 0;
         let broadcastDismissedWindowId = '';
         let broadcastLastWindowId = '';
         let broadcastLastCleanupKey = '';
@@ -4530,6 +4519,8 @@
 
         function stopBroadcastMedia(preservePosition = true) {
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
+            if (broadcastFadeTimer) { clearTimeout(broadcastFadeTimer); broadcastFadeTimer = null; }
+            broadcastFadeSeq++;
             if (preservePosition && broadcastPlaylistKey && broadcastSlides.length > 0) {
                 let saveIdx = broadcastSlideIdx;
                 let saveVidSec = 0;
@@ -4570,6 +4561,55 @@
             broadcastSessionGen++;
         }
 
+        function transitionBroadcastSlideElement(box, nextEl, myGen, onShown) {
+            if (myGen !== broadcastSessionGen || !box || !nextEl) return;
+            if (broadcastFadeTimer) { clearTimeout(broadcastFadeTimer); broadcastFadeTimer = null; }
+            const myFadeSeq = ++broadcastFadeSeq;
+            const FADE_OUT_MS = 380;
+
+            nextEl.classList.add('bc-slide-el');
+
+            const prevEls = Array.from(box.children).filter(ch =>
+                ch !== nextEl && (ch.tagName === 'IMG' || ch.tagName === 'VIDEO' || ch.tagName === 'IFRAME')
+            );
+
+            const commitAndFadeIn = () => {
+                if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq || !box) return;
+                clearBroadcastBoxExcept(box, nextEl);
+                nextEl.style.position = '';
+                nextEl.style.inset = '';
+                nextEl.style.pointerEvents = '';
+                nextEl.style.transition = 'opacity 0.44s ease-in-out';
+                nextEl.style.opacity = '0';
+                if (nextEl.parentNode !== box) {
+                    box.appendChild(nextEl);
+                }
+                if (typeof onShown === 'function') onShown();
+                void nextEl.offsetWidth;
+                requestAnimationFrame(() => {
+                    if (myGen === broadcastSessionGen && myFadeSeq === broadcastFadeSeq && nextEl) {
+                        nextEl.style.opacity = '1';
+                    }
+                });
+            };
+
+            if (prevEls.length > 0) {
+                // Плавно затухаем старое медиа, затем меняем и плавно проявляем новое (без моргания плиток)
+                prevEls.forEach(el => {
+                    el.classList.add('bc-slide-el');
+                    el.style.transition = 'opacity 0.36s ease-in-out';
+                    void el.offsetWidth;
+                    el.style.opacity = '0';
+                });
+                broadcastFadeTimer = setTimeout(() => {
+                    broadcastFadeTimer = null;
+                    commitAndFadeIn();
+                }, FADE_OUT_MS);
+            } else {
+                commitAndFadeIn();
+            }
+        }
+
         function showCurrentBroadcastSlide(myGen) {
             if (myGen !== broadcastSessionGen || !broadcastSlides.length || !broadcastActiveTargetEl) return;
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
@@ -4586,7 +4626,7 @@
 
             // Фиксируем текущую высоту контейнера перед сменой слайда, чтобы плитки ниже не промаргивали
             const prevH = box.offsetHeight || 0;
-            if (prevH > 40) {
+            if (prevH > 40 && box.id === 'broadcastBannerMedia') {
                 box.style.minHeight = prevH + 'px';
             }
 
@@ -4611,8 +4651,8 @@
             if (slide.type === 'video') {
                 const isTvNow = (typeof isTvMode === 'function') && isTvMode();
                 const v = document.createElement('video');
-                // На ТВ видео идёт со звуком; на телефоне/ПК без звука до тапа по видео
-                v.muted = !isTvNow;
+                // Пока видео скрыто буферизуется, держим звук выключенным; при проявлении включаем звук на ТВ
+                v.muted = true;
                 v.defaultMuted = !isTvNow;
                 v.autoplay = true;
                 v.playsInline = true;
@@ -4620,26 +4660,32 @@
                 v.setAttribute('webkit-playsinline', '');
                 v.preload = 'auto';
                 v.loop = total === 1;
+                v.classList.add('bc-slide-el');
 
-                const hadPrevVisual = box.querySelector('img, video, iframe') !== null;
-                if (hadPrevVisual) {
-                    v.style.position = 'absolute';
-                    v.style.inset = '0';
-                    v.style.opacity = '0';
-                    v.style.pointerEvents = 'none';
-                }
+                v.style.position = 'absolute';
+                v.style.inset = '0';
+                v.style.opacity = '0';
+                v.style.pointerEvents = 'none';
 
                 let committed = false;
                 const commitVideo = () => {
                     if (committed || myGen !== broadcastSessionGen) return;
                     committed = true;
-                    clearBroadcastBoxExcept(box, v);
-                    v.style.position = '';
-                    v.style.inset = '';
-                    v.style.opacity = '';
-                    v.style.pointerEvents = '';
-                    broadcastActiveVideoEl = v;
-                    releaseMinHeight();
+                    if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
+                    transitionBroadcastSlideElement(box, v, myGen, () => {
+                        v.muted = !isTvNow;
+                        broadcastActiveVideoEl = v;
+                        if (v.paused) {
+                            const prShow = v.play();
+                            if (prShow && typeof prShow.catch === 'function') {
+                                prShow.catch(() => {
+                                    v.muted = true;
+                                    try { v.play(); } catch (eShow) {}
+                                });
+                            }
+                        }
+                        releaseMinHeight();
+                    });
                 };
 
                 let hasStartedPlaying = false;
@@ -4691,20 +4737,14 @@
 
                 const cacheBust = (slide.src.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
                 v.src = slide.src + cacheBust;
-                if (!hadPrevVisual) {
-                    clearBroadcastBoxExcept(box, null);
-                    broadcastActiveVideoEl = v;
-                }
                 box.appendChild(v);
                 commitFallbackTimer = setTimeout(commitVideo, 1200);
                 try { v.load(); } catch (e) {}
                 const pr = v.play();
                 if (pr && typeof pr.catch === 'function') {
                     pr.catch(() => {
-                        if (!isTvNow) {
-                            v.muted = true;
-                            try { v.play(); } catch (e2) {}
-                        }
+                        v.muted = true;
+                        try { v.play(); } catch (e2) {}
                     });
                 }
                 stallTimer = setTimeout(() => {
@@ -4717,34 +4757,35 @@
                 }, 3500);
             } else if (slide.type === 'pdf') {
                 const fr = document.createElement('iframe');
-                fr.className = 'broadcast-pdf-frame';
+                fr.className = 'broadcast-pdf-frame bc-slide-el';
                 fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
-                clearBroadcastBoxExcept(box, null);
-                broadcastActiveVideoEl = null;
-                box.appendChild(fr);
-                releaseMinHeight();
                 const holdMs = Math.max(2, slide.duration || 8) * 1000;
-                broadcastSlideShownAtMs = Date.now();
-                broadcastSlideExpectedMs = holdMs;
-                if (total > 1) {
-                    broadcastMediaTimer = setTimeout(stepNext, holdMs);
-                }
-            } else {
-                // Предзагружаем изображение вне DOM и меняем атомарно — плитки ниже не прыгают и не моргают
-                const im = document.createElement('img');
-                im.alt = '';
-                const holdMs = Math.max(2, slide.duration || 8) * 1000;
-                im.addEventListener('load', () => {
-                    if (myGen !== broadcastSessionGen) return;
-                    clearBroadcastBoxExcept(box, null);
+                transitionBroadcastSlideElement(box, fr, myGen, () => {
                     broadcastActiveVideoEl = null;
-                    box.appendChild(im);
                     broadcastSlideShownAtMs = Date.now();
                     broadcastSlideExpectedMs = holdMs;
                     releaseMinHeight();
                     if (total > 1) {
                         broadcastMediaTimer = setTimeout(stepNext, holdMs);
                     }
+                });
+            } else {
+                // Предзагружаем изображение вне DOM и переключаем с плавным затуханием и появлением
+                const im = document.createElement('img');
+                im.alt = '';
+                im.classList.add('bc-slide-el');
+                const holdMs = Math.max(2, slide.duration || 8) * 1000;
+                im.addEventListener('load', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    transitionBroadcastSlideElement(box, im, myGen, () => {
+                        broadcastActiveVideoEl = null;
+                        broadcastSlideShownAtMs = Date.now();
+                        broadcastSlideExpectedMs = holdMs;
+                        releaseMinHeight();
+                        if (total > 1) {
+                            broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                        }
+                    });
                 });
                 im.addEventListener('error', () => {
                     if (myGen !== broadcastSessionGen) return;
