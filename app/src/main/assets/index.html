@@ -1921,7 +1921,8 @@
         .broadcast-banner-media video {
             display: block;
             width: 100%;
-            max-height: 46vh;
+            height: auto;
+            max-height: 76vh;
             object-fit: contain;
             margin: 0 auto;
             background: #000;
@@ -1929,7 +1930,7 @@
         .broadcast-banner-media iframe.broadcast-pdf-frame {
             display: block;
             width: 100%;
-            height: 44vh;
+            height: 70vh;
             border: none;
             background: #fff;
         }
@@ -1977,12 +1978,17 @@
             background: #000;
             overflow: hidden;
         }
+        .tv-broadcast-stage {
+            overflow-y: auto;
+        }
         .tv-broadcast-stage img,
         .tv-broadcast-stage video {
             display: block;
             width: 100%;
-            height: 100%;
+            height: auto;
+            max-height: 100%;
             object-fit: contain;
+            margin: auto;
             background: #000;
         }
         .tv-broadcast-stage iframe.broadcast-pdf-frame {
@@ -3540,6 +3546,7 @@
 
         // ==================== ОПОВЕЩЕНИЯ (ФОТО / ВИДЕО / PDF / РАСПИСАНИЕ / ТВ FULLSCREEN) ====================
         const LS_BROADCAST_POS_KEY = 'monitoring_broadcast_pos_v2';
+        const LS_BROADCAST_CYCLE_KEY = 'monitoring_broadcast_cycle_v1';
         const BC_CLIENT_VID_RE = /\.(mp4|webm|m4v|mov|mkv|avi|3gp|3g2|ogv|ogg|ts|mts|wmv|flv|mpg|mpeg)(\?|#|$)/i;
         const BC_CLIENT_PDF_RE = /\.pdf(\?|#|$)/i;
 
@@ -3565,12 +3572,15 @@
             const interval_min = Math.max(1, Math.min(1440, Number(d.interval_min) || 60));
             const duration_min = Math.max(1, Math.min(1440, Number(d.duration_min) || (mode === 'daily' ? 10 : 1)));
             const daily_times = normalizeClientDailyTimes(d.daily_times || '11:00');
+            const defFs = isTvTarget ? 28 : 15;
+            const font_size = Math.max(10, Math.min(96, Math.round(Number(d.font_size) || defFs)));
             const out = {
                 enabled: (typeof d.enabled === 'boolean') ? d.enabled : !!fallbackEnabled,
                 mode,
                 interval_min,
                 duration_min,
-                daily_times
+                daily_times,
+                font_size
             };
             if (isTvTarget) out.fullscreen = (typeof d.fullscreen === 'boolean') ? d.fullscreen : true;
             return out;
@@ -3645,27 +3655,91 @@
             };
         }
 
-        function evaluateBroadcastScheduleWindow(cfg, nowDate) {
+        // Состояние периодического цикла: пауза стартует ПОСЛЕ окончания показа, а не по сетке часов
+        let bcIntervalCycle = {
+            sig: '',
+            phase: 'showing',   // 'showing' | 'paused'
+            phaseStartMs: 0,
+            runSeq: 0
+        };
+
+        function loadSavedIntervalCycle(sig) {
+            try {
+                const raw = JSON.parse(localStorage.getItem(LS_BROADCAST_CYCLE_KEY) || 'null');
+                if (raw && raw.sig === sig && (raw.phase === 'showing' || raw.phase === 'paused') && raw.phaseStartMs > 0) {
+                    return { sig, phase: raw.phase, phaseStartMs: Number(raw.phaseStartMs), runSeq: Number(raw.runSeq) || 0 };
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        function saveIntervalCycle(cy) {
+            try {
+                localStorage.setItem(LS_BROADCAST_CYCLE_KEY, JSON.stringify({
+                    sig: cy.sig,
+                    phase: cy.phase,
+                    phaseStartMs: cy.phaseStartMs,
+                    runSeq: cy.runSeq
+                }));
+            } catch (e) {}
+        }
+
+        function evaluateBroadcastScheduleWindow(cfg, bcUpdatedTs, nowMs) {
             if (!cfg || !cfg.enabled) return { active: false, windowId: '' };
             const mode = cfg.mode || 'always';
             if (mode === 'always') return { active: true, windowId: 'always' };
 
-            const now = nowDate || new Date();
-            const ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-            const secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+            const now = nowMs || Date.now();
+            const dNow = new Date(now);
+            const ymd = dNow.getFullYear() + '-' + String(dNow.getMonth() + 1).padStart(2, '0') + '-' + String(dNow.getDate()).padStart(2, '0');
 
             if (mode === 'interval') {
-                const periodSec = Math.max(60, (Number(cfg.interval_min) || 60) * 60);
-                const durSec = Math.max(60, Math.min(periodSec, (Number(cfg.duration_min) || 1) * 60));
-                const slot = Math.floor(secOfDay / periodSec);
-                const offset = secOfDay % periodSec;
-                if (offset < durSec) {
-                    return { active: true, windowId: ymd + '|int|' + periodSec + '|' + slot };
+                const durMs = Math.max(10000, (Number(cfg.duration_min) || 1) * 60000);
+                const pauseMs = Math.max(10000, (Number(cfg.interval_min) || 60) * 60000);
+                const sig = 'int|' + (bcUpdatedTs || 0) + '|' + durMs + '|' + pauseMs;
+
+                if (bcIntervalCycle.sig !== sig) {
+                    const restored = loadSavedIntervalCycle(sig);
+                    if (restored) {
+                        bcIntervalCycle = restored;
+                    } else {
+                        bcIntervalCycle = { sig, phase: 'showing', phaseStartMs: now, runSeq: 1 };
+                        saveIntervalCycle(bcIntervalCycle);
+                    }
+                }
+
+                // Продвигаем фазы по реальному прошедшему времени: сначала показ durMs, затем пауза pauseMs
+                let safety = 0;
+                while (safety++ < 20) {
+                    const elapsed = now - bcIntervalCycle.phaseStartMs;
+                    if (bcIntervalCycle.phase === 'showing') {
+                        if (elapsed >= durMs) {
+                            bcIntervalCycle.phase = 'paused';
+                            bcIntervalCycle.phaseStartMs = bcIntervalCycle.phaseStartMs + durMs;
+                            saveIntervalCycle(bcIntervalCycle);
+                            continue;
+                        }
+                        break;
+                    } else {
+                        if (elapsed >= pauseMs) {
+                            bcIntervalCycle.phase = 'showing';
+                            bcIntervalCycle.phaseStartMs = bcIntervalCycle.phaseStartMs + pauseMs;
+                            bcIntervalCycle.runSeq = (bcIntervalCycle.runSeq || 0) + 1;
+                            saveIntervalCycle(bcIntervalCycle);
+                            continue;
+                        }
+                        break;
+                    }
+                }
+
+                if (bcIntervalCycle.phase === 'showing') {
+                    return { active: true, windowId: 'run#' + bcIntervalCycle.runSeq + '@' + bcIntervalCycle.phaseStartMs };
                 }
                 return { active: false, windowId: '' };
             }
 
             if (mode === 'daily') {
+                const secOfDay = dNow.getHours() * 3600 + dNow.getMinutes() * 60 + dNow.getSeconds();
                 const durSec = Math.max(60, (Number(cfg.duration_min) || 10) * 60);
                 const times = normalizeClientDailyTimes(cfg.daily_times || '11:00').split(/,\s*/);
                 for (const t of times) {
@@ -3703,6 +3777,8 @@
         let broadcastLastWindowId = '';
         let broadcastLastCleanupKey = '';
         let broadcastScheduleTickerStarted = false;
+        let broadcastLastScrolledWindowId = '';
+        let broadcastKeepTopUntilMs = 0;
 
         function broadcastPlaylistKeyOf(items) {
             return (items || []).map(x => x.type + ':' + (x.name || x.path || x.url) + ':' + x.duration).join('|');
@@ -3761,7 +3837,6 @@
                     );
                 });
             }
-            // Браузерный fallback (вне Android APK)
             if (it.url) {
                 return Promise.resolve({ type: it.type, url: it.url, name: it.name });
             }
@@ -3803,11 +3878,21 @@
                             name: it.name
                         });
                     }
-                } catch (e) {
-                    // Пропускаем битый файл, чтобы не ломать всю карусель
-                }
+                } catch (e) {}
             }
             return slides;
+        }
+
+        function releaseVideoElementCleanly(v) {
+            if (!v) return;
+            try {
+                v.pause();
+                v.removeAttribute('src');
+                if (v.firstChild) {
+                    while (v.firstChild) v.removeChild(v.firstChild);
+                }
+                v.load();
+            } catch (e) {}
         }
 
         function stopBroadcastMedia(preservePosition = true) {
@@ -3841,7 +3926,7 @@
             ['broadcastBannerMedia', 'tvBroadcastStage'].forEach(id => {
                 const box = document.getElementById(id);
                 if (!box) return;
-                box.querySelectorAll('video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
+                box.querySelectorAll('video').forEach(releaseVideoElementCleanly);
                 box.innerHTML = '';
                 box.classList.remove('has-media');
             });
@@ -3854,7 +3939,10 @@
         function showCurrentBroadcastSlide(myGen) {
             if (myGen !== broadcastSessionGen || !broadcastSlides.length || !broadcastActiveTargetEl) return;
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
-            broadcastActiveVideoEl = null;
+            if (broadcastActiveVideoEl) {
+                releaseVideoElementCleanly(broadcastActiveVideoEl);
+                broadcastActiveVideoEl = null;
+            }
 
             const box = broadcastActiveTargetEl;
             const total = broadcastSlides.length;
@@ -3888,8 +3976,11 @@
             };
 
             if (slide.type === 'video') {
+                const isTvNow = (typeof isTvMode === 'function') && isTvMode();
                 const v = document.createElement('video');
-                v.muted = true;
+                // На ТВ видео идёт со звуком; на телефоне/ПК по умолчанию без звука, звук включается при нажатии на видео
+                v.muted = !isTvNow;
+                v.defaultMuted = !isTvNow;
                 v.autoplay = true;
                 v.playsInline = true;
                 v.setAttribute('playsinline', '');
@@ -3897,38 +3988,77 @@
                 v.preload = 'auto';
                 v.loop = total === 1;
                 broadcastActiveVideoEl = v;
+
+                let hasStartedPlaying = false;
+                let stallTimer = null;
+                const clearStall = () => {
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                };
+
                 v.addEventListener('loadedmetadata', () => {
                     if (resumeSec > 1 && v.duration && resumeSec < v.duration - 1.5) {
                         try { v.currentTime = resumeSec; } catch (e) {}
                     }
                 });
-                let lastSavedSec = -1;
+                const onPlaying = () => {
+                    hasStartedPlaying = true;
+                    clearStall();
+                };
+                v.addEventListener('playing', onPlaying);
                 v.addEventListener('timeupdate', () => {
                     if (myGen !== broadcastSessionGen) return;
+                    if ((v.currentTime || 0) > 0.1) onPlaying();
                     const sec = Math.floor(v.currentTime || 0);
                     if (sec > 0 && sec !== lastSavedSec && sec % 5 === 0) {
                         lastSavedSec = sec;
                         saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, sec);
                     }
                 });
+                let lastSavedSec = -1;
                 v.addEventListener('error', () => {
+                    clearStall();
                     if (myGen !== broadcastSessionGen) return;
                     if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
                 });
                 if (total > 1) {
-                    v.addEventListener('ended', stepNext);
+                    v.addEventListener('ended', () => {
+                        clearStall();
+                        stepNext();
+                    });
                 }
-                v.addEventListener('click', () => { v.muted = !v.muted; });
-                v.src = slide.src;
+                v.addEventListener('click', (ev) => {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    v.muted = !v.muted;
+                });
+
+                const cacheBust = (slide.src.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
+                v.src = slide.src + cacheBust;
                 box.appendChild(v);
+                try { v.load(); } catch (e) {}
                 const pr = v.play();
-                if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+                if (pr && typeof pr.catch === 'function') {
+                    pr.catch(() => {
+                        if (!isTvNow) {
+                            v.muted = true;
+                            try { v.play(); } catch (e2) {}
+                        }
+                    });
+                }
+                // Защита от зависания декодера на Android TV: если за 3.5 сек не пошёл кадр — перезагружаем плеер один раз
+                stallTimer = setTimeout(() => {
+                    if (myGen !== broadcastSessionGen || hasStartedPlaying) return;
+                    try {
+                        v.load();
+                        const pr2 = v.play();
+                        if (pr2 && typeof pr2.catch === 'function') pr2.catch(() => {});
+                    } catch (e3) {}
+                }, 3500);
             } else if (slide.type === 'pdf') {
                 const fr = document.createElement('iframe');
                 fr.className = 'broadcast-pdf-frame';
                 fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
                 box.appendChild(fr);
-                const holdMs = Math.max(12, (slide.duration || 8) * 2) * 1000;
+                const holdMs = Math.max(2, slide.duration || 8) * 1000;
                 broadcastSlideShownAtMs = Date.now();
                 broadcastSlideExpectedMs = holdMs;
                 if (total > 1) {
@@ -3966,8 +4096,8 @@
         function toggleBroadcastVideoPlayback() {
             if (!broadcastActiveVideoEl) return;
             try {
+                broadcastActiveVideoEl.muted = !broadcastActiveVideoEl.muted;
                 if (broadcastActiveVideoEl.paused) broadcastActiveVideoEl.play();
-                else broadcastActiveVideoEl.muted = !broadcastActiveVideoEl.muted;
             } catch (e) {}
         }
 
@@ -3985,7 +4115,6 @@
             broadcastPlaylistKey = plKey;
             const saved = loadBroadcastSavedPosition(plKey);
 
-            // Подчищаем старые файлы из нативного кэша при обновлении списка
             if (plKey !== broadcastLastCleanupKey && window.AndroidApp && typeof window.AndroidApp.cleanupBannerMediaCache === 'function') {
                 broadcastLastCleanupKey = plKey;
                 try {
@@ -4022,6 +4151,18 @@
             return true;
         }
 
+        function scrollToInlineBroadcastBanner(inlineEl) {
+            if (!inlineEl) return;
+            try {
+                const r = inlineEl.getBoundingClientRect();
+                const curY = window.pageYOffset || document.documentElement.scrollTop || 0;
+                const topTarget = Math.max(0, curY + r.top - 12);
+                window.scrollTo({ top: topTarget, behavior: 'smooth' });
+            } catch (e) {
+                try { window.scrollTo(0, 0); } catch (e2) {}
+            }
+        }
+
         function renderBroadcastBanner() {
             const inlineEl = document.getElementById('broadcastBanner');
             const textEl = document.getElementById('broadcastBannerText');
@@ -4041,9 +4182,9 @@
             const media = bc.media;
             const tvNow = (typeof isTvMode === 'function') && isTvMode();
             const targetCfg = tvNow ? bc.tv : bc.phone;
-            const win = evaluateBroadcastScheduleWindow(targetCfg, new Date());
+            const nowMs = Date.now();
+            const win = evaluateBroadcastScheduleWindow(targetCfg, bc.updated_ts, nowMs);
 
-            // Сбрасываем ручное закрытие, когда наступило новое окно расписания
             if (win.windowId && win.windowId !== broadcastLastWindowId) {
                 broadcastDismissedWindowId = '';
             }
@@ -4063,7 +4204,6 @@
             }
 
             if (useTvFullscreen && tvOverlay && tvStage) {
-                // Полноэкранный режим на ТВ
                 inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
                 tvOverlay.classList.remove('style-info', 'style-warning', 'style-urgent');
                 tvOverlay.classList.add('visible', 'style-' + style);
@@ -4072,6 +4212,7 @@
                     if (tvCaption && tvCaptionText) {
                         if (msg) {
                             tvCaptionText.textContent = msg;
+                            tvCaptionText.style.fontSize = (targetCfg.font_size || 28) + 'px';
                             tvCaption.classList.remove('hidden');
                         } else {
                             tvCaptionText.textContent = '';
@@ -4089,17 +4230,34 @@
                     tvStage.innerHTML = '';
                     const card = document.createElement('div');
                     card.className = 'tv-broadcast-text-only';
+                    card.style.fontSize = (targetCfg.font_size || 28) + 'px';
                     card.textContent = msg;
                     tvStage.appendChild(card);
                     broadcastRunKey = 'tvfs_text|' + msg;
                 }
             } else {
-                // Обычная плашка под шапкой (телефон, ПК или ТВ с выключенным полным экраном)
                 if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
                 inlineEl.classList.remove('style-info', 'style-warning', 'style-urgent');
                 inlineEl.classList.add('visible', 'style-' + style);
-                if (textEl) textEl.textContent = msg;
+                if (textEl) {
+                    textEl.textContent = msg;
+                    textEl.style.fontSize = (targetCfg.font_size || (tvNow ? 28 : 15)) + 'px';
+                }
                 if (metaEl) metaEl.textContent = bc.updated_at ? ('Оповещение • ' + bc.updated_at) : 'Оповещение администрации';
+
+                // При показе на ТВ не во весь экран: прокручиваем страницу к плашке при срабатывании окна
+                // и удерживаем её в поле зрения пока активно окно показа
+                if (tvNow && win.windowId && win.windowId !== broadcastLastScrolledWindowId) {
+                    broadcastLastScrolledWindowId = win.windowId;
+                    const durMs = Math.max(15000, (Number(targetCfg.duration_min) || 1) * 60000);
+                    broadcastKeepTopUntilMs = nowMs + durMs;
+                    setTimeout(() => scrollToInlineBroadcastBanner(inlineEl), 120);
+                } else if (tvNow && nowMs < broadcastKeepTopUntilMs && !isAnyModalOpen()) {
+                    const r = inlineEl.getBoundingClientRect();
+                    if (r.bottom < 40 || r.top > (window.innerHeight || 800) - 60) {
+                        scrollToInlineBroadcastBanner(inlineEl);
+                    }
+                }
 
                 const newRunKey = 'inline|' + broadcastPlaylistKeyOf(media);
                 if (media.length > 0) {
@@ -4115,7 +4273,7 @@
                 broadcastScheduleTickerStarted = true;
                 setInterval(() => {
                     if (!document.hidden) renderBroadcastBanner();
-                }, 5000);
+                }, 3000);
             }
         }
 
@@ -10376,7 +10534,13 @@
             syncNativeNotificationHistory();
             updateNotificationsBellBadge();
             setTimeout(maybeShowFirstLaunchOnboarding, 900);
-            setInterval(fetchServerUiConfig, 30000);
+            setInterval(fetchServerUiConfig, 10000);
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) {
+                    fetchServerUiConfig();
+                    renderBroadcastBanner();
+                }
+            });
             const closeFbBtn = document.getElementById('closeFeedbackModalBtn');
             if (closeFbBtn) closeFbBtn.addEventListener('click', hideFeedbackModal);
             const cancelFbBtn = document.getElementById('cancelFeedbackBtn');
@@ -11079,6 +11243,11 @@
                 return;
             }
 
+            // Отменяем отложенный syncTimer при активном нажатии, чтобы не дёргал курсор при быстрых нажатиях
+            if (tvNav.syncTimer) {
+                clearTimeout(tvNav.syncTimer);
+                tvNav.syncTimer = null;
+            }
             tvEnsureValidFocus(false);
             const scope = tvGetActiveScope();
             const items = tvGetFocusableElements(scope);
@@ -11090,7 +11259,6 @@
             }
 
             if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
-                // Если фокус был в текстовом поле ввода — снимаем курсор при навигации стрелками Up/Down
                 if ((action === 'up' || action === 'down') && document.activeElement) {
                     const activeTag = (document.activeElement.tagName || '').toUpperCase();
                     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
@@ -11104,13 +11272,41 @@
                 const nextEl = tvFindNextSpatial(curEl, items, action);
                 if (nextEl) {
                     tvSetFocus(nextEl, true);
+                } else if (scope.id === 'main' && curEl && curEl.classList && curEl.classList.contains('date-block') && (action === 'right' || action === 'left')) {
+                    // На крайней правой или левой плитке повторное нажатие в ту же сторону переключает линию
+                    const rCur = curEl.getBoundingClientRect();
+                    const blocks = items.filter(el => el.classList.contains('date-block'));
+                    const sameRow = blocks.filter(b => {
+                        const rb = b.getBoundingClientRect();
+                        return Math.abs(rb.top - rCur.top) < Math.max(24, rCur.height * 0.45);
+                    });
+                    let isEdge = false;
+                    if (action === 'right') {
+                        isEdge = !sameRow.some(b => b !== curEl && b.getBoundingClientRect().left > rCur.right - 4);
+                    } else {
+                        isEdge = !sameRow.some(b => b !== curEl && b.getBoundingClientRect().right < rCur.left + 4);
+                    }
+                    if (isEdge && getConfiguredIndexes().length > 1) {
+                        const step = action === 'right' ? 1 : -1;
+                        const edgeColIdx = Math.max(0, sameRow.indexOf(curEl));
+                        switchToFolderByOffset(step, true);
+                        requestAnimationFrame(() => {
+                            const newBlocks = tvGetFocusableElements(tvGetActiveScope()).filter(el => el.classList.contains('date-block'));
+                            if (newBlocks.length > 0) {
+                                const pick = (action === 'right')
+                                    ? newBlocks[0]
+                                    : newBlocks[Math.min(newBlocks.length - 1, edgeColIdx)];
+                                tvSetFocus(pick || newBlocks[0], true);
+                            }
+                        });
+                    }
                 } else if (scope.id === 'main' && curEl && curEl.id === 'headerBrandLogo' && action === 'right') {
                     switchToNextFolder();
                     tvSyncFocusAfterUiChange();
                 } else if (scope.id === 'main' && action === 'down') {
-                    window.scrollBy({ top: Math.round(window.innerHeight * 0.45), behavior: 'smooth' });
+                    window.scrollBy({ top: Math.round(window.innerHeight * 0.45), behavior: 'auto' });
                 } else if (scope.id === 'main' && action === 'up') {
-                    window.scrollBy({ top: -Math.round(window.innerHeight * 0.45), behavior: 'smooth' });
+                    window.scrollBy({ top: -Math.round(window.innerHeight * 0.45), behavior: 'auto' });
                 }
             }
         }
