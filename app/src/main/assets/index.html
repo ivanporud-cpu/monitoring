@@ -1907,6 +1907,7 @@
         }
         .broadcast-banner-media {
             display: none;
+            position: relative;
             width: 100%;
             border-radius: 0.6rem;
             overflow: hidden;
@@ -1920,10 +1921,135 @@
         .broadcast-banner-media video {
             display: block;
             width: 100%;
-            max-height: 42vh;
+            max-height: 46vh;
             object-fit: contain;
             margin: 0 auto;
             background: #000;
+        }
+        .broadcast-banner-media iframe.broadcast-pdf-frame {
+            display: block;
+            width: 100%;
+            height: 44vh;
+            border: none;
+            background: #fff;
+        }
+        .broadcast-slide-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.78);
+            color: #f8fafc;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            pointer-events: none;
+            z-index: 3;
+        }
+        .broadcast-loading-msg {
+            padding: 26px 14px;
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        /* ==================== ПОЛНОЭКРАННОЕ ОПОВЕЩЕНИЕ НА ТВ ==================== */
+        .tv-broadcast-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9500;
+            background: #020617;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .tv-broadcast-overlay.visible {
+            display: flex;
+        }
+        .tv-broadcast-stage {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+            overflow: hidden;
+        }
+        .tv-broadcast-stage img,
+        .tv-broadcast-stage video {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+        }
+        .tv-broadcast-stage iframe.broadcast-pdf-frame {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #fff;
+        }
+        .tv-broadcast-text-only {
+            max-width: 86%;
+            padding: 2.2rem 2.8rem;
+            border-radius: 1.25rem;
+            background: rgba(15, 23, 42, 0.94);
+            border: 2px solid #334155;
+            text-align: center;
+            font-size: clamp(1.6rem, 3.6vw, 3.2rem);
+            font-weight: 800;
+            line-height: 1.35;
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #f8fafc;
+        }
+        .tv-broadcast-overlay.style-info    .tv-broadcast-text-only { border-color: #3b82f6; color: #93c5fd; }
+        .tv-broadcast-overlay.style-warning .tv-broadcast-text-only { border-color: #f59e0b; color: #fcd34d; }
+        .tv-broadcast-overlay.style-urgent  .tv-broadcast-text-only { border-color: #ef4444; color: #fca5a5; }
+        .tv-broadcast-caption {
+            padding: 0.9rem 1.6rem;
+            background: rgba(2, 6, 23, 0.92);
+            border-top: 1px solid rgba(148, 163, 184, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .tv-broadcast-caption:empty,
+        .tv-broadcast-caption.hidden {
+            display: none;
+        }
+        .tv-broadcast-caption-text {
+            font-size: clamp(1.1rem, 2.1vw, 1.85rem);
+            font-weight: 700;
+            line-height: 1.3;
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #f8fafc;
+            flex: 1;
+        }
+        .tv-broadcast-overlay.style-info    .tv-broadcast-caption-text { color: #60a5fa; }
+        .tv-broadcast-overlay.style-warning .tv-broadcast-caption-text { color: #fbbf24; }
+        .tv-broadcast-overlay.style-urgent  .tv-broadcast-caption-text { color: #f87171; }
+        .tv-broadcast-counter {
+            position: absolute;
+            top: 14px;
+            right: 16px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            color: #f8fafc;
+            font-size: 0.9rem;
+            font-weight: 700;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .tv-broadcast-counter:empty {
+            display: none;
         }
         @keyframes broadcastSlideIn {
             from { opacity: 0; transform: translateY(-6px); }
@@ -2588,6 +2714,14 @@
             <div class="broadcast-banner-body">
                 <div class="broadcast-banner-text" id="broadcastBannerText"></div>
                 <div class="broadcast-banner-meta" id="broadcastBannerMeta"></div>
+            </div>
+        </div>
+
+        <div class="tv-broadcast-overlay" id="tvBroadcastOverlay" role="dialog" aria-label="Оповещение">
+            <div class="tv-broadcast-stage" id="tvBroadcastStage"></div>
+            <div class="tv-broadcast-counter" id="tvBroadcastCounter"></div>
+            <div class="tv-broadcast-caption hidden" id="tvBroadcastCaption">
+                <div class="tv-broadcast-caption-text" id="tvBroadcastCaptionText"></div>
             </div>
         </div>
 
@@ -3404,65 +3538,235 @@
             applyHolidayThemeClient(val ? 'new_year' : 'none');
         }
 
-        // Нормализация списка медиа из ответа сервера.
-        // Поддерживается: media: [{type:'image'|'video', url, duration}], либо media_url (+ media_type),
-        // либо image_url / video_url.
+        // ==================== ОПОВЕЩЕНИЯ (ФОТО / ВИДЕО / PDF / РАСПИСАНИЕ / ТВ FULLSCREEN) ====================
+        const LS_BROADCAST_POS_KEY = 'monitoring_broadcast_pos_v2';
+        const BC_CLIENT_VID_RE = /\.(mp4|webm|m4v|mov|mkv|avi|3gp|3g2|ogv|ogg|ts|mts|wmv|flv|mpg|mpeg)(\?|#|$)/i;
+        const BC_CLIENT_PDF_RE = /\.pdf(\?|#|$)/i;
+
+        function normalizeClientDailyTimes(raw) {
+            const parts = String(raw || '').split(/[,;\s]+/).filter(Boolean);
+            const out = [];
+            for (const p of parts) {
+                const m = p.match(/^(\d{1,2}):(\d{2})$/);
+                if (!m) continue;
+                const hh = Number(m[1]), mm = Number(m[2]);
+                if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+                    const t = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+                    if (!out.includes(t)) out.push(t);
+                }
+            }
+            return out.length ? out.slice(0, 24).join(', ') : '11:00';
+        }
+
+        function normalizeClientTargetSchedule(raw, fallbackEnabled, isTvTarget) {
+            const d = (raw && typeof raw === 'object') ? raw : {};
+            const mode = ['always', 'interval', 'daily'].includes(String(d.mode || '').toLowerCase())
+                ? String(d.mode).toLowerCase() : 'always';
+            const interval_min = Math.max(1, Math.min(1440, Number(d.interval_min) || 60));
+            const duration_min = Math.max(1, Math.min(1440, Number(d.duration_min) || (mode === 'daily' ? 10 : 1)));
+            const daily_times = normalizeClientDailyTimes(d.daily_times || '11:00');
+            const out = {
+                enabled: (typeof d.enabled === 'boolean') ? d.enabled : !!fallbackEnabled,
+                mode,
+                interval_min,
+                duration_min,
+                daily_times
+            };
+            if (isTvTarget) out.fullscreen = (typeof d.fullscreen === 'boolean') ? d.fullscreen : true;
+            return out;
+        }
+
         function normalizeBroadcastMedia(bc) {
             const out = [];
+            const seen = new Set();
+            const defDur = Math.max(2, Math.min(120, Number((bc && (bc.slide_duration || bc.media_duration)) || 8)));
             const push = (m) => {
                 if (!m) return;
-                let url = '', path = '', type = '', dur = 0;
+                let url = '', path = '', name = '', type = '', dur = 0;
                 if (typeof m === 'string') { url = m; }
                 else if (typeof m === 'object') {
                     url = String(m.url || m.src || '');
                     path = String(m.path || '');
+                    name = String(m.name || '');
                     type = String(m.type || m.kind || '').toLowerCase();
                     dur = Number(m.duration || m.seconds || 0);
                 }
                 url = url.trim();
                 path = path.trim();
-                if (!url && !path) return;
-                if (type !== 'image' && type !== 'video') {
-                    type = /\.(mp4|webm|ogv|ogg|mov|m4v|3gp)(\?|#|$)/i.test(url || path) ? 'video' : 'image';
+                name = name.trim();
+                if (!name && path.startsWith('app:/banner_media/')) name = path.slice('app:/banner_media/'.length);
+                if (!name && url) {
+                    try { name = decodeURIComponent(url.split('?')[0].split('/').pop() || ''); } catch (e) {}
                 }
-                out.push({ type: type, url: url, path: path, duration: (dur > 0 ? dur : 0) });
+                name = name.replace(/^.*[\\/]/, '').trim();
+                if (!url && !path && !name) return;
+                if (!path && name) path = 'app:/banner_media/' + name;
+                const probe = name || url || path;
+                if (type !== 'image' && type !== 'video' && type !== 'pdf') {
+                    if (BC_CLIENT_PDF_RE.test(probe)) type = 'pdf';
+                    else if (BC_CLIENT_VID_RE.test(probe)) type = 'video';
+                    else type = 'image';
+                }
+                const dedup = (name || path || url).toLowerCase();
+                if (seen.has(dedup)) return;
+                seen.add(dedup);
+                out.push({
+                    name: name || probe,
+                    type,
+                    url,
+                    path,
+                    duration: (dur >= 2 ? Math.min(120, Math.round(dur)) : defDur)
+                });
             };
-            if (Array.isArray(bc.media)) bc.media.forEach(push);
-            else if (bc.media) push(bc.media);
-            if (bc.media_url) push({ url: bc.media_url, type: bc.media_type });
-            if (bc.image_url) push({ url: bc.image_url, type: 'image' });
-            if (bc.video_url) push({ url: bc.video_url, type: 'video' });
-            return out.slice(0, 20);
+            if (bc && Array.isArray(bc.media)) bc.media.forEach(push);
+            else if (bc && bc.media) push(bc.media);
+            if (bc && bc.media_url) push({ url: bc.media_url, type: bc.media_type });
+            if (bc && bc.image_url) push({ url: bc.image_url, type: 'image' });
+            if (bc && bc.video_url) push({ url: bc.video_url, type: 'video' });
+            return out.slice(0, 30);
         }
 
-        let broadcastMediaKey = '';
+        function normalizeBroadcastBannerClient(raw) {
+            const b = (raw && typeof raw === 'object') ? raw : {};
+            const slide_duration = Math.max(2, Math.min(120, Number(b.slide_duration || b.media_duration) || 8));
+            const legacyEn = !!b.enabled;
+            const phone = normalizeClientTargetSchedule(b.phone, legacyEn, false);
+            const tv = normalizeClientTargetSchedule(b.tv, legacyEn, true);
+            return {
+                enabled: !!(phone.enabled || tv.enabled),
+                message: String(b.message || '').trim(),
+                style: ['info', 'warning', 'urgent'].includes(String(b.style || '').toLowerCase()) ? String(b.style).toLowerCase() : 'info',
+                slide_duration,
+                updated_at: String(b.updated_at || ''),
+                updated_ts: Number(b.updated_ts || 0),
+                media: normalizeBroadcastMedia(b),
+                phone,
+                tv
+            };
+        }
+
+        function evaluateBroadcastScheduleWindow(cfg, nowDate) {
+            if (!cfg || !cfg.enabled) return { active: false, windowId: '' };
+            const mode = cfg.mode || 'always';
+            if (mode === 'always') return { active: true, windowId: 'always' };
+
+            const now = nowDate || new Date();
+            const ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+            const secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+            if (mode === 'interval') {
+                const periodSec = Math.max(60, (Number(cfg.interval_min) || 60) * 60);
+                const durSec = Math.max(60, Math.min(periodSec, (Number(cfg.duration_min) || 1) * 60));
+                const slot = Math.floor(secOfDay / periodSec);
+                const offset = secOfDay % periodSec;
+                if (offset < durSec) {
+                    return { active: true, windowId: ymd + '|int|' + periodSec + '|' + slot };
+                }
+                return { active: false, windowId: '' };
+            }
+
+            if (mode === 'daily') {
+                const durSec = Math.max(60, (Number(cfg.duration_min) || 10) * 60);
+                const times = normalizeClientDailyTimes(cfg.daily_times || '11:00').split(/,\s*/);
+                for (const t of times) {
+                    const m = t.match(/^(\d{2}):(\d{2})$/);
+                    if (!m) continue;
+                    const startSec = Number(m[1]) * 3600 + Number(m[2]) * 60;
+                    const endSec = startSec + durSec;
+                    if (secOfDay >= startSec && secOfDay < endSec) {
+                        return { active: true, windowId: ymd + '|daily|' + t };
+                    }
+                    if (endSec > 86400 && secOfDay < (endSec - 86400)) {
+                        return { active: true, windowId: ymd + '|daily_wrap|' + t };
+                    }
+                }
+                return { active: false, windowId: '' };
+            }
+
+            return { active: true, windowId: 'always' };
+        }
+
+        // --- Постоянная память позиции карусели (продолжение с места остановки) ---
+        let broadcastRunKey = '';
         let broadcastMediaTimer = null;
+        let broadcastSlides = [];
+        let broadcastPlaylistKey = '';
+        let broadcastSlideIdx = 0;
+        let broadcastVideoPosSec = 0;
+        let broadcastSlideShownAtMs = 0;
+        let broadcastSlideExpectedMs = 8000;
+        let broadcastActiveVideoEl = null;
+        let broadcastActiveTargetEl = null;
+        let broadcastActiveCounterEl = null;
+        let broadcastSessionGen = 0;
+        let broadcastDismissedWindowId = '';
+        let broadcastLastWindowId = '';
+        let broadcastLastCleanupKey = '';
+        let broadcastScheduleTickerStarted = false;
 
-        function broadcastMediaKeyOf(items) {
-            return items.map(x => x.type + ':' + (x.url || x.path) + ':' + x.duration).join('|');
+        function broadcastPlaylistKeyOf(items) {
+            return (items || []).map(x => x.type + ':' + (x.name || x.path || x.url) + ':' + x.duration).join('|');
         }
 
-        // Ссылка на файл: либо готовый url (с сервера), либо файл в облаке (Яндекс.Диск) — получаем свежую ссылку.
-        function resolveBroadcastMediaUrl(it) {
-            if (it.url) return Promise.resolve(it.url);
-            if (!it.path) return Promise.reject(new Error('empty media'));
+        function loadBroadcastSavedPosition(plKey) {
+            try {
+                const raw = JSON.parse(localStorage.getItem(LS_BROADCAST_POS_KEY) || 'null');
+                if (raw && raw.key === plKey) {
+                    return {
+                        slideIdx: Math.max(0, Number(raw.slideIdx) || 0),
+                        videoTime: Math.max(0, Number(raw.videoTime) || 0)
+                    };
+                }
+            } catch (e) {}
+            return { slideIdx: 0, videoTime: 0 };
+        }
+
+        function saveBroadcastSavedPosition(plKey, slideIdx, videoTime) {
+            if (!plKey) return;
+            try {
+                localStorage.setItem(LS_BROADCAST_POS_KEY, JSON.stringify({
+                    key: plKey,
+                    slideIdx: Math.max(0, Number(slideIdx) || 0),
+                    videoTime: Math.max(0, Number(videoTime) || 0),
+                    ts: Date.now()
+                }));
+            } catch (e) {}
+        }
+
+        function prepareBroadcastMediaItemNative(it) {
             const token = getEffectiveYandexToken();
-            if (!yandexDiskEnabled || !token) return Promise.reject(new Error('cloud disabled'));
-            if (window.AndroidApp && typeof window.AndroidApp.yandexGetHrefAsync === 'function') {
+            if (window.AndroidApp && typeof window.AndroidApp.prepareBannerMediaAsync === 'function') {
                 return new Promise((resolve, reject) => {
-                    const cbId = 'yd_href_' + (++androidAsyncSeq) + '_' + Date.now();
+                    const cbId = 'bm_prep_' + (++androidAsyncSeq) + '_' + Date.now();
                     const timer = setTimeout(() => {
                         if (androidAsyncCallbacks.has(cbId)) {
                             androidAsyncCallbacks.delete(cbId);
                             reject(new Error('timeout'));
                         }
-                    }, 20000);
+                    }, 90000);
                     androidAsyncCallbacks.set(cbId, {
-                        resolve: (val) => { clearTimeout(timer); resolve(val); },
+                        resolve: (val) => {
+                            clearTimeout(timer);
+                            try { resolve(JSON.parse(val)); } catch (e) { reject(e); }
+                        },
                         reject: (err) => { clearTimeout(timer); reject(err); }
                     });
-                    window.AndroidApp.yandexGetHrefAsync(it.path, token, cbId);
+                    window.AndroidApp.prepareBannerMediaAsync(
+                        it.name || '',
+                        it.path || '',
+                        it.url || '',
+                        it.type || 'image',
+                        token || '',
+                        cbId
+                    );
                 });
+            }
+            // Браузерный fallback (вне Android APK)
+            if (it.url) {
+                return Promise.resolve({ type: it.type, url: it.url, name: it.name });
+            }
+            if (!it.path || !yandexDiskEnabled || !token) {
+                return Promise.reject(new Error('media unavailable'));
             }
             const encPath = encodeURIComponent(it.path).replace(/%3A/g, ':').replace(/%2F/g, '/');
             return fetchWithTimeout(
@@ -3470,118 +3774,348 @@
                 { headers: { 'Authorization': 'OAuth ' + token, 'Accept': 'application/json' } },
                 15000
             ).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-             .then(m => { if (!m.href) throw new Error('no href'); return m.href; });
+             .then(m => { if (!m.href) throw new Error('no href'); return { type: it.type, url: m.href, name: it.name }; });
         }
 
-        function stopBroadcastMedia() {
+        async function buildPreparedBroadcastSlides(items) {
+            const slides = [];
+            for (const it of items) {
+                try {
+                    const prep = await prepareBroadcastMediaItemNative(it);
+                    if (!prep) continue;
+                    if (prep.type === 'pdf_pages' && Array.isArray(prep.pages) && prep.pages.length) {
+                        const total = prep.pages.length;
+                        for (let p = 0; p < total; p++) {
+                            slides.push({
+                                type: 'image',
+                                src: prep.pages[p],
+                                duration: it.duration || 8,
+                                label: total > 1 ? ('PDF ' + (p + 1) + '/' + total) : 'PDF',
+                                name: it.name
+                            });
+                        }
+                    } else if (prep.url) {
+                        slides.push({
+                            type: prep.type || it.type || 'image',
+                            src: prep.url,
+                            duration: it.duration || 8,
+                            label: (prep.type === 'pdf' || it.type === 'pdf') ? 'PDF' : '',
+                            name: it.name
+                        });
+                    }
+                } catch (e) {
+                    // Пропускаем битый файл, чтобы не ломать всю карусель
+                }
+            }
+            return slides;
+        }
+
+        function stopBroadcastMedia(preservePosition = true) {
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
-            const box = document.getElementById('broadcastBannerMedia');
-            if (box) {
+            if (preservePosition && broadcastPlaylistKey && broadcastSlides.length > 0) {
+                let saveIdx = broadcastSlideIdx;
+                let saveVidSec = 0;
+                if (broadcastActiveVideoEl) {
+                    try {
+                        const ct = Number(broadcastActiveVideoEl.currentTime || 0);
+                        const dur = Number(broadcastActiveVideoEl.duration || 0);
+                        if (ct > 0 && (!dur || ct < dur - 1.5)) {
+                            saveVidSec = ct;
+                        } else if (broadcastSlides.length > 1) {
+                            saveIdx = (broadcastSlideIdx + 1) % broadcastSlides.length;
+                        }
+                    } catch (e) {}
+                } else if (broadcastSlides.length > 1 && broadcastSlideShownAtMs > 0) {
+                    const elapsed = Date.now() - broadcastSlideShownAtMs;
+                    if (elapsed >= Math.max(1500, broadcastSlideExpectedMs * 0.4)) {
+                        saveIdx = (broadcastSlideIdx + 1) % broadcastSlides.length;
+                    }
+                }
+                broadcastSlideIdx = saveIdx;
+                broadcastVideoPosSec = saveVidSec;
+                saveBroadcastSavedPosition(broadcastPlaylistKey, saveIdx, saveVidSec);
+            }
+            broadcastActiveVideoEl = null;
+            broadcastSlideShownAtMs = 0;
+
+            ['broadcastBannerMedia', 'tvBroadcastStage'].forEach(id => {
+                const box = document.getElementById(id);
+                if (!box) return;
                 box.querySelectorAll('video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} });
                 box.innerHTML = '';
                 box.classList.remove('has-media');
-            }
-            broadcastMediaKey = '';
+            });
+            const tvCnt = document.getElementById('tvBroadcastCounter');
+            if (tvCnt) tvCnt.textContent = '';
+            broadcastRunKey = '';
+            broadcastSessionGen++;
         }
 
-        // Показывает фото/видео по кругу. Видео играет до конца (одно видео — зациклено),
-        // фото показывается duration секунд (по умолчанию 8), затем следующий элемент.
-        function startBroadcastMedia(items) {
-            const box = document.getElementById('broadcastBannerMedia');
-            if (!box) return;
-            stopBroadcastMedia();
-            if (!items.length) return;
-            const key = broadcastMediaKeyOf(items);
-            broadcastMediaKey = key;
-            box.classList.add('has-media');
-            let idx = 0;
-            let failed = 0;
-            let gen = 0;
-            const alive = () => broadcastMediaKey === key;
-            const next = () => {
-                if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
-                idx = (idx + 1) % items.length;
-                show();
+        function showCurrentBroadcastSlide(myGen) {
+            if (myGen !== broadcastSessionGen || !broadcastSlides.length || !broadcastActiveTargetEl) return;
+            if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
+            broadcastActiveVideoEl = null;
+
+            const box = broadcastActiveTargetEl;
+            const total = broadcastSlides.length;
+            broadcastSlideIdx = ((broadcastSlideIdx % total) + total) % total;
+            const slide = broadcastSlides[broadcastSlideIdx];
+            const resumeSec = broadcastVideoPosSec;
+            broadcastVideoPosSec = 0;
+
+            saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, resumeSec);
+            box.innerHTML = '';
+
+            const counterText = total > 1
+                ? ((slide.label ? (slide.label + ' • ') : '') + (broadcastSlideIdx + 1) + ' / ' + total)
+                : (slide.label || '');
+
+            if (broadcastActiveCounterEl) {
+                broadcastActiveCounterEl.textContent = counterText;
+            } else if (counterText) {
+                const b = document.createElement('div');
+                b.className = 'broadcast-slide-badge';
+                b.textContent = counterText;
+                box.appendChild(b);
+            }
+
+            const stepNext = () => {
+                if (myGen !== broadcastSessionGen) return;
+                broadcastVideoPosSec = 0;
+                broadcastSlideIdx = (broadcastSlideIdx + 1) % total;
+                saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, 0);
+                showCurrentBroadcastSlide(myGen);
             };
-            const onFail = () => {
-                if (!alive()) return;
-                failed++;
-                if (failed >= items.length) {
-                    box.classList.remove('has-media'); box.innerHTML = '';
-                    broadcastMediaKey = ''; // при следующем обновлении попробуем снова
+
+            if (slide.type === 'video') {
+                const v = document.createElement('video');
+                v.muted = true;
+                v.autoplay = true;
+                v.playsInline = true;
+                v.setAttribute('playsinline', '');
+                v.setAttribute('webkit-playsinline', '');
+                v.preload = 'auto';
+                v.loop = total === 1;
+                broadcastActiveVideoEl = v;
+                v.addEventListener('loadedmetadata', () => {
+                    if (resumeSec > 1 && v.duration && resumeSec < v.duration - 1.5) {
+                        try { v.currentTime = resumeSec; } catch (e) {}
+                    }
+                });
+                let lastSavedSec = -1;
+                v.addEventListener('timeupdate', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    const sec = Math.floor(v.currentTime || 0);
+                    if (sec > 0 && sec !== lastSavedSec && sec % 5 === 0) {
+                        lastSavedSec = sec;
+                        saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, sec);
+                    }
+                });
+                v.addEventListener('error', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
+                });
+                if (total > 1) {
+                    v.addEventListener('ended', stepNext);
+                }
+                v.addEventListener('click', () => { v.muted = !v.muted; });
+                v.src = slide.src;
+                box.appendChild(v);
+                const pr = v.play();
+                if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+            } else if (slide.type === 'pdf') {
+                const fr = document.createElement('iframe');
+                fr.className = 'broadcast-pdf-frame';
+                fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
+                box.appendChild(fr);
+                const holdMs = Math.max(12, (slide.duration || 8) * 2) * 1000;
+                broadcastSlideShownAtMs = Date.now();
+                broadcastSlideExpectedMs = holdMs;
+                if (total > 1) {
+                    broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                }
+            } else {
+                const im = document.createElement('img');
+                im.alt = '';
+                const holdMs = Math.max(2, slide.duration || 8) * 1000;
+                broadcastSlideShownAtMs = Date.now();
+                broadcastSlideExpectedMs = holdMs;
+                im.addEventListener('load', () => {
+                    if (total > 1 && myGen === broadcastSessionGen) {
+                        broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                    }
+                });
+                im.addEventListener('error', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
+                });
+                im.addEventListener('click', () => { if (total > 1) stepNext(); });
+                im.src = slide.src;
+                box.appendChild(im);
+            }
+        }
+
+        function stepBroadcastManual(delta) {
+            if (!broadcastSlides.length || !broadcastRunKey) return;
+            broadcastVideoPosSec = 0;
+            broadcastSlideIdx = (broadcastSlideIdx + delta + broadcastSlides.length) % broadcastSlides.length;
+            saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, 0);
+            showCurrentBroadcastSlide(broadcastSessionGen);
+        }
+
+        function toggleBroadcastVideoPlayback() {
+            if (!broadcastActiveVideoEl) return;
+            try {
+                if (broadcastActiveVideoEl.paused) broadcastActiveVideoEl.play();
+                else broadcastActiveVideoEl.muted = !broadcastActiveVideoEl.muted;
+            } catch (e) {}
+        }
+
+        function startBroadcastMedia(items, targetBox, counterEl, runKey) {
+            stopBroadcastMedia(true);
+            if (!targetBox || !items.length) return;
+            const myGen = ++broadcastSessionGen;
+            broadcastRunKey = runKey;
+            broadcastActiveTargetEl = targetBox;
+            broadcastActiveCounterEl = counterEl || null;
+            targetBox.classList.add('has-media');
+            targetBox.innerHTML = '<div class="broadcast-loading-msg">Загрузка медиа...</div>';
+
+            const plKey = broadcastPlaylistKeyOf(items);
+            broadcastPlaylistKey = plKey;
+            const saved = loadBroadcastSavedPosition(plKey);
+
+            // Подчищаем старые файлы из нативного кэша при обновлении списка
+            if (plKey !== broadcastLastCleanupKey && window.AndroidApp && typeof window.AndroidApp.cleanupBannerMediaCache === 'function') {
+                broadcastLastCleanupKey = plKey;
+                try {
+                    window.AndroidApp.cleanupBannerMediaCache(JSON.stringify(items.map(x => x.name).filter(Boolean)));
+                } catch (e) {}
+            }
+
+            buildPreparedBroadcastSlides(items).then(slides => {
+                if (myGen !== broadcastSessionGen) return;
+                if (!slides.length) {
+                    targetBox.innerHTML = '';
+                    targetBox.classList.remove('has-media');
+                    broadcastRunKey = '';
                     return;
                 }
-                next();
-            };
-            const show = () => {
-                const it = items[idx];
-                const myGen = ++gen;
-                box.innerHTML = '';
-                resolveBroadcastMediaUrl(it).then(src => {
-                    if (!alive() || myGen !== gen) return;
-                    const retryOrFail = () => {
-                        if (!alive() || myGen !== gen) return;
-                        // ссылка из облака могла устареть — один раз берём новую
-                        if (it.path && !it._retried) { it._retried = true; show(); return; }
-                        onFail();
-                    };
-                    if (it.type === 'video') {
-                        const v = document.createElement('video');
-                        v.muted = true;
-                        v.autoplay = true;
-                        v.playsInline = true;
-                        v.setAttribute('playsinline', '');
-                        v.setAttribute('webkit-playsinline', '');
-                        v.preload = 'auto';
-                        v.loop = items.length === 1;
-                        v.addEventListener('loadeddata', () => { failed = 0; it._retried = false; });
-                        v.addEventListener('error', retryOrFail);
-                        if (items.length > 1) v.addEventListener('ended', () => { if (alive() && myGen === gen) next(); });
-                        v.addEventListener('click', () => { v.muted = !v.muted; });
-                        v.src = src;
-                        box.appendChild(v);
-                        const pr = v.play();
-                        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
-                    } else {
-                        const im = document.createElement('img');
-                        im.alt = '';
-                        im.addEventListener('load', () => {
-                            failed = 0; it._retried = false;
-                            if (items.length > 1 && alive() && myGen === gen) {
-                                broadcastMediaTimer = setTimeout(next, (it.duration || 8) * 1000);
-                            }
-                        });
-                        im.addEventListener('error', retryOrFail);
-                        im.src = src;
-                        box.appendChild(im);
-                    }
-                }).catch(() => { if (alive() && myGen === gen) onFail(); });
-            };
-            show();
+                broadcastSlides = slides;
+                broadcastSlideIdx = saved.slideIdx % slides.length;
+                broadcastVideoPosSec = saved.videoTime || 0;
+                showCurrentBroadcastSlide(myGen);
+            }).catch(() => {
+                if (myGen !== broadcastSessionGen) return;
+                targetBox.innerHTML = '';
+                targetBox.classList.remove('has-media');
+                broadcastRunKey = '';
+            });
+        }
+
+        function dismissActiveTvBroadcastOverlay() {
+            const ov = document.getElementById('tvBroadcastOverlay');
+            if (!ov || !ov.classList.contains('visible')) return false;
+            broadcastDismissedWindowId = broadcastLastWindowId || 'always';
+            ov.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+            stopBroadcastMedia(true);
+            return true;
         }
 
         function renderBroadcastBanner() {
-            const el = document.getElementById('broadcastBanner');
+            const inlineEl = document.getElementById('broadcastBanner');
             const textEl = document.getElementById('broadcastBannerText');
             const metaEl = document.getElementById('broadcastBannerMeta');
-            if (!el) return;
+            const inlineMediaEl = document.getElementById('broadcastBannerMedia');
 
-            const bc = currentBroadcastData || {};
-            const msg = String(bc.message || '').trim();
-            const media = normalizeBroadcastMedia(bc);
-            // Плашка управляется только сервером: включено на сервере — показываем, выключено — скрываем.
-            const shouldShow = !!bc.enabled && (!!msg || media.length > 0);
-            el.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
-            if (!shouldShow) { stopBroadcastMedia(); return; }
+            const tvOverlay = document.getElementById('tvBroadcastOverlay');
+            const tvStage = document.getElementById('tvBroadcastStage');
+            const tvCounter = document.getElementById('tvBroadcastCounter');
+            const tvCaption = document.getElementById('tvBroadcastCaption');
+            const tvCaptionText = document.getElementById('tvBroadcastCaptionText');
+
+            if (!inlineEl) return;
+
+            const bc = normalizeBroadcastBannerClient(currentBroadcastData);
+            const msg = bc.message;
+            const media = bc.media;
+            const tvNow = (typeof isTvMode === 'function') && isTvMode();
+            const targetCfg = tvNow ? bc.tv : bc.phone;
+            const win = evaluateBroadcastScheduleWindow(targetCfg, new Date());
+
+            // Сбрасываем ручное закрытие, когда наступило новое окно расписания
+            if (win.windowId && win.windowId !== broadcastLastWindowId) {
+                broadcastDismissedWindowId = '';
+            }
+            broadcastLastWindowId = win.windowId;
+
+            const hasContent = !!msg || media.length > 0;
+            const shouldShow = !!(win.active && hasContent && (!broadcastDismissedWindowId || broadcastDismissedWindowId !== win.windowId));
 
             const style = (bc.style === 'warning' || bc.style === 'urgent') ? bc.style : 'info';
-            el.classList.add('visible', 'style-' + style);
-            if (textEl) textEl.textContent = msg;
-            if (metaEl) metaEl.textContent = bc.updated_at ? ('Объявление • ' + bc.updated_at) : 'Объявление администрации';
+            const useTvFullscreen = !!(shouldShow && tvNow && targetCfg.fullscreen !== false);
 
-            const newKey = broadcastMediaKeyOf(media);
-            if (newKey !== broadcastMediaKey) {
-                if (media.length) startBroadcastMedia(media); else stopBroadcastMedia();
+            if (!shouldShow) {
+                inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+                if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+                if (broadcastRunKey) stopBroadcastMedia(true);
+                return;
+            }
+
+            if (useTvFullscreen && tvOverlay && tvStage) {
+                // Полноэкранный режим на ТВ
+                inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+                tvOverlay.classList.remove('style-info', 'style-warning', 'style-urgent');
+                tvOverlay.classList.add('visible', 'style-' + style);
+
+                if (media.length > 0) {
+                    if (tvCaption && tvCaptionText) {
+                        if (msg) {
+                            tvCaptionText.textContent = msg;
+                            tvCaption.classList.remove('hidden');
+                        } else {
+                            tvCaptionText.textContent = '';
+                            tvCaption.classList.add('hidden');
+                        }
+                    }
+                    const newRunKey = 'tvfs|' + broadcastPlaylistKeyOf(media);
+                    if (newRunKey !== broadcastRunKey) {
+                        startBroadcastMedia(media, tvStage, tvCounter, newRunKey);
+                    }
+                } else {
+                    if (broadcastRunKey) stopBroadcastMedia(true);
+                    if (tvCaption) tvCaption.classList.add('hidden');
+                    if (tvCounter) tvCounter.textContent = '';
+                    tvStage.innerHTML = '';
+                    const card = document.createElement('div');
+                    card.className = 'tv-broadcast-text-only';
+                    card.textContent = msg;
+                    tvStage.appendChild(card);
+                    broadcastRunKey = 'tvfs_text|' + msg;
+                }
+            } else {
+                // Обычная плашка под шапкой (телефон, ПК или ТВ с выключенным полным экраном)
+                if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+                inlineEl.classList.remove('style-info', 'style-warning', 'style-urgent');
+                inlineEl.classList.add('visible', 'style-' + style);
+                if (textEl) textEl.textContent = msg;
+                if (metaEl) metaEl.textContent = bc.updated_at ? ('Оповещение • ' + bc.updated_at) : 'Оповещение администрации';
+
+                const newRunKey = 'inline|' + broadcastPlaylistKeyOf(media);
+                if (media.length > 0) {
+                    if (newRunKey !== broadcastRunKey) {
+                        startBroadcastMedia(media, inlineMediaEl, null, newRunKey);
+                    }
+                } else if (broadcastRunKey) {
+                    stopBroadcastMedia(true);
+                }
+            }
+
+            if (!broadcastScheduleTickerStarted) {
+                broadcastScheduleTickerStarted = true;
+                setInterval(() => {
+                    if (!document.hidden) renderBroadcastBanner();
+                }, 5000);
             }
         }
 
@@ -3603,30 +4137,32 @@
 
             const bc = ui.broadcast_banner || d.broadcast_banner;
             if (bc && typeof bc === 'object') {
-                const prevMsg = String((currentBroadcastData && currentBroadcastData.message) || '').trim();
-                const prevTs = Number((currentBroadcastData && currentBroadcastData.updated_ts) || 0);
-                currentBroadcastData = {
-                    enabled: !!bc.enabled,
-                    message: String(bc.message || '').trim(),
-                    style: String(bc.style || 'info'),
-                    updated_at: String(bc.updated_at || ''),
-                    updated_ts: Number(bc.updated_ts || 0),
-                    media: normalizeBroadcastMedia(bc)
-                };
+                const prevNorm = normalizeBroadcastBannerClient(currentBroadcastData);
+                const nextNorm = normalizeBroadcastBannerClient(bc);
+                // Защита от затирания свежего ui_config.json более старым cache.json
+                if (nextNorm.updated_ts > 0 && prevNorm.updated_ts > 0 && nextNorm.updated_ts < prevNorm.updated_ts) {
+                    return;
+                }
+                if (nextNorm.updated_ts !== prevNorm.updated_ts) {
+                    broadcastDismissedWindowId = '';
+                }
+                currentBroadcastData = nextNorm;
                 try {
                     localStorage.setItem(LS_BROADCAST_CACHE_KEY, JSON.stringify(currentBroadcastData));
                 } catch (e) {}
                 renderBroadcastBanner();
 
-                // Если пришло новое активное объявление — сохраняем его в центр уведомлений (колокольчик)
-                if (currentBroadcastData.enabled && (currentBroadcastData.message || (currentBroadcastData.media && currentBroadcastData.media.length))) {
+                // Если пришло новое активное оповещение для данного устройства — сохраняем в центр уведомлений
+                const tvNow = (typeof isTvMode === 'function') && isTvMode();
+                const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
+                if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
                     const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
-                    if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevMsg || currentBroadcastData.updated_ts > prevTs)) {
+                    if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevNorm.message || currentBroadcastData.updated_ts > prevNorm.updated_ts)) {
                         lastRecordedBroadcastKey = bcKey;
                         const bcStyle = (currentBroadcastData.style === 'urgent' || currentBroadcastData.style === 'warning') ? currentBroadcastData.style : 'info';
                         pushAppNotification({
-                            title: bcStyle === 'urgent' ? 'Срочное объявление' : 'Объявление администрации',
-                            body: currentBroadcastData.message || 'Фото/видео в плашке объявлений',
+                            title: bcStyle === 'urgent' ? 'Срочное оповещение' : 'Оповещение администрации',
+                            body: currentBroadcastData.message || 'Фото/видео/PDF в оповещениях',
                             kind: bcStyle,
                             ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
                             dedupeKey: 'bc_' + bcKey
@@ -3652,7 +4188,7 @@
                     }
                 } catch (e) {}
             }
-            // 2. Облачный быстрый файл app:/ui_config.json (если вне LAN)
+            // 2. Облачный быстрый файл app:/ui_config.json (если вне LAN или сервер недоступен)
             if (typeof yandexDiskEnabled !== 'undefined' && yandexDiskEnabled && typeof yandexDownloadText === 'function') {
                 try {
                     const raw = await yandexDownloadText('app:/ui_config.json');
@@ -8660,6 +9196,7 @@
                     }
                 }
             }
+            if (typeof dismissActiveTvBroadcastOverlay === 'function' && dismissActiveTvBroadcastOverlay()) { return true; }
             const obMod = document.getElementById('onboardingModal');
             if (obMod && obMod.style.display === 'block') { finishOnboardingModal(); return true; }
             const pinMod = document.getElementById('devPinModal');
@@ -9839,7 +10376,7 @@
             syncNativeNotificationHistory();
             updateNotificationsBellBadge();
             setTimeout(maybeShowFirstLaunchOnboarding, 900);
-            setInterval(fetchServerUiConfig, 60000);
+            setInterval(fetchServerUiConfig, 30000);
             const closeFbBtn = document.getElementById('closeFeedbackModalBtn');
             if (closeFbBtn) closeFbBtn.addEventListener('click', hideFeedbackModal);
             const cancelFbBtn = document.getElementById('cancelFeedbackBtn');
@@ -10510,6 +11047,14 @@
 
         function handleTvRemoteAction(action) {
             if (!isTvMode()) return;
+            const tvBcOv = document.getElementById('tvBroadcastOverlay');
+            if (tvBcOv && tvBcOv.classList.contains('visible')) {
+                if (action === 'right' || action === 'next_line') { stepBroadcastManual(1); return; }
+                if (action === 'left' || action === 'prev_line') { stepBroadcastManual(-1); return; }
+                if (action === 'ok') { toggleBroadcastVideoPlayback(); return; }
+                if (action === 'menu') { dismissActiveTvBroadcastOverlay(); return; }
+                return;
+            }
             showTvRemoteHintTemporarily();
 
             if (action === 'menu') {
