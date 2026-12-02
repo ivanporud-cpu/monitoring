@@ -1916,7 +1916,6 @@
             overflow: hidden;
             background: #000;
             text-align: center;
-            isolation: isolate;
         }
         .broadcast-banner-media.has-media {
             display: block;
@@ -1931,14 +1930,9 @@
             margin: 0 auto;
             background: #000;
         }
-        .bc-fade-curtain {
-            position: absolute;
-            inset: 0;
-            background: #000;
-            opacity: 0;
-            pointer-events: none;
-            z-index: 25;
-            transform: translate3d(0, 0, 0);
+        .broadcast-banner-media .bc-slide-el,
+        .tv-broadcast-stage .bc-slide-el {
+            transition: opacity 0.42s ease-in-out;
             will-change: opacity;
         }
         .broadcast-banner-media iframe.broadcast-pdf-frame {
@@ -1970,11 +1964,6 @@
         }
         .tv-broadcast-overlay.visible {
             display: flex;
-            animation: tvBroadcastOverlayIn 0.42s ease-out both;
-        }
-        @keyframes tvBroadcastOverlayIn {
-            from { opacity: 0; }
-            to   { opacity: 1; }
         }
         .tv-broadcast-stage {
             flex: 1;
@@ -1985,7 +1974,6 @@
             justify-content: center;
             background: #000;
             overflow: hidden;
-            isolation: isolate;
         }
         .tv-broadcast-stage img,
         .tv-broadcast-stage video {
@@ -4372,7 +4360,6 @@
         let broadcastActiveCounterEl = null;
         let broadcastSessionGen = 0;
         let broadcastFadeTimer = null;
-        let broadcastFadeRaf = null;
         let broadcastFadeSeq = 0;
         let broadcastDismissedWindowId = '';
         let broadcastLastWindowId = '';
@@ -4517,104 +4504,11 @@
             } catch (e) {}
         }
 
-        function ensureBroadcastCurtain(box) {
-            if (!box) return null;
-            for (let i = 0; i < box.children.length; i++) {
-                const ch = box.children[i];
-                if (ch.classList && ch.classList.contains('bc-fade-curtain')) {
-                    return ch;
-                }
-            }
-            const curtain = document.createElement('div');
-            curtain.className = 'bc-fade-curtain';
-            curtain.style.opacity = '0';
-            box.appendChild(curtain);
-            return curtain;
-        }
-
-        function cancelBroadcastFadeAnim() {
-            if (broadcastFadeRaf) {
-                cancelAnimationFrame(broadcastFadeRaf);
-                broadcastFadeRaf = null;
-            }
-            if (broadcastFadeTimer) {
-                clearTimeout(broadcastFadeTimer);
-                broadcastFadeTimer = null;
-            }
-            broadcastFadeSeq++;
-        }
-
-        function setBroadcastFadeLevel(box, curtain, alpha) {
-            // alpha: 0 = медиа полностью видно, 1 = полностью затемнено (чёрная шторка)
-            const a = Math.max(0, Math.min(1, Number(alpha) || 0));
-            const trans = Math.sqrt(Math.max(0, 1 - a));
-            if (curtain) {
-                curtain.style.opacity = (1 - trans).toFixed(4);
-            }
-            if (box) {
-                for (let i = 0; i < box.children.length; i++) {
-                    const ch = box.children[i];
-                    if (ch === curtain) continue;
-                    if (ch.tagName === 'IMG' || ch.tagName === 'VIDEO' || ch.tagName === 'IFRAME') {
-                        ch.style.opacity = trans.toFixed(4);
-                    }
-                }
-            }
-        }
-
-        function getBroadcastFadeLevel(curtain) {
-            if (!curtain) return 0;
-            const cOp = parseFloat(curtain.style.opacity);
-            if (isNaN(cOp)) return 0;
-            const trans = Math.max(0, Math.min(1, 1 - cOp));
-            return Math.max(0, Math.min(1, 1 - trans * trans));
-        }
-
-        function animateBroadcastCurtain(box, toAlpha, durationMs, myGen, myFadeSeq, onDone) {
-            if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq || !box) return;
-            const curtain = ensureBroadcastCurtain(box);
-            const fromAlpha = getBroadcastFadeLevel(curtain);
-            if (Math.abs(toAlpha - fromAlpha) < 0.005 || durationMs <= 0) {
-                setBroadcastFadeLevel(box, curtain, toAlpha);
-                if (typeof onDone === 'function') onDone();
-                return;
-            }
-            const startTs = performance.now();
-            const tick = (now) => {
-                if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                const rawT = Math.min(1, Math.max(0, (now - startTs) / durationMs));
-                const eased = rawT < 0.5
-                    ? (2 * rawT * rawT)
-                    : (1 - Math.pow(-2 * rawT + 2, 2) / 2);
-                const curA = fromAlpha + (toAlpha - fromAlpha) * eased;
-                setBroadcastFadeLevel(box, curtain, curA);
-                if (rawT < 1) {
-                    broadcastFadeRaf = requestAnimationFrame(tick);
-                } else {
-                    broadcastFadeRaf = null;
-                    setBroadcastFadeLevel(box, curtain, toAlpha);
-                    if (typeof onDone === 'function') onDone();
-                }
-            };
-            broadcastFadeRaf = requestAnimationFrame(tick);
-        }
-
-        function revealBroadcastAfterPaint(box, durationMs, myGen, myFadeSeq, onRevealed) {
-            requestAnimationFrame(() => {
-                if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                requestAnimationFrame(() => {
-                    if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                    animateBroadcastCurtain(box, 0, durationMs, myGen, myFadeSeq, onRevealed);
-                });
-            });
-        }
-
         function clearBroadcastBoxExcept(box, keepEl) {
             if (!box) return;
             const kids = Array.from(box.childNodes);
             for (const ch of kids) {
                 if (ch === keepEl) continue;
-                if (ch.nodeType === 1 && ch.classList && ch.classList.contains('bc-fade-curtain')) continue;
                 if (ch.nodeType === 1) {
                     if (ch.tagName === 'VIDEO') releaseVideoElementCleanly(ch);
                     else if (ch.querySelectorAll) ch.querySelectorAll('video').forEach(releaseVideoElementCleanly);
@@ -4625,7 +4519,8 @@
 
         function stopBroadcastMedia(preservePosition = true) {
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
-            cancelBroadcastFadeAnim();
+            if (broadcastFadeTimer) { clearTimeout(broadcastFadeTimer); broadcastFadeTimer = null; }
+            broadcastFadeSeq++;
             if (preservePosition && broadcastPlaylistKey && broadcastSlides.length > 0) {
                 let saveIdx = broadcastSlideIdx;
                 let saveVidSec = 0;
@@ -4666,6 +4561,55 @@
             broadcastSessionGen++;
         }
 
+        function transitionBroadcastSlideElement(box, nextEl, myGen, onShown) {
+            if (myGen !== broadcastSessionGen || !box || !nextEl) return;
+            if (broadcastFadeTimer) { clearTimeout(broadcastFadeTimer); broadcastFadeTimer = null; }
+            const myFadeSeq = ++broadcastFadeSeq;
+            const FADE_OUT_MS = 380;
+
+            nextEl.classList.add('bc-slide-el');
+
+            const prevEls = Array.from(box.children).filter(ch =>
+                ch !== nextEl && (ch.tagName === 'IMG' || ch.tagName === 'VIDEO' || ch.tagName === 'IFRAME')
+            );
+
+            const commitAndFadeIn = () => {
+                if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq || !box) return;
+                clearBroadcastBoxExcept(box, nextEl);
+                nextEl.style.position = '';
+                nextEl.style.inset = '';
+                nextEl.style.pointerEvents = '';
+                nextEl.style.transition = 'opacity 0.44s ease-in-out';
+                nextEl.style.opacity = '0';
+                if (nextEl.parentNode !== box) {
+                    box.appendChild(nextEl);
+                }
+                if (typeof onShown === 'function') onShown();
+                void nextEl.offsetWidth;
+                requestAnimationFrame(() => {
+                    if (myGen === broadcastSessionGen && myFadeSeq === broadcastFadeSeq && nextEl) {
+                        nextEl.style.opacity = '1';
+                    }
+                });
+            };
+
+            if (prevEls.length > 0) {
+                // Плавно затухаем старое медиа, затем меняем и плавно проявляем новое (без моргания плиток)
+                prevEls.forEach(el => {
+                    el.classList.add('bc-slide-el');
+                    el.style.transition = 'opacity 0.36s ease-in-out';
+                    void el.offsetWidth;
+                    el.style.opacity = '0';
+                });
+                broadcastFadeTimer = setTimeout(() => {
+                    broadcastFadeTimer = null;
+                    commitAndFadeIn();
+                }, FADE_OUT_MS);
+            } else {
+                commitAndFadeIn();
+            }
+        }
+
         function showCurrentBroadcastSlide(myGen) {
             if (myGen !== broadcastSessionGen || !broadcastSlides.length || !broadcastActiveTargetEl) return;
             if (broadcastMediaTimer) { clearTimeout(broadcastMediaTimer); broadcastMediaTimer = null; }
@@ -4680,14 +4624,7 @@
             saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, resumeSec);
             if (broadcastActiveCounterEl) broadcastActiveCounterEl.textContent = '';
 
-            const FADE_OUT_MS = 420;
-            const FADE_IN_MS = 480;
-
-            const hasExistingMedia = Array.from(box.children).some(ch =>
-                ch.tagName === 'IMG' || ch.tagName === 'VIDEO' || ch.tagName === 'IFRAME'
-            );
-
-            // Фиксируем текущую высоту inline-контейнера перед сменой слайда, чтобы плитки ниже не дёргались
+            // Фиксируем текущую высоту контейнера перед сменой слайда, чтобы плитки ниже не промаргивали
             const prevH = box.offsetHeight || 0;
             if (prevH > 40 && box.id === 'broadcastBannerMedia') {
                 box.style.minHeight = prevH + 'px';
@@ -4695,10 +4632,12 @@
 
             const releaseMinHeight = () => {
                 fitBroadcastBannerMediaToViewport();
-                if (myGen === broadcastSessionGen && box) {
-                    box.style.minHeight = '';
-                    fitBroadcastBannerMediaToViewport();
-                }
+                requestAnimationFrame(() => {
+                    if (myGen === broadcastSessionGen && box) {
+                        box.style.minHeight = '';
+                        fitBroadcastBannerMediaToViewport();
+                    }
+                });
             };
 
             const stepNext = () => {
@@ -4709,196 +4648,147 @@
                 showCurrentBroadcastSlide(myGen);
             };
 
-            const runThroughCurtain = (myFadeSeq, swapFn) => {
-                const curtain = ensureBroadcastCurtain(box);
-                if (hasExistingMedia) {
-                    // Плавно затемняем экран чёрной шторкой поверх текущего фото/видео/PDF
-                    animateBroadcastCurtain(box, 1, FADE_OUT_MS, myGen, myFadeSeq, () => {
-                        if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                        swapFn(curtain);
-                    });
-                } else {
-                    // Первый показ: начинаем с чёрной шторки, чтобы первое медиа тоже плавно проявилось
-                    setBroadcastFadeLevel(box, curtain, 1);
-                    swapFn(curtain);
-                }
-            };
-
             if (slide.type === 'video') {
-                cancelBroadcastFadeAnim();
-                const myFadeSeq = broadcastFadeSeq;
                 const isTvNow = (typeof isTvMode === 'function') && isTvMode();
+                const v = document.createElement('video');
+                // Пока видео скрыто буферизуется, держим звук выключенным; при проявлении включаем звук на ТВ
+                v.muted = true;
+                v.defaultMuted = !isTvNow;
+                v.autoplay = true;
+                v.playsInline = true;
+                v.setAttribute('playsinline', '');
+                v.setAttribute('webkit-playsinline', '');
+                v.preload = 'auto';
+                v.loop = total === 1;
+                v.classList.add('bc-slide-el');
 
-                runThroughCurtain(myFadeSeq, (curtain) => {
-                    if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                    // Под закрытой чёрной шторкой полностью освобождаем предыдущий слайд (и старый видеодекодер ТВ!)
-                    clearBroadcastBoxExcept(box, null);
-                    setBroadcastFadeLevel(box, curtain, 1);
+                v.style.position = 'absolute';
+                v.style.inset = '0';
+                v.style.opacity = '0';
+                v.style.pointerEvents = 'none';
 
-                    const v = document.createElement('video');
-                    v.muted = !isTvNow;
-                    v.defaultMuted = !isTvNow;
-                    v.autoplay = true;
-                    v.playsInline = true;
-                    v.setAttribute('playsinline', '');
-                    v.setAttribute('webkit-playsinline', '');
-                    v.preload = 'auto';
-                    v.loop = total === 1;
-                    v.style.opacity = '0';
-
-                    let revealed = false;
-                    let hasStartedPlaying = false;
-                    let stallTimer = null;
-                    let revealFallbackTimer = null;
-
-                    const clearTimers = () => {
-                        if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
-                        if (revealFallbackTimer) { clearTimeout(revealFallbackTimer); revealFallbackTimer = null; }
-                    };
-
-                    const revealVideo = () => {
-                        if (revealed || myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                        revealed = true;
-                        if (revealFallbackTimer) { clearTimeout(revealFallbackTimer); revealFallbackTimer = null; }
-                        releaseMinHeight();
-                        revealBroadcastAfterPaint(box, FADE_IN_MS, myGen, myFadeSeq, null);
-                    };
-
-                    v.addEventListener('loadedmetadata', () => {
-                        if (resumeSec > 1 && v.duration && resumeSec < v.duration - 1.5) {
-                            try { v.currentTime = resumeSec; } catch (e) {}
-                        }
-                        fitBroadcastBannerMediaToViewport();
-                    });
-                    v.addEventListener('loadeddata', revealVideo);
-                    const onPlaying = () => {
-                        hasStartedPlaying = true;
-                        revealVideo();
-                        if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
-                    };
-                    v.addEventListener('playing', onPlaying);
-
-                    let lastSavedSec = -1;
-                    v.addEventListener('timeupdate', () => {
-                        if (myGen !== broadcastSessionGen) return;
-                        if ((v.currentTime || 0) > 0.05) onPlaying();
-                        const sec = Math.floor(v.currentTime || 0);
-                        if (sec > 0 && sec !== lastSavedSec && sec % 5 === 0) {
-                            lastSavedSec = sec;
-                            saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, sec);
-                        }
-                    });
-                    v.addEventListener('error', () => {
-                        clearTimers();
-                        if (myGen !== broadcastSessionGen) return;
-                        if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
-                    });
-                    if (total > 1) {
-                        v.addEventListener('ended', () => {
-                            clearTimers();
-                            stepNext();
-                        });
-                    }
-                    v.addEventListener('click', (ev) => {
-                        if (ev && ev.stopPropagation) ev.stopPropagation();
-                        v.muted = !v.muted;
-                    });
-
-                    const cacheBust = (slide.src.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
-                    v.src = slide.src + cacheBust;
-                    broadcastActiveVideoEl = v;
-                    box.insertBefore(v, curtain);
-                    revealFallbackTimer = setTimeout(revealVideo, 1600);
-                    try { v.load(); } catch (e) {}
-                    const pr = v.play();
-                    if (pr && typeof pr.catch === 'function') {
-                        pr.catch(() => {
-                            v.muted = true;
-                            try { v.play(); } catch (e2) {}
-                        });
-                    }
-                    stallTimer = setTimeout(() => {
-                        if (myGen !== broadcastSessionGen || hasStartedPlaying) return;
-                        try {
-                            v.load();
-                            const pr2 = v.play();
-                            if (pr2 && typeof pr2.catch === 'function') pr2.catch(() => {});
-                        } catch (e3) {}
-                    }, 3500);
-                });
-            } else if (slide.type === 'pdf') {
-                cancelBroadcastFadeAnim();
-                const myFadeSeq = broadcastFadeSeq;
-                const holdMs = Math.max(2, slide.duration || 8) * 1000;
-
-                runThroughCurtain(myFadeSeq, (curtain) => {
-                    if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                    clearBroadcastBoxExcept(box, null);
-                    setBroadcastFadeLevel(box, curtain, 1);
-
-                    const fr = document.createElement('iframe');
-                    fr.className = 'broadcast-pdf-frame';
-                    fr.style.opacity = '0';
-                    let revealed = false;
-                    const revealPdf = () => {
-                        if (revealed || myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                        revealed = true;
-                        releaseMinHeight();
-                        broadcastSlideShownAtMs = Date.now();
-                        broadcastSlideExpectedMs = holdMs;
-                        revealBroadcastAfterPaint(box, FADE_IN_MS, myGen, myFadeSeq, () => {
-                            if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                            if (total > 1) {
-                                broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                let committed = false;
+                const commitVideo = () => {
+                    if (committed || myGen !== broadcastSessionGen) return;
+                    committed = true;
+                    if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
+                    transitionBroadcastSlideElement(box, v, myGen, () => {
+                        v.muted = !isTvNow;
+                        broadcastActiveVideoEl = v;
+                        if (v.paused) {
+                            const prShow = v.play();
+                            if (prShow && typeof prShow.catch === 'function') {
+                                prShow.catch(() => {
+                                    v.muted = true;
+                                    try { v.play(); } catch (eShow) {}
+                                });
                             }
-                        });
-                    };
-                    fr.addEventListener('load', revealPdf);
-                    fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
-                    broadcastActiveVideoEl = null;
-                    box.insertBefore(fr, curtain);
-                    setTimeout(revealPdf, 500);
-                });
-            } else {
-                // Предзагружаем и декодируем картинку в памяти ДО затухания, чтобы переход шёл без рывков и пауз
-                const im = document.createElement('img');
-                im.alt = '';
-                im.decoding = 'async';
-                const holdMs = Math.max(2, slide.duration || 8) * 1000;
-                const startImgSeq = broadcastFadeSeq;
-
-                const onImageReady = () => {
-                    if (myGen !== broadcastSessionGen) return;
-                    const decodeP = (typeof im.decode === 'function')
-                        ? im.decode().catch(() => {})
-                        : Promise.resolve();
-                    decodeP.then(() => {
-                        if (myGen !== broadcastSessionGen) return;
-                        cancelBroadcastFadeAnim();
-                        const myFadeSeq = broadcastFadeSeq;
-                        runThroughCurtain(myFadeSeq, (curtain) => {
-                            if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                            clearBroadcastBoxExcept(box, null);
-                            setBroadcastFadeLevel(box, curtain, 1);
-                            im.style.opacity = '0';
-                            broadcastActiveVideoEl = null;
-                            box.insertBefore(im, curtain);
-                            releaseMinHeight();
-                            broadcastSlideShownAtMs = Date.now();
-                            broadcastSlideExpectedMs = holdMs;
-                            revealBroadcastAfterPaint(box, FADE_IN_MS, myGen, myFadeSeq, () => {
-                                if (myGen !== broadcastSessionGen || myFadeSeq !== broadcastFadeSeq) return;
-                                if (total > 1) {
-                                    broadcastMediaTimer = setTimeout(stepNext, holdMs);
-                                }
-                            });
-                        });
+                        }
+                        releaseMinHeight();
                     });
                 };
 
-                im.addEventListener('load', onImageReady);
+                let hasStartedPlaying = false;
+                let stallTimer = null;
+                let commitFallbackTimer = null;
+                const clearTimers = () => {
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                    if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
+                };
+
+                v.addEventListener('loadedmetadata', () => {
+                    if (resumeSec > 1 && v.duration && resumeSec < v.duration - 1.5) {
+                        try { v.currentTime = resumeSec; } catch (e) {}
+                    }
+                    fitBroadcastBannerMediaToViewport();
+                });
+                v.addEventListener('loadeddata', commitVideo);
+                const onPlaying = () => {
+                    hasStartedPlaying = true;
+                    commitVideo();
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                };
+                v.addEventListener('playing', onPlaying);
+                let lastSavedSec = -1;
+                v.addEventListener('timeupdate', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    if ((v.currentTime || 0) > 0.1) onPlaying();
+                    const sec = Math.floor(v.currentTime || 0);
+                    if (sec > 0 && sec !== lastSavedSec && sec % 5 === 0) {
+                        lastSavedSec = sec;
+                        saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, sec);
+                    }
+                });
+                v.addEventListener('error', () => {
+                    clearTimers();
+                    if (myGen !== broadcastSessionGen) return;
+                    if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
+                });
+                if (total > 1) {
+                    v.addEventListener('ended', () => {
+                        clearTimers();
+                        stepNext();
+                    });
+                }
+                v.addEventListener('click', (ev) => {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    v.muted = !v.muted;
+                });
+
+                const cacheBust = (slide.src.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
+                v.src = slide.src + cacheBust;
+                box.appendChild(v);
+                commitFallbackTimer = setTimeout(commitVideo, 1200);
+                try { v.load(); } catch (e) {}
+                const pr = v.play();
+                if (pr && typeof pr.catch === 'function') {
+                    pr.catch(() => {
+                        v.muted = true;
+                        try { v.play(); } catch (e2) {}
+                    });
+                }
+                stallTimer = setTimeout(() => {
+                    if (myGen !== broadcastSessionGen || hasStartedPlaying) return;
+                    try {
+                        v.load();
+                        const pr2 = v.play();
+                        if (pr2 && typeof pr2.catch === 'function') pr2.catch(() => {});
+                    } catch (e3) {}
+                }, 3500);
+            } else if (slide.type === 'pdf') {
+                const fr = document.createElement('iframe');
+                fr.className = 'broadcast-pdf-frame bc-slide-el';
+                fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
+                const holdMs = Math.max(2, slide.duration || 8) * 1000;
+                transitionBroadcastSlideElement(box, fr, myGen, () => {
+                    broadcastActiveVideoEl = null;
+                    broadcastSlideShownAtMs = Date.now();
+                    broadcastSlideExpectedMs = holdMs;
+                    releaseMinHeight();
+                    if (total > 1) {
+                        broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                    }
+                });
+            } else {
+                // Предзагружаем изображение вне DOM и переключаем с плавным затуханием и появлением
+                const im = document.createElement('img');
+                im.alt = '';
+                im.classList.add('bc-slide-el');
+                const holdMs = Math.max(2, slide.duration || 8) * 1000;
+                im.addEventListener('load', () => {
+                    if (myGen !== broadcastSessionGen) return;
+                    transitionBroadcastSlideElement(box, im, myGen, () => {
+                        broadcastActiveVideoEl = null;
+                        broadcastSlideShownAtMs = Date.now();
+                        broadcastSlideExpectedMs = holdMs;
+                        releaseMinHeight();
+                        if (total > 1) {
+                            broadcastMediaTimer = setTimeout(stepNext, holdMs);
+                        }
+                    });
+                });
                 im.addEventListener('error', () => {
-                    if (myGen !== broadcastSessionGen || startImgSeq !== broadcastFadeSeq) return;
+                    if (myGen !== broadcastSessionGen) return;
                     if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
                 });
                 im.src = slide.src;
