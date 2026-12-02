@@ -31,6 +31,8 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -276,11 +278,19 @@ public class NewDayWorker extends Worker {
         return false;
     }
 
+    public static String encodeYandexPath(String remotePath) throws IOException {
+        if (remotePath == null) return "";
+        return URLEncoder.encode(remotePath, "UTF-8")
+                .replace("+", "%20")
+                .replace("%3A", ":")
+                .replace("%2F", "/");
+    }
+
     public static String downloadYandexStringOrThrow(String remotePath, String token) throws IOException {
         if (token == null || token.trim().isEmpty()) {
             throw new IOException("Не настроено подключение к удалённому серверу");
         }
-        String encodedPath = URLEncoder.encode(remotePath, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+        String encodedPath = encodeYandexPath(remotePath);
         String metaUrl = YANDEX_API_BASE + "/download?path=" + encodedPath;
 
         String metaResp = httpGetString(metaUrl, "OAuth " + token.trim(), 12000, 15000);
@@ -302,12 +312,12 @@ public class NewDayWorker extends Worker {
         }
     }
 
-    /** Свежая прямая ссылка на скачивание файла с Яндекс.Диска (для фото/видео в плашке объявлений). */
+    /** Свежая прямая ссылка на скачивание файла с Яндекс.Диска (для фото/видео/PDF в оповещениях). */
     public static String getYandexDownloadHrefOrThrow(String remotePath, String token) throws IOException {
         if (token == null || token.trim().isEmpty()) {
             throw new IOException("Не настроено подключение к удалённому серверу");
         }
-        String encodedPath = URLEncoder.encode(remotePath, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+        String encodedPath = encodeYandexPath(remotePath);
         String metaResp = httpGetString(YANDEX_API_BASE + "/download?path=" + encodedPath,
                 "OAuth " + token.trim(), 12000, 15000);
         try {
@@ -321,6 +331,59 @@ public class NewDayWorker extends Worker {
         }
     }
 
+    /** Потоковая загрузка файла с Яндекс.Диска в локальный кэш (обходит редиректы и ограничения WebView). */
+    public static void downloadYandexFileToLocal(String remotePath, String token, File destFile) throws IOException {
+        String href = getYandexDownloadHrefOrThrow(remotePath, token);
+        downloadHttpFileToLocal(href, destFile, 15000, 120000);
+    }
+
+    /** Потоковая загрузка любого файла по HTTP/HTTPS в локальный файл с поддержкой всех редиректов. */
+    public static void downloadHttpFileToLocal(String urlStr, File destFile, int connectTimeout, int readTimeout) throws IOException {
+        if (destFile == null) throw new IOException("Не указан целевой файл");
+        File parent = destFile.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        File tmpFile = new File(parent, destFile.getName() + "." + Thread.currentThread().getId() + ".tmp");
+        HttpURLConnection conn = null;
+        try {
+            conn = openGetConnectionFollowingRedirects(urlStr, null, connectTimeout, readTimeout);
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new IOException("HTTP " + code);
+            }
+            long total = 0;
+            try (InputStream is = conn.getInputStream();
+                 FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = is.read(buf)) != -1) {
+                    fos.write(buf, 0, n);
+                    total += n;
+                }
+            }
+            if (total <= 0) {
+                throw new IOException("Получен пустой файл");
+            }
+            if (destFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                destFile.delete();
+            }
+            if (!tmpFile.renameTo(destFile)) {
+                throw new IOException("Не удалось сохранить файл в кэш");
+            }
+        } catch (IOException e) {
+            if (tmpFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpFile.delete();
+            }
+            throw e;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     private static void ensureYandexParentFolderSilent(String remotePath, String token) {
         if (remotePath == null || token == null) return;
         int lastSlash = remotePath.lastIndexOf('/');
@@ -329,7 +392,7 @@ public class NewDayWorker extends Worker {
         if (parentDir.isEmpty() || "app:".equals(parentDir)) return;
         HttpURLConnection conn = null;
         try {
-            String encodedDir = URLEncoder.encode(parentDir, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+            String encodedDir = encodeYandexPath(parentDir);
             URL url = new URL(YANDEX_API_BASE + "?path=" + encodedDir);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("PUT");
@@ -350,7 +413,7 @@ public class NewDayWorker extends Worker {
             throw new IOException("Не настроено подключение к удалённому серверу");
         }
         ensureYandexParentFolderSilent(remotePath, token);
-        String encodedPath = URLEncoder.encode(remotePath, "UTF-8").replace("%3A", ":").replace("%2F", "/");
+        String encodedPath = encodeYandexPath(remotePath);
         String metaUrl = YANDEX_API_BASE + "/upload?path=" + encodedPath + "&overwrite=true";
 
         String metaResp = httpGetString(metaUrl, "OAuth " + token.trim(), 12000, 15000);
@@ -389,6 +452,39 @@ public class NewDayWorker extends Worker {
         }
     }
 
+    private static HttpURLConnection openGetConnectionFollowingRedirects(
+            String urlStr, String authHeader, int connectTimeout, int readTimeout
+    ) throws IOException {
+        String currentUrl = urlStr;
+        for (int hops = 0; hops < 6; hops++) {
+            URL url = new URL(currentUrl);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(connectTimeout);
+            conn.setReadTimeout(readTimeout);
+            if (hops == 0 && authHeader != null && !authHeader.isEmpty()) {
+                conn.setRequestProperty("Authorization", authHeader);
+                conn.setRequestProperty("Accept", "application/json");
+            }
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new IOException("Пустой редирект HTTP " + code);
+                }
+                currentUrl = new URL(url, loc.trim()).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("Слишком много перенаправлений");
+    }
+
     private static String httpGetString(String urlStr, String authHeader, int connectTimeout, int readTimeout) throws IOException {
         byte[] bytes = httpGetBytes(urlStr, authHeader, connectTimeout, readTimeout);
         return new String(bytes, StandardCharsets.UTF_8);
@@ -397,16 +493,7 @@ public class NewDayWorker extends Worker {
     private static byte[] httpGetBytes(String urlStr, String authHeader, int connectTimeout, int readTimeout) throws IOException {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(urlStr);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(connectTimeout);
-            conn.setReadTimeout(readTimeout);
-            if (authHeader != null && !authHeader.isEmpty()) {
-                conn.setRequestProperty("Authorization", authHeader);
-                conn.setRequestProperty("Accept", "application/json");
-            }
+            conn = openGetConnectionFollowingRedirects(urlStr, authHeader, connectTimeout, readTimeout);
             int code = conn.getResponseCode();
             InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
