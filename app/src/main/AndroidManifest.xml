@@ -23,7 +23,7 @@
         android:hardwareAccelerated="true"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="Производство"
+        android:label="МСК-Технологии"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Monitoring.Splash"
