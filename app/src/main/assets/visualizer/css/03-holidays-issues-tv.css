@@ -1,0 +1,395 @@
+/* ==================== ПРАЗДНИЧНЫЕ ТЕМЫ РФ И ТЕМА ПЕРЕЕЗДА ==================== */
+.vis-holiday-layer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    overflow: hidden;
+}
+html[data-holiday]:not([data-holiday="none"]) .vis-holiday-layer {
+    display: block;
+}
+body.tv-mode .vis-holiday-layer {
+    display: none !important;
+}
+.vis-holiday-particle {
+    position: absolute;
+    top: -18px;
+    font-size: 13px;
+    opacity: 0;
+    animation-name: visHolidayFall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    user-select: none;
+}
+@keyframes visHolidayFall {
+    0%   { transform: translate3d(0, -16px, 0) rotate(0deg); opacity: 0; }
+    12%  { opacity: 0.85; }
+    55%  { transform: translate3d(18px, 52vh, 0) rotate(140deg); opacity: 0.78; }
+    90%  { opacity: 0.72; }
+    100% { transform: translate3d(-14px, 106vh, 0) rotate(290deg); opacity: 0; }
+}
+
+.holiday-badge-pill {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    white-space: nowrap;
+    margin-left: 4px;
+}
+html[data-holiday]:not([data-holiday="none"]) .holiday-badge-pill {
+    display: inline-flex;
+}
+
+.topbar {
+    position: sticky;
+    overflow: visible;
+}
+html[data-holiday]:not([data-holiday="none"]) .topbar::before {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 0;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+    pointer-events: none;
+}
+
+/* 1. Новый год */
+html.holiday-new_year .topbar::before { background: linear-gradient(90deg, #38bdf8, #fde047, #ef4444, #38bdf8); }
+html.holiday-new_year .topbar { border-color: rgba(250, 204, 21, 0.55); }
+html.holiday-new_year .holiday-badge-pill { background: rgba(56, 189, 248, 0.16); border-color: rgba(250, 204, 21, 0.6); }
+
+/* 2. 23 февраля */
+html.holiday-defender_day .topbar::before { background: linear-gradient(90deg, #4d7c0f, #ca8a04, #dc2626, #4d7c0f); }
+html.holiday-defender_day .topbar { border-color: rgba(132, 204, 22, 0.45); }
+html.holiday-defender_day .holiday-badge-pill { background: rgba(77, 124, 15, 0.18); border-color: rgba(202, 138, 4, 0.6); }
+
+/* 3. 8 марта */
+html.holiday-womens_day .topbar::before { background: linear-gradient(90deg, #f472b6, #fb7185, #fbbf24, #f472b6); }
+html.holiday-womens_day .topbar { border-color: rgba(244, 114, 182, 0.55); }
+html.holiday-womens_day .holiday-badge-pill { background: rgba(244, 114, 182, 0.16); border-color: rgba(244, 114, 182, 0.6); }
+
+/* 4. День космонавтики */
+html.holiday-cosmonautics_day .topbar::before { background: linear-gradient(90deg, #6366f1, #38bdf8, #a855f7, #6366f1); }
+html.holiday-cosmonautics_day .topbar { border-color: rgba(129, 140, 248, 0.55); }
+html.holiday-cosmonautics_day .holiday-badge-pill { background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.6); }
+
+/* 5. 1 мая */
+html.holiday-labor_day .topbar::before { background: linear-gradient(90deg, #22c55e, #84cc16, #facc15, #22c55e); }
+html.holiday-labor_day .topbar { border-color: rgba(34, 197, 94, 0.5); }
+html.holiday-labor_day .holiday-badge-pill { background: rgba(34, 197, 94, 0.16); border-color: rgba(132, 204, 22, 0.6); }
+
+/* 6. 9 мая (Георгиевская лента) */
+html.holiday-victory_day .topbar::before {
+    background: repeating-linear-gradient(90deg, #f97316 0 12px, #111827 12px 24px);
+    height: 4px;
+}
+html.holiday-victory_day .topbar { border-color: rgba(249, 115, 22, 0.65); }
+html.holiday-victory_day .holiday-badge-pill { background: rgba(249, 115, 22, 0.18); border-color: rgba(249, 115, 22, 0.65); }
+
+/* 7. День России (Триколор) */
+html.holiday-russia_day .topbar::before {
+    background: linear-gradient(90deg, #f8fafc 0 33%, #2563eb 33% 66%, #dc2626 66% 100%);
+    height: 4px;
+}
+html.holiday-russia_day .topbar { border-color: rgba(37, 99, 235, 0.5); }
+html.holiday-russia_day .holiday-badge-pill { background: rgba(37, 99, 235, 0.14); border-color: rgba(220, 38, 38, 0.55); }
+
+/* 8. День семьи, любви и верности */
+html.holiday-family_day .topbar::before { background: linear-gradient(90deg, #fef08a, #ffffff, #38bdf8, #fef08a); }
+html.holiday-family_day .topbar { border-color: rgba(250, 204, 21, 0.55); }
+html.holiday-family_day .holiday-badge-pill { background: rgba(250, 204, 21, 0.16); border-color: rgba(56, 189, 248, 0.55); }
+
+/* 9. День строителя */
+html.holiday-builder_day .topbar::before {
+    background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1f2937 10px 20px);
+    height: 4px;
+}
+html.holiday-builder_day .topbar { border-color: rgba(245, 158, 11, 0.6); }
+html.holiday-builder_day .holiday-badge-pill { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.65); }
+
+/* 10. 1 сентября */
+html.holiday-knowledge_day .topbar::before { background: linear-gradient(90deg, #ea580c, #f59e0b, #b91c1c, #ea580c); }
+html.holiday-knowledge_day .topbar { border-color: rgba(234, 88, 12, 0.5); }
+html.holiday-knowledge_day .holiday-badge-pill { background: rgba(234, 88, 12, 0.16); border-color: rgba(245, 158, 11, 0.6); }
+
+/* 11. 4 ноября */
+html.holiday-unity_day .topbar::before { background: linear-gradient(90deg, #1d4ed8, #dc2626, #eab308, #1d4ed8); }
+html.holiday-unity_day .topbar { border-color: rgba(234, 179, 8, 0.5); }
+html.holiday-unity_day .holiday-badge-pill { background: rgba(29, 78, 216, 0.16); border-color: rgba(234, 179, 8, 0.55); }
+
+/* 12. ПЕРЕЕЗД ПРЕДПРИЯТИЯ — фирменный лейбл залезает в картонную коробку! */
+html.holiday-moving .topbar::before {
+    background: repeating-linear-gradient(-45deg, #d99b52 0 12px, #a96d32 12px 24px);
+    height: 4px;
+}
+html.holiday-moving .topbar { border-color: rgba(217, 155, 82, 0.65); }
+html.holiday-moving .holiday-badge-pill {
+    background: rgba(217, 155, 82, 0.2);
+    border-color: rgba(180, 115, 50, 0.65);
+}
+
+.brand-logo-mini {
+    position: relative;
+    overflow: visible;
+}
+.brand-logo-mini .brand-main-svg {
+    position: relative;
+    z-index: 2;
+    transform-origin: 50% 65%;
+    transition: transform 0.35s ease;
+}
+.moving-box-overlay {
+    display: none;
+    position: absolute;
+    left: -5px;
+    right: -5px;
+    bottom: -5px;
+    height: 26px;
+    pointer-events: none;
+    z-index: 3;
+}
+html.holiday-moving .brand-logo-mini {
+    width: 40px;
+    height: 40px;
+}
+html.holiday-moving .moving-box-overlay {
+    display: block;
+}
+html.holiday-moving .brand-logo-mini .brand-main-svg {
+    animation: visLogoClimbInBox 5.6s ease-in-out infinite;
+}
+html.holiday-moving .moving-box-flap-left {
+    transform-origin: 8px 18px;
+    animation: visBoxFlapLeft 5.6s ease-in-out infinite;
+}
+html.holiday-moving .moving-box-flap-right {
+    transform-origin: 56px 18px;
+    animation: visBoxFlapRight 5.6s ease-in-out infinite;
+}
+html.holiday-moving .moving-box-tape {
+    animation: visBoxTape 5.6s ease-in-out infinite;
+}
+@keyframes visLogoClimbInBox {
+    0%, 16%   { transform: translateY(-7px) scale(0.88) rotate(0deg); opacity: 1; }
+    24%       { transform: translateY(-13px) scale(0.92) rotate(-8deg); opacity: 1; }
+    34%       { transform: translateY(-5px) scale(0.82) rotate(7deg); opacity: 1; }
+    46%, 68%  { transform: translateY(8px) scale(0.54) rotate(0deg); opacity: 0.92; }
+    78%       { transform: translateY(-12px) scale(0.94) rotate(6deg); opacity: 1; }
+    88%, 100% { transform: translateY(-7px) scale(0.88) rotate(0deg); opacity: 1; }
+}
+@keyframes visBoxFlapLeft {
+    0%, 42%   { transform: rotate(-28deg); }
+    50%, 66%  { transform: rotate(22deg); }
+    75%, 100% { transform: rotate(-28deg); }
+}
+@keyframes visBoxFlapRight {
+    0%, 42%   { transform: rotate(28deg); }
+    50%, 66%  { transform: rotate(-22deg); }
+    75%, 100% { transform: rotate(28deg); }
+}
+@keyframes visBoxTape {
+    0%, 49%   { opacity: 0; }
+    53%, 65%  { opacity: 0.95; }
+    70%, 100% { opacity: 0; }
+}
+
+/* ==================== КНОПКА И ОКНО «СООБЩИТЬ О ПРОБЛЕМЕ» ==================== */
+.modal-head-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    flex-shrink: 0;
+    min-width: 148px;
+}
+.modal-head-actions .btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+}
+.btn-report-issue {
+    background: rgba(248, 81, 73, 0.16);
+    color: #ff7b72;
+    border: 1px solid rgba(248, 81, 73, 0.55);
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+.btn-report-issue:hover {
+    background: rgba(248, 81, 73, 0.28);
+    border-color: #f85149;
+    color: #ffffff;
+}
+html.light-theme .btn-report-issue,
+body.light-theme .btn-report-issue {
+    background: #fff1f0;
+    color: #cf222e;
+    border-color: #ff7875;
+}
+html.light-theme .btn-report-issue:hover,
+body.light-theme .btn-report-issue:hover {
+    background: #cf222e;
+    color: #ffffff;
+    border-color: #cf222e;
+}
+
+.issue-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.80);
+    z-index: 1200;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+}
+.issue-modal-backdrop.open {
+    display: flex;
+}
+.issue-modal-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    width: 100%;
+    max-width: 560px;
+    max-height: 92vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+    padding: 16px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.issue-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+}
+.issue-item-summary {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+.issue-item-summary strong {
+    color: var(--text-primary);
+}
+.issue-field-label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+}
+.issue-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.issue-preset-chip {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.issue-preset-chip:hover {
+    border-color: var(--accent-blue);
+    background: var(--bg-card-hover);
+}
+.issue-textarea {
+    width: 100%;
+    min-height: 92px;
+    resize: vertical;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+.issue-textarea:focus {
+    outline: none;
+    border-color: var(--border-accent);
+}
+.issue-status-msg {
+    font-size: 0.84rem;
+    font-weight: 600;
+    min-height: 18px;
+}
+.issue-status-msg.ok { color: var(--accent-green); }
+.issue-status-msg.err { color: var(--accent-red); }
+.issue-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+}
+
+/* Уведомление-подсказка при переключении режимов/фильтров с пульта ТВ */
+.tv-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 52px;
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(13, 17, 23, 0.94);
+    color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.7);
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    z-index: 2500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.tv-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+html.light-theme .tv-toast,
+body.light-theme .tv-toast {
+    background: rgba(38, 36, 34, 0.94);
+    border-color: rgba(224, 122, 34, 0.85);
+}
+
+/* Более комфортный отступ прокрутки под sticky topbar на ТВ */
+.frame-card,
+.server-item,
+.barcode-card,
+.btn,
+.seg-btn,
+.search-input,
+.select-input,
+.issue-preset-chip,
+.issue-textarea {
+    scroll-margin-top: 128px;
+    scroll-margin-bottom: 64px;
+}

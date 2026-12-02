@@ -3,23 +3,14 @@ package com.production.monitoring;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.UiModeManager;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ImageDecoder;
-import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -43,7 +34,6 @@ import android.widget.Toast;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.work.Constraints;
@@ -59,23 +49,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -83,24 +61,27 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Главная активность Android-клиента МСК-Технологии (WebView + Android TV + Визуализатор чертежей).
+ */
 public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "monitoring_prefs";
-    private static final String KEY_SERVER_URL = "server_url";
+    private static final String KEY_SERVER_URL = ServerDiscovery.KEY_SERVER_URL;
     private static final String KEY_APP_THEME = "app_theme";
     private static final String KEY_TV_ROTATION = "tv_rotation_deg";
     private static final String KEY_TV_DPAD_PHYSICAL = "tv_dpad_physical";
-    private static final String GITHUB_LATEST_RELEASE_API =
-            "https://api.github.com/repos/ivanporud-cpu/monitoring/releases/latest";
     private static final String PERIODIC_WORK_NAME = "new_day_periodic_check";
     private static final int REQ_POST_NOTIFICATIONS = 2001;
     private static final int REQ_CAMERA_PERMISSION = 2002;
-    private String pendingScanTarget = "global";
+    public static final String KEY_NOTIF_HISTORY = "notification_history_json";
 
+    private String pendingScanTarget = "global";
     private RotatableHostLayout rotatableHost;
     private FrameLayout rootContainer;
     private int tvRotationDegrees = 0;
     private boolean tvDpadPhysicalMode = false;
+
     private WebView webView;
     private WebView visualizerWebView;
     private boolean visualizerPageReady = false;
@@ -109,22 +90,18 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private String cachedHtml;
     private String cachedVisualizerHtml;
-    public static final String KEY_NOTIF_HISTORY = "notification_history_json";
-
     private String activeBaseUrl = "";
     private long lastBackPressMs = 0L;
     private int pendingOpenLineIdx = -1;
     private boolean isAndroidTvDevice = false;
-    private volatile String pendingUpdateApkUrl = "";
-    private volatile String pendingUpdateTag = "";
-    private volatile String pendingUpdateNotes = "";
+
+    private BannerMediaCacheManager bannerMediaCache;
+    private AppUpdater appUpdater;
 
     private final AtomicBoolean isAutoDiscovering = new AtomicBoolean(false);
     private volatile long lastAutoDiscoveryMs = 0L;
     private final ConcurrentHashMap<String, String> asyncResults = new ConcurrentHashMap<>();
     private final ExecutorService bannerMediaPool = Executors.newFixedThreadPool(2);
-    private final ConcurrentHashMap<String, Object> bannerFileLocks = new ConcurrentHashMap<>();
-    private static final String BANNER_CACHE_URL_PREFIX = "/__banner_cache__/";
     private long lastTvRepeatKeyMs = 0L;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -132,18 +109,20 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        isAndroidTvDevice = detectAndroidTv();
+        isAndroidTvDevice = NewDayWorker.isAndroidTvContext(this);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        bannerMediaCache = new BannerMediaCacheManager(this, isAndroidTvDevice);
+        appUpdater = new AppUpdater(this);
+
         boolean startDark = "dark".equals(prefs.getString(KEY_APP_THEME, "light"));
         int startBgColor = Color.parseColor(startDark ? "#0f1626" : "#F2F2F2");
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
-        // Инициализируем токен Яндекс Диска по умолчанию, если он ещё не сохранён
         if (!prefs.contains(NewDayWorker.KEY_YANDEX_TOKEN)) {
             prefs.edit()
-                    .putString(NewDayWorker.KEY_YANDEX_TOKEN, NewDayWorker.DEFAULT_YANDEX_TOKEN)
+                    .putString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN)
                     .putBoolean(NewDayWorker.KEY_YANDEX_ENABLED, true)
                     .apply();
         }
@@ -154,7 +133,7 @@ public class MainActivity extends Activity {
         requestNotificationPermissionIfNeeded();
         scheduleBackgroundNewDayCheck();
 
-        tvRotationDegrees = isAndroidTvDevice ? normalizeTvRotation(prefs.getInt(KEY_TV_ROTATION, 0)) : 0;
+        tvRotationDegrees = isAndroidTvDevice ? RotatableHostLayout.normalizeRotation(prefs.getInt(KEY_TV_ROTATION, 0)) : 0;
         tvDpadPhysicalMode = isAndroidTvDevice && prefs.getBoolean(KEY_TV_DPAD_PHYSICAL, false);
 
         rotatableHost = new RotatableHostLayout(this);
@@ -198,8 +177,11 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (request != null && request.getUrl() != null) {
-                    WebResourceResponse cached = interceptBannerCacheRequest(
-                            request.getUrl().getPath(),
+                    String path = request.getUrl().getPath();
+                    WebResourceResponse localAsset = LocalAssetInterceptor.intercept(MainActivity.this, path);
+                    if (localAsset != null) return localAsset;
+                    WebResourceResponse cached = bannerMediaCache.interceptRequest(
+                            path,
                             request.getMethod(),
                             request.getRequestHeaders()
                     );
@@ -213,7 +195,10 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
                 if (url != null) {
                     try {
-                        WebResourceResponse cached = interceptBannerCacheRequest(Uri.parse(url).getPath(), "GET", null);
+                        String path = Uri.parse(url).getPath();
+                        WebResourceResponse localAsset = LocalAssetInterceptor.intercept(MainActivity.this, path);
+                        if (localAsset != null) return localAsset;
+                        WebResourceResponse cached = bannerMediaCache.interceptRequest(path, "GET", null);
                         if (cached != null) return cached;
                     } catch (Exception ignored) {
                     }
@@ -249,16 +234,15 @@ public class MainActivity extends Activity {
 
         cachedHtml = readAssetHtml("index.html");
 
-        String savedUrl = normalizeUrl(prefs.getString(KEY_SERVER_URL, ""));
+        String savedUrl = ServerDiscovery.normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, ""));
         if (savedUrl.isEmpty()) {
             loadWithBaseUrl("http://localhost/");
         } else {
             loadWithBaseUrl(savedUrl);
         }
 
-        // Тихая фоновая проверка и автопоиск сервера без всплывающих окон
         silentDiscoverServer(false);
-        checkForAppUpdate(false);
+        appUpdater.checkForAppUpdate(webView, false);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -319,6 +303,28 @@ public class MainActivity extends Activity {
                 visualizerWebView.addJavascriptInterface(new VisualizerBridge(), "AndroidVisualizer");
 
                 visualizerWebView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        if (request != null && request.getUrl() != null) {
+                            WebResourceResponse localAsset = LocalAssetInterceptor.intercept(MainActivity.this, request.getUrl().getPath());
+                            if (localAsset != null) return localAsset;
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+
+                    @Override
+                    @SuppressWarnings("deprecation")
+                    public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                        if (url != null) {
+                            try {
+                                WebResourceResponse localAsset = LocalAssetInterceptor.intercept(MainActivity.this, Uri.parse(url).getPath());
+                                if (localAsset != null) return localAsset;
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        return super.shouldInterceptRequest(view, url);
+                    }
+
                     @Override
                     public void onPageFinished(WebView view, String url) {
                         super.onPageFinished(view, url);
@@ -393,7 +399,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean reportIssue(final String issueJson) {
             if (issueJson == null || issueJson.trim().isEmpty()) return false;
-            final String token = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, NewDayWorker.DEFAULT_YANDEX_TOKEN);
+            final String token = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN);
             if (token == null || token.trim().isEmpty()) return false;
             String issueId = "iss_" + System.currentTimeMillis();
             try {
@@ -406,10 +412,10 @@ public class MainActivity extends Activity {
             final String effectiveToken = token.trim();
             new Thread(() -> {
                 try {
-                    NewDayWorker.uploadYandexStringOrThrow("app:/issues/" + finalId + ".json", issueJson, effectiveToken);
+                    YandexDiskClient.uploadStringOrThrow("app:/issues/" + finalId + ".json", issueJson, effectiveToken);
                 } catch (Exception firstErr) {
                     try {
-                        NewDayWorker.uploadYandexStringOrThrow("app:/issues__" + finalId + ".json", issueJson, effectiveToken);
+                        YandexDiskClient.uploadStringOrThrow("app:/issues__" + finalId + ".json", issueJson, effectiveToken);
                     } catch (Exception ignored) {
                     }
                 }
@@ -554,10 +560,10 @@ public class MainActivity extends Activity {
         );
     }
 
-    // ==================== ТИХИЙ АВТОПОИСК СЕРВЕРА ====================
+    // ==================== ПОДКЛЮЧЕНИЕ К СЕРВЕРУ И СИСТЕМНАЯ ТЕМА ====================
 
     private void silentDiscoverServer(final boolean forceFullScan) {
-        if (!NewDayWorker.isWifiOrLanConnected(this)) {
+        if (!ServerDiscovery.isWifiOrLanConnected(this)) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -571,7 +577,7 @@ public class MainActivity extends Activity {
 
         new Thread(() -> {
             try {
-                List<String> found = NewDayWorker.findWorkingServers(MainActivity.this, prefs, forceFullScan);
+                List<String> found = ServerDiscovery.findWorkingServers(MainActivity.this, prefs, forceFullScan);
                 if (found == null || found.isEmpty()) {
                     return;
                 }
@@ -580,12 +586,12 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
 
                     if (found.size() == 1) {
-                        String targetUrl = normalizeUrl(found.get(0));
+                        String targetUrl = ServerDiscovery.normalizeBaseUrl(found.get(0));
                         if (!targetUrl.equals(activeBaseUrl)) {
                             prefs.edit().putString(KEY_SERVER_URL, targetUrl).apply();
                             loadWithBaseUrl(targetUrl);
                             Toast.makeText(MainActivity.this,
-                                    "Сервер найден: " + displayUrl(targetUrl), Toast.LENGTH_SHORT).show();
+                                    "Сервер найден: " + ServerDiscovery.displayUrl(targetUrl), Toast.LENGTH_SHORT).show();
                         }
                     } else if (found.size() > 1) {
                         showServerSelectionDialog(found, false);
@@ -596,8 +602,6 @@ public class MainActivity extends Activity {
             }
         }).start();
     }
-
-    // ==================== АВТООБНОВЛЕНИЕ ЧЕРЕЗ GITHUB RELEASES ====================
 
     private void applySystemBarsTheme(final boolean isDark) {
         try {
@@ -612,225 +616,15 @@ public class MainActivity extends Activity {
                 controller.setAppearanceLightStatusBars(!isDark);
                 controller.setAppearanceLightNavigationBars(!isDark);
             }
-            if (rotatableHost != null) {
-                rotatableHost.setBackgroundColor(barColor);
-            }
-            if (rootContainer != null) {
-                rootContainer.setBackgroundColor(barColor);
-            }
-            if (webView != null) {
-                webView.setBackgroundColor(barColor);
-            }
+            if (rotatableHost != null) rotatableHost.setBackgroundColor(barColor);
+            if (rootContainer != null) rootContainer.setBackgroundColor(barColor);
+            if (webView != null) webView.setBackgroundColor(barColor);
             if (visualizerWebView != null) {
                 visualizerWebView.setBackgroundColor(Color.parseColor(isDark ? "#0d1117" : "#F2F2F2"));
             }
         } catch (Exception ignored) {
         }
     }
-
-    private int getCurrentVersionCode() {
-        try {
-            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return (int) pi.getLongVersionCode();
-            }
-            return pi.versionCode;
-        } catch (Exception e) {
-            return 1;
-        }
-    }
-
-    private String getCurrentVersionName() {
-        try {
-            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            if (pi.versionName != null && !pi.versionName.trim().isEmpty()) {
-                return pi.versionName.trim();
-            }
-        } catch (Exception ignored) {
-        }
-        return "1." + getCurrentVersionCode();
-    }
-
-    private void checkForAppUpdate(final boolean manual) {
-        if (manual) {
-            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Проверка обновлений...", Toast.LENGTH_SHORT).show());
-        }
-        new Thread(() -> {
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(GITHUB_LATEST_RELEASE_API);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "ProductionMonitoringApp");
-
-                int code = conn.getResponseCode();
-                if (code != 200) {
-                    if (manual) {
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                "Не удалось проверить обновления (HTTP " + code + ")", Toast.LENGTH_LONG).show());
-                    }
-                    return;
-                }
-
-                StringBuilder sb = new StringBuilder();
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                }
-
-                JSONObject json = new JSONObject(sb.toString());
-                String tagName = json.optString("tag_name", "");
-                int remoteBuild = parseBuildNumber(tagName);
-                int localBuild = getCurrentVersionCode();
-
-                if (remoteBuild <= localBuild) {
-                    if (manual) {
-                        final String curVer = getCurrentVersionName();
-                        runOnUiThread(() -> {
-                            if (isFinishing() || isDestroyed()) return;
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("Обновлений нет")
-                                    .setMessage("У вас установлена актуальная версия приложения: v" + curVer + " (сборка #" + localBuild + ").")
-                                    .setPositiveButton("ОК", null)
-                                    .show();
-                        });
-                    }
-                    return;
-                }
-
-                String apkUrl = null;
-                JSONArray assets = json.optJSONArray("assets");
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject asset = assets.getJSONObject(i);
-                        String name = asset.optString("name", "");
-                        if (name.toLowerCase(Locale.US).endsWith(".apk")) {
-                            apkUrl = asset.optString("browser_download_url", null);
-                            break;
-                        }
-                    }
-                }
-                if (apkUrl == null || apkUrl.isEmpty()) {
-                    if (manual) {
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                "В релизе " + tagName + " ещё нет APK-файла", Toast.LENGTH_LONG).show());
-                    }
-                    return;
-                }
-
-                String rawBody = json.optString("body", "").trim();
-                if (rawBody.length() > 1600) {
-                    rawBody = rawBody.substring(0, 1600) + "...";
-                }
-                final String finalChangelog = rawBody.isEmpty()
-                        ? "• Улучшена стабильность работы и исправлены ошибки"
-                        : rawBody;
-                final String finalApkUrl = apkUrl;
-                final String finalTag = tagName;
-                pendingUpdateApkUrl = finalApkUrl;
-                pendingUpdateTag = finalTag;
-                pendingUpdateNotes = finalChangelog;
-
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    // Показываем плашку обновления со списком изменений в основном интерфейсе
-                    if (webView != null) {
-                        String jsCall = "if (window.__showAppUpdateBanner) window.__showAppUpdateBanner("
-                                + JSONObject.quote(finalTag) + ", "
-                                + JSONObject.quote(finalChangelog) + ", "
-                                + JSONObject.quote(finalApkUrl) + ");";
-                        webView.evaluateJavascript(jsCall, null);
-                    }
-                    // Диалог со списком изменений (при ручной проверке и при автообнаружении)
-                    String dialogMsg = "Текущая версия: v" + getCurrentVersionName()
-                            + "\nНовая версия: " + finalTag
-                            + "\n\nЧто нового:\n" + finalChangelog
-                            + "\n\nСкачать и установить сейчас?";
-                    new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Доступно обновление " + finalTag)
-                            .setMessage(dialogMsg)
-                            .setPositiveButton("Обновить", (d, w) -> downloadAndInstallApk(finalApkUrl))
-                            .setNegativeButton("Позже", null)
-                            .show();
-                });
-            } catch (Exception e) {
-                if (manual) {
-                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                            "Нет связи с GitHub для проверки обновлений", Toast.LENGTH_LONG).show());
-                }
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-        }).start();
-    }
-
-    private int parseBuildNumber(String tag) {
-        if (tag == null) return 0;
-        int dot = tag.lastIndexOf('.');
-        String numPart = (dot >= 0) ? tag.substring(dot + 1) : tag.replaceAll("[^0-9]", "");
-        try {
-            return Integer.parseInt(numPart.replaceAll("[^0-9]", ""));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private void downloadAndInstallApk(final String apkUrl) {
-        final AlertDialog progressDialog = new AlertDialog.Builder(this)
-                .setTitle("Загрузка обновления")
-                .setMessage("Скачивание APK с GitHub...")
-                .setCancelable(false)
-                .create();
-        progressDialog.show();
-
-        new Thread(() -> {
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(apkUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.connect();
-
-                File apkFile = new File(getCacheDir(), "update.apk");
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(apkFile)) {
-                    byte[] buf = new byte[8192];
-                    int len;
-                    while ((len = in.read(buf)) != -1) {
-                        out.write(buf, 0, len);
-                    }
-                }
-
-                runOnUiThread(() -> {
-                    try { progressDialog.dismiss(); } catch (Exception ignored) {}
-                    Uri apkUri = FileProvider.getUriForFile(
-                            MainActivity.this,
-                            getPackageName() + ".fileprovider",
-                            apkFile
-                    );
-                    Intent intent = new Intent(Intent.ACTION_VIEW);
-                    intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(intent);
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    try { progressDialog.dismiss(); } catch (Exception ignored) {}
-                    Toast.makeText(MainActivity.this, "Ошибка загрузки: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                });
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-        }).start();
-    }
-
-    // ==================== ПОДКЛЮЧЕНИЕ И РУЧНОЙ ВЫБОР ====================
 
     private String readAssetHtml(String assetName) {
         StringBuilder sb = new StringBuilder();
@@ -846,38 +640,26 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private String normalizeUrl(String raw) {
-        return NewDayWorker.normalizeBaseUrl(raw);
-    }
-
-    private String displayUrl(String raw) {
-        String u = normalizeUrl(raw);
-        if (u.endsWith("/")) {
-            return u.substring(0, u.length() - 1);
-        }
-        return u;
-    }
-
     private void loadWithBaseUrl(String baseUrl) {
         activeBaseUrl = baseUrl;
         webView.loadDataWithBaseURL(baseUrl, cachedHtml, "text/html", "UTF-8", baseUrl);
     }
 
     private void applyAndConnect(String rawUrl) {
-        String normalized = normalizeUrl(rawUrl);
+        String normalized = ServerDiscovery.normalizeBaseUrl(rawUrl);
         prefs.edit().putString(KEY_SERVER_URL, normalized).apply();
         loadWithBaseUrl(normalized);
-        Toast.makeText(this, "Подключено: " + displayUrl(normalized), Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Подключено: " + ServerDiscovery.displayUrl(normalized), Toast.LENGTH_SHORT).show();
     }
 
     private void manualScanNetworkForServer(final boolean isFirstRun) {
-        if (!NewDayWorker.isWifiOrLanConnected(this)) {
+        if (!ServerDiscovery.isWifiOrLanConnected(this)) {
             Toast.makeText(this, "Wi-Fi отключён — подключение к локальному серверу невозможно", Toast.LENGTH_LONG).show();
             showServerUrlDialog(isFirstRun);
             return;
         }
-        final String localPrefix = NewDayWorker.getLocalSubnetPrefix();
-        final String firstPrefix = (localPrefix != null) ? localPrefix : NewDayWorker.FALLBACK_SUBNET;
+        final String localPrefix = ServerDiscovery.getLocalSubnetPrefix();
+        final String firstPrefix = (localPrefix != null) ? localPrefix : ServerDiscovery.FALLBACK_SUBNET;
 
         final AlertDialog progressDialog = new AlertDialog.Builder(this)
                 .setTitle("Поиск сервера")
@@ -887,15 +669,15 @@ public class MainActivity extends Activity {
         progressDialog.show();
 
         new Thread(() -> {
-            List<String> foundUrls = NewDayWorker.scanAndVerifySubnet(firstPrefix);
+            List<String> foundUrls = ServerDiscovery.scanAndVerifySubnet(firstPrefix);
 
-            if (foundUrls.isEmpty() && !NewDayWorker.FALLBACK_SUBNET.equals(firstPrefix)) {
+            if (foundUrls.isEmpty() && !ServerDiscovery.FALLBACK_SUBNET.equals(firstPrefix)) {
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
-                        progressDialog.setMessage("Поиск сервера в " + NewDayWorker.FALLBACK_SUBNET + "1–254...");
+                        progressDialog.setMessage("Поиск сервера в " + ServerDiscovery.FALLBACK_SUBNET + "1–254...");
                     }
                 });
-                foundUrls = NewDayWorker.scanAndVerifySubnet(NewDayWorker.FALLBACK_SUBNET);
+                foundUrls = ServerDiscovery.scanAndVerifySubnet(ServerDiscovery.FALLBACK_SUBNET);
             }
 
             final List<String> result = foundUrls;
@@ -909,7 +691,7 @@ public class MainActivity extends Activity {
                     showServerSelectionDialog(result, isFirstRun);
                 } else {
                     Toast.makeText(MainActivity.this,
-                            "Сервер мониторинга на порту " + NewDayWorker.SCAN_PORT + " не найден", Toast.LENGTH_LONG).show();
+                            "Сервер мониторинга на порту " + ServerDiscovery.SCAN_PORT + " не найден", Toast.LENGTH_LONG).show();
                     showServerUrlDialog(isFirstRun);
                 }
             });
@@ -919,10 +701,10 @@ public class MainActivity extends Activity {
     private void showServerSelectionDialog(final List<String> urls, final boolean isFirstRun) {
         final String[] items = new String[urls.size()];
         for (int i = 0; i < urls.size(); i++) {
-            items[i] = displayUrl(urls.get(i));
+            items[i] = ServerDiscovery.displayUrl(urls.get(i));
         }
         new AlertDialog.Builder(this)
-                .setTitle("Выберите сервер (порт " + NewDayWorker.SCAN_PORT + ")")
+                .setTitle("Выберите сервер (порт " + ServerDiscovery.SCAN_PORT + ")")
                 .setItems(items, (dialog, which) -> applyAndConnect(urls.get(which)))
                 .setNeutralButton("Ввести вручную", (dialog, which) -> showServerUrlDialog(isFirstRun))
                 .setNegativeButton("Отмена", null)
@@ -944,7 +726,7 @@ public class MainActivity extends Activity {
         input.setHint("http://192.168.57.107:5000");
         String current = prefs.getString(KEY_SERVER_URL, "");
         if (current != null && !current.isEmpty()) {
-            input.setText(displayUrl(current));
+            input.setText(ServerDiscovery.displayUrl(current));
             input.setSelection(input.getText().length());
         }
         layout.addView(input);
@@ -987,473 +769,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== НАТИВНЫЙ КЭШ МЕДИА ОПОВЕЩЕНИЙ (ФОТО / ВИДЕО / PDF) ====================
-
-    private File getBannerCacheDir() {
-        File dir = new File(getCacheDir(), "banner_media_cache");
-        if (!dir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-        }
-        return dir;
-    }
-
-    private static String sanitizeBannerCacheName(String rawName) {
-        String n = (rawName != null) ? rawName.trim() : "";
-        int slash = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
-        if (slash >= 0) n = n.substring(slash + 1);
-        int q = n.indexOf('?');
-        if (q >= 0) n = n.substring(0, q);
-        n = n.replaceAll("[^\\p{L}\\p{N}._-]+", "_").replaceAll("^[._]+", "");
-        if (n.isEmpty()) n = "media_" + System.currentTimeMillis();
-        if (n.length() > 110) {
-            int dot = n.lastIndexOf('.');
-            String ext = (dot > 0 && dot >= n.length() - 8) ? n.substring(dot) : "";
-            n = n.substring(0, 100) + ext;
-        }
-        return n;
-    }
-
-    private static String guessBannerMimeType(String fileName) {
-        String low = (fileName != null) ? fileName.toLowerCase(Locale.ROOT) : "";
-        if (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".jfif")) return "image/jpeg";
-        if (low.endsWith(".png")) return "image/png";
-        if (low.endsWith(".gif")) return "image/gif";
-        if (low.endsWith(".webp")) return "image/webp";
-        if (low.endsWith(".bmp")) return "image/bmp";
-        if (low.endsWith(".svg")) return "image/svg+xml";
-        if (low.endsWith(".heic")) return "image/heic";
-        if (low.endsWith(".heif")) return "image/heif";
-        if (low.endsWith(".avif")) return "image/avif";
-        if (low.endsWith(".tif") || low.endsWith(".tiff")) return "image/tiff";
-        if (low.endsWith(".ico")) return "image/x-icon";
-        if (low.endsWith(".mp4") || low.endsWith(".m4v")) return "video/mp4";
-        if (low.endsWith(".webm")) return "video/webm";
-        if (low.endsWith(".mov")) return "video/quicktime";
-        if (low.endsWith(".mkv")) return "video/x-matroska";
-        if (low.endsWith(".avi")) return "video/x-msvideo";
-        if (low.endsWith(".3gp")) return "video/3gpp";
-        if (low.endsWith(".3g2")) return "video/3gpp2";
-        if (low.endsWith(".ogv") || low.endsWith(".ogg")) return "video/ogg";
-        if (low.endsWith(".ts") || low.endsWith(".mts")) return "video/mp2t";
-        if (low.endsWith(".wmv")) return "video/x-ms-wmv";
-        if (low.endsWith(".flv")) return "video/x-flv";
-        if (low.endsWith(".mpg") || low.endsWith(".mpeg")) return "video/mpeg";
-        if (low.endsWith(".pdf")) return "application/pdf";
-        return "application/octet-stream";
-    }
-
-    private static String makeBannerCacheUrl(String fileName) {
-        try {
-            return BANNER_CACHE_URL_PREFIX + URLEncoder.encode(fileName, "UTF-8").replace("+", "%20");
-        } catch (Exception e) {
-            return BANNER_CACHE_URL_PREFIX + fileName;
-        }
-    }
-
-    private static final class BoundedInputStream extends InputStream {
-        private final InputStream delegate;
-        private long remaining;
-
-        BoundedInputStream(InputStream delegate, long maxBytes) {
-            this.delegate = delegate;
-            this.remaining = Math.max(0L, maxBytes);
-        }
-
-        @Override
-        public int read() throws IOException {
-            if (remaining <= 0) return -1;
-            int b = delegate.read();
-            if (b != -1) remaining--;
-            return b;
-        }
-
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
-            if (remaining <= 0) return -1;
-            int toRead = (int) Math.min(len, remaining);
-            int n = delegate.read(b, off, toRead);
-            if (n > 0) remaining -= n;
-            return n;
-        }
-
-        @Override
-        public void close() throws IOException {
-            delegate.close();
-        }
-    }
-
-    private WebResourceResponse interceptBannerCacheRequest(String path, String method, Map<String, String> reqHeaders) {
-        if (path == null || !path.startsWith(BANNER_CACHE_URL_PREFIX)) {
-            return null;
-        }
-        try {
-            String rawTail = path.substring(BANNER_CACHE_URL_PREFIX.length());
-            int qPos = rawTail.indexOf('?');
-            if (qPos >= 0) rawTail = rawTail.substring(0, qPos);
-            String decoded = URLDecoder.decode(rawTail, "UTF-8");
-            String safeName = new File(decoded).getName();
-            if (safeName.isEmpty() || safeName.contains("..")) return null;
-
-            File target = new File(getBannerCacheDir(), safeName);
-            if (!target.isFile() || target.length() <= 0) return null;
-
-            String mime = guessBannerMimeType(safeName);
-            boolean isVideo = mime.startsWith("video/");
-            boolean isHead = "HEAD".equalsIgnoreCase(method);
-            long fileLen = target.length();
-
-            String rangeHeader = null;
-            if (reqHeaders != null) {
-                for (Map.Entry<String, String> e : reqHeaders.entrySet()) {
-                    if (e.getKey() != null && "range".equalsIgnoreCase(e.getKey())) {
-                        rangeHeader = e.getValue();
-                        break;
-                    }
-                }
-            }
-
-            Map<String, String> respHeaders = new HashMap<>();
-            respHeaders.put("Accept-Ranges", "bytes");
-            respHeaders.put("Access-Control-Allow-Origin", "*");
-            if (isVideo) {
-                // Для видео запрещаем частичный HTTP-кэш Chromium, чтобы на Android TV не зависал повторный запуск
-                respHeaders.put("Cache-Control", "no-store, no-cache, must-revalidate");
-                respHeaders.put("Pragma", "no-cache");
-            } else {
-                respHeaders.put("Cache-Control", "public, max-age=86400");
-            }
-
-            if (isHead) {
-                respHeaders.put("Content-Length", String.valueOf(fileLen));
-                return new WebResourceResponse(
-                        mime, null, 200, "OK", respHeaders,
-                        new ByteArrayInputStream(new byte[0])
-                );
-            }
-
-            if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
-                String spec = rangeHeader.substring(6).trim();
-                int comma = spec.indexOf(',');
-                if (comma >= 0) spec = spec.substring(0, comma).trim();
-                int dash = spec.indexOf('-');
-                if (dash >= 0) {
-                    String sStart = spec.substring(0, dash).trim();
-                    String sEnd = spec.substring(dash + 1).trim();
-                    long start = 0;
-                    long end = fileLen - 1;
-                    if (sStart.isEmpty() && !sEnd.isEmpty()) {
-                        long suffix = Long.parseLong(sEnd);
-                        start = Math.max(0L, fileLen - suffix);
-                    } else {
-                        if (!sStart.isEmpty()) start = Long.parseLong(sStart);
-                        if (!sEnd.isEmpty()) end = Math.min(fileLen - 1, Long.parseLong(sEnd));
-                    }
-                    if (start < 0) start = 0;
-                    if (start >= fileLen) {
-                        respHeaders.put("Content-Range", "bytes */" + fileLen);
-                        respHeaders.put("Content-Length", "0");
-                        return new WebResourceResponse(
-                                mime, null, 416, "Range Not Satisfiable", respHeaders,
-                                new ByteArrayInputStream(new byte[0])
-                        );
-                    }
-                    if (end < start) end = fileLen - 1;
-                    long contentLen = end - start + 1;
-
-                    FileInputStream fis = new FileInputStream(target);
-                    try {
-                        fis.getChannel().position(start);
-                    } catch (IOException seekErr) {
-                        try { fis.close(); } catch (Exception ignored) {}
-                        throw seekErr;
-                    }
-                    respHeaders.put("Content-Range", "bytes " + start + "-" + end + "/" + fileLen);
-                    respHeaders.put("Content-Length", String.valueOf(contentLen));
-                    return new WebResourceResponse(
-                            mime, null, 206, "Partial Content", respHeaders,
-                            new BoundedInputStream(fis, contentLen)
-                    );
-                }
-            }
-
-            respHeaders.put("Content-Length", String.valueOf(fileLen));
-            return new WebResourceResponse(
-                    mime, null, 200, "OK", respHeaders,
-                    new FileInputStream(target)
-            );
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private File transcodeExoticImageIfNeeded(File rawFile) {
-        String low = rawFile.getName().toLowerCase(Locale.ROOT);
-        boolean needsConvert = low.endsWith(".heic") || low.endsWith(".heif")
-                || low.endsWith(".tif") || low.endsWith(".tiff")
-                || low.endsWith(".bmp") || low.endsWith(".avif")
-                || low.endsWith(".ico");
-        if (!needsConvert) return rawFile;
-
-        File converted = new File(getBannerCacheDir(), "img_" + rawFile.getName() + ".jpg");
-        if (converted.isFile() && converted.length() > 0 && converted.lastModified() >= rawFile.lastModified()) {
-            return converted;
-        }
-        Bitmap bmp = null;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ImageDecoder.Source src = ImageDecoder.createSource(rawFile);
-                bmp = ImageDecoder.decodeBitmap(src, (decoder, info, s) -> {
-                    int w = info.getSize().getWidth();
-                    int h = info.getSize().getHeight();
-                    int maxDim = Math.max(w, h);
-                    if (maxDim > 2048) {
-                        float scale = 2048f / maxDim;
-                        decoder.setTargetSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
-                    }
-                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                });
-            } else {
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(rawFile.getAbsolutePath(), opts);
-                int maxDim = Math.max(opts.outWidth, opts.outHeight);
-                int sample = 1;
-                while (maxDim / sample > 2048) sample *= 2;
-                opts.inJustDecodeBounds = false;
-                opts.inSampleSize = sample;
-                bmp = BitmapFactory.decodeFile(rawFile.getAbsolutePath(), opts);
-            }
-            if (bmp == null) return rawFile;
-
-            File tmp = new File(getBannerCacheDir(), converted.getName() + ".tmp");
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos);
-            }
-            if (converted.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                converted.delete();
-            }
-            if (tmp.renameTo(converted)) {
-                return converted;
-            }
-        } catch (Exception ignored) {
-        } finally {
-            if (bmp != null) {
-                try { bmp.recycle(); } catch (Exception ignored) {}
-            }
-        }
-        return rawFile;
-    }
-
-    private JSONArray renderPdfToCachedJpegs(File pdfFile) throws Exception {
-        File cacheDir = getBannerCacheDir();
-        String prefix = "pdf_" + Integer.toHexString(pdfFile.getName().hashCode()) + "_" + pdfFile.length() + "_";
-        File manifest = new File(cacheDir, prefix + "manifest.json");
-
-        if (manifest.isFile() && manifest.length() > 2) {
-            try (FileInputStream fis = new FileInputStream(manifest)) {
-                byte[] b = new byte[(int) manifest.length()];
-                int r = fis.read(b);
-                if (r > 0) {
-                    JSONArray cachedArr = new JSONArray(new String(b, 0, r, StandardCharsets.UTF_8));
-                    boolean allOk = cachedArr.length() > 0;
-                    for (int i = 0; i < cachedArr.length(); i++) {
-                        String u = cachedArr.optString(i, "");
-                        String fn = URLDecoder.decode(u.replace(BANNER_CACHE_URL_PREFIX, ""), "UTF-8");
-                        if (!new File(cacheDir, fn).isFile()) {
-                            allOk = false;
-                            break;
-                        }
-                    }
-                    if (allOk) return cachedArr;
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        JSONArray pages = new JSONArray();
-        try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY);
-             PdfRenderer renderer = new PdfRenderer(pfd)) {
-            int totalPages = Math.min(renderer.getPageCount(), 40);
-            int targetMaxWidth = isAndroidTvDevice ? 1920 : 1440;
-            for (int i = 0; i < totalPages; i++) {
-                PdfRenderer.Page page = renderer.openPage(i);
-                Bitmap bmp = null;
-                try {
-                    int pw = Math.max(1, page.getWidth());
-                    int ph = Math.max(1, page.getHeight());
-                    float scale = Math.min(2.5f, (float) targetMaxWidth / (float) pw);
-                    if (scale < 1.0f) scale = 1.0f;
-                    int bw = Math.max(1, Math.round(pw * scale));
-                    int bh = Math.max(1, Math.round(ph * scale));
-                    if (bh > 2400) {
-                        float s2 = 2400f / bh;
-                        bw = Math.max(1, Math.round(bw * s2));
-                        bh = 2400;
-                    }
-                    bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(bmp);
-                    canvas.drawColor(Color.WHITE);
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-
-                    String pageFileName = prefix + "p" + i + ".jpg";
-                    File outPage = new File(cacheDir, pageFileName);
-                    File tmpPage = new File(cacheDir, pageFileName + ".tmp");
-                    try (FileOutputStream fos = new FileOutputStream(tmpPage)) {
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 86, fos);
-                    }
-                    if (outPage.exists()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        outPage.delete();
-                    }
-                    if (tmpPage.renameTo(outPage)) {
-                        pages.put(makeBannerCacheUrl(pageFileName));
-                    }
-                } finally {
-                    if (bmp != null) {
-                        try { bmp.recycle(); } catch (Exception ignored) {}
-                    }
-                    page.close();
-                }
-            }
-        }
-        if (pages.length() == 0) {
-            throw new IOException("PDF не содержит страниц для отображения");
-        }
-        try (FileOutputStream fos = new FileOutputStream(manifest)) {
-            fos.write(pages.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-        }
-        return pages;
-    }
-
-    private String prepareBannerMediaInternal(
-            String name, String remotePath, String localUrl, String mediaType, String token
-    ) throws Exception {
-        String safeName = sanitizeBannerCacheName(
-                (name != null && !name.trim().isEmpty())
-                        ? name
-                        : ((remotePath != null && !remotePath.trim().isEmpty()) ? remotePath : localUrl)
-        );
-        Object lock = bannerFileLocks.computeIfAbsent(safeName, k -> new Object());
-        synchronized (lock) {
-            File cacheDir = getBannerCacheDir();
-            File rawFile = new File(cacheDir, safeName);
-
-            if (!rawFile.isFile() || rawFile.length() <= 0) {
-                Exception lastErr = null;
-                boolean downloaded = false;
-
-                // 1. Сначала пробуем быстрый локальный сервер (если адрес известен)
-                if (localUrl != null && !localUrl.trim().isEmpty()) {
-                    String resolved = localUrl.trim();
-                    if (resolved.startsWith("/")) {
-                        String base = activeBaseUrl;
-                        if (base != null && !base.isEmpty() && !base.startsWith("http://localhost")) {
-                            resolved = base.replaceAll("/+$", "") + resolved;
-                        } else {
-                            resolved = "";
-                        }
-                    }
-                    if (resolved.startsWith("http://") || resolved.startsWith("https://")) {
-                        try {
-                            NewDayWorker.downloadHttpFileToLocal(resolved, rawFile, 4500, 45000);
-                            downloaded = rawFile.isFile() && rawFile.length() > 0;
-                        } catch (Exception e) {
-                            lastErr = e;
-                        }
-                    }
-                }
-
-                // 2. Если с локального сервера не скачалось — качаем напрямую с Яндекс.Диска
-                if (!downloaded && remotePath != null && !remotePath.trim().isEmpty()) {
-                    try {
-                        NewDayWorker.downloadYandexFileToLocal(remotePath.trim(), token, rawFile);
-                        downloaded = rawFile.isFile() && rawFile.length() > 0;
-                    } catch (Exception e) {
-                        lastErr = e;
-                    }
-                }
-
-                if (!downloaded) {
-                    throw new IOException(
-                            "Не удалось загрузить файл: " + (lastErr != null ? lastErr.getMessage() : safeName)
-                    );
-                }
-            }
-
-            String low = safeName.toLowerCase(Locale.ROOT);
-            String normType = (mediaType != null) ? mediaType.trim().toLowerCase(Locale.ROOT) : "";
-            if (normType.isEmpty()) {
-                if (low.endsWith(".pdf")) normType = "pdf";
-                else if (guessBannerMimeType(safeName).startsWith("video/")) normType = "video";
-                else normType = "image";
-            }
-
-            JSONObject result = new JSONObject();
-            if ("pdf".equals(normType) || low.endsWith(".pdf")) {
-                JSONArray pages = renderPdfToCachedJpegs(rawFile);
-                result.put("type", "pdf_pages");
-                result.put("pages", pages);
-                result.put("pageCount", pages.length());
-                result.put("url", pages.optString(0, ""));
-            } else if ("video".equals(normType)) {
-                result.put("type", "video");
-                result.put("url", makeBannerCacheUrl(rawFile.getName()));
-            } else {
-                File readyImg = transcodeExoticImageIfNeeded(rawFile);
-                result.put("type", "image");
-                result.put("url", makeBannerCacheUrl(readyImg.getName()));
-            }
-            result.put("name", safeName);
-            return result.toString();
-        }
-    }
-
-    private void cleanupBannerCacheInternal(String activeNamesJson) {
-        try {
-            Set<String> keepSafe = new HashSet<>();
-            if (activeNamesJson != null && !activeNamesJson.trim().isEmpty()) {
-                JSONArray arr = new JSONArray(activeNamesJson);
-                for (int i = 0; i < arr.length(); i++) {
-                    String s = sanitizeBannerCacheName(arr.optString(i, ""));
-                    if (!s.isEmpty()) {
-                        keepSafe.add(s);
-                        keepSafe.add("img_" + s + ".jpg");
-                    }
-                }
-            }
-            File cacheDir = getBannerCacheDir();
-            File[] files = cacheDir.listFiles();
-            if (files == null) return;
-            long now = System.currentTimeMillis();
-            for (File f : files) {
-                if (f == null || !f.isFile()) continue;
-                String fn = f.getName();
-                if (keepSafe.contains(fn)) continue;
-                if (fn.startsWith("pdf_")) {
-                    // Оставляем свежие отрендеренные PDF-страницы, если их исходник есть в keepSafe
-                    boolean matchedPdf = false;
-                    for (String k : keepSafe) {
-                        if (k.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-                            String pref = "pdf_" + Integer.toHexString(k.hashCode()) + "_";
-                            if (fn.startsWith(pref)) {
-                                matchedPdf = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (matchedPdf) continue;
-                }
-                if (now - f.lastModified() > 5 * 60 * 1000L) {
-                    //noinspection ResultOfMethodCallIgnored
-                    f.delete();
-                }
-            }
-        } catch (Exception ignored) {
-        }
-    }
+    // ==================== JS-МОСТ ОСНОВНОГО ПРИЛОЖЕНИЯ ====================
 
     private class AndroidBridge {
         @JavascriptInterface
@@ -1496,13 +812,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getServerUrl() {
-            return displayUrl(prefs.getString(KEY_SERVER_URL, ""));
+            return ServerDiscovery.displayUrl(prefs.getString(KEY_SERVER_URL, ""));
         }
 
         @JavascriptInterface
         public void setServerUrl(final String url) {
             runOnUiThread(() -> {
-                String normalized = normalizeUrl(url);
+                String normalized = ServerDiscovery.normalizeBaseUrl(url);
                 if (normalized.isEmpty()) {
                     Toast.makeText(MainActivity.this, "Введите корректный адрес сервера", Toast.LENGTH_SHORT).show();
                     return;
@@ -1518,7 +834,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean isWifiConnected() {
-            return NewDayWorker.isWifiOrLanConnected(MainActivity.this);
+            return ServerDiscovery.isWifiOrLanConnected(MainActivity.this);
         }
 
         @JavascriptInterface
@@ -1534,26 +850,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getAppVersion() {
-            return "v" + getCurrentVersionName() + " (сборка #" + getCurrentVersionCode() + ")";
+            return appUpdater.getFormattedVersion();
         }
 
         @JavascriptInterface
         public void checkAppUpdateManual() {
-            checkForAppUpdate(true);
+            appUpdater.checkForAppUpdate(webView, true);
         }
 
         @JavascriptInterface
         public void startPendingAppUpdate() {
-            final String url = pendingUpdateApkUrl;
-            if (url != null && !url.isEmpty()) {
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        downloadAndInstallApk(url);
-                    }
-                });
-            } else {
-                checkForAppUpdate(true);
-            }
+            appUpdater.startPendingAppUpdate(webView);
         }
 
         @JavascriptInterface
@@ -1580,7 +887,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void onServerUnreachable() {
-            if (NewDayWorker.isWifiOrLanConnected(MainActivity.this)) {
+            if (ServerDiscovery.isWifiOrLanConnected(MainActivity.this)) {
                 silentDiscoverServer(true);
             }
         }
@@ -1604,8 +911,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getYandexToken() {
-            String t = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, NewDayWorker.DEFAULT_YANDEX_TOKEN);
-            return (t == null || t.trim().isEmpty()) ? NewDayWorker.DEFAULT_YANDEX_TOKEN : t.trim();
+            String t = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN);
+            return (t == null || t.trim().isEmpty()) ? YandexDiskClient.DEFAULT_YANDEX_TOKEN : t.trim();
         }
 
         @JavascriptInterface
@@ -1617,7 +924,7 @@ public class MainActivity extends Activity {
         public void syncYandexConfig(final String token, final boolean enabled) {
             String cleanToken = (token != null) ? token.trim() : "";
             prefs.edit()
-                    .putString(NewDayWorker.KEY_YANDEX_TOKEN, cleanToken.isEmpty() ? NewDayWorker.DEFAULT_YANDEX_TOKEN : cleanToken)
+                    .putString(NewDayWorker.KEY_YANDEX_TOKEN, cleanToken.isEmpty() ? YandexDiskClient.DEFAULT_YANDEX_TOKEN : cleanToken)
                     .putBoolean(NewDayWorker.KEY_YANDEX_ENABLED, enabled)
                     .apply();
         }
@@ -1629,7 +936,7 @@ public class MainActivity extends Activity {
                     : getYandexToken();
             new Thread(() -> {
                 try {
-                    String data = NewDayWorker.downloadYandexStringOrThrow(remotePath, effectiveToken);
+                    String data = YandexDiskClient.downloadStringOrThrow(remotePath, effectiveToken);
                     dispatchAsyncCallback(callbackId, true, data);
                 } catch (Exception e) {
                     dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка загрузки");
@@ -1644,7 +951,7 @@ public class MainActivity extends Activity {
                     : getYandexToken();
             new Thread(() -> {
                 try {
-                    String href = NewDayWorker.getYandexDownloadHrefOrThrow(remotePath, effectiveToken);
+                    String href = YandexDiskClient.getDownloadHrefOrThrow(remotePath, effectiveToken);
                     dispatchAsyncCallback(callbackId, true, href);
                 } catch (Exception e) {
                     dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка получения ссылки");
@@ -1664,9 +971,12 @@ public class MainActivity extends Activity {
             final String effectiveToken = (token != null && !token.trim().isEmpty())
                     ? token.trim()
                     : getYandexToken();
+            final String baseUrl = activeBaseUrl;
             bannerMediaPool.execute(() -> {
                 try {
-                    String jsonResult = prepareBannerMediaInternal(name, remotePath, localUrl, mediaType, effectiveToken);
+                    String jsonResult = bannerMediaCache.prepareMedia(
+                            name, remotePath, localUrl, mediaType, effectiveToken, baseUrl
+                    );
                     dispatchAsyncCallback(callbackId, true, jsonResult);
                 } catch (Exception e) {
                     dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка подготовки медиа");
@@ -1676,7 +986,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void cleanupBannerMediaCache(final String activeNamesJson) {
-            bannerMediaPool.execute(() -> cleanupBannerCacheInternal(activeNamesJson));
+            bannerMediaPool.execute(() -> bannerMediaCache.cleanupCache(activeNamesJson));
         }
 
         @JavascriptInterface
@@ -1686,7 +996,7 @@ public class MainActivity extends Activity {
                     : getYandexToken();
             new Thread(() -> {
                 try {
-                    NewDayWorker.uploadYandexStringOrThrow(remotePath, content, effectiveToken);
+                    YandexDiskClient.uploadStringOrThrow(remotePath, content, effectiveToken);
                     dispatchAsyncCallback(callbackId, true, "OK");
                 } catch (Exception e) {
                     dispatchAsyncCallback(callbackId, false, e.getMessage() != null ? e.getMessage() : "Ошибка выгрузки");
@@ -1765,6 +1075,8 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ==================== КЛАВИАТУРА, ПУЛЬТ ANDROID TV И ПОВОРОТ ЭКРАНА ====================
+
     private void showSoftKeyboardForView(final WebView target) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed() || target == null) return;
@@ -1792,31 +1104,6 @@ public class MainActivity extends Activity {
                 imm.hideSoftInputFromWindow(target.getWindowToken(), 0);
             }
         });
-    }
-
-    private boolean detectAndroidTv() {
-        try {
-            UiModeManager uiModeManager = (UiModeManager) getSystemService(UI_MODE_SERVICE);
-            if (uiModeManager != null
-                    && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) {
-                return true;
-            }
-        } catch (Exception ignored) {
-        }
-        try {
-            PackageManager pm = getPackageManager();
-            if (pm != null) {
-                if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-                        || pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)) {
-                    return true;
-                }
-                if (!pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
-                    return true;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
     }
 
     @Override
@@ -1868,7 +1155,9 @@ public class MainActivity extends Activity {
                             return true;
                         }
                         lastTvRepeatKeyMs = nowMs;
-                        final String actionToSend = mapDpadActionForRotation(tvAction);
+                        final String actionToSend = RotatableHostLayout.mapDpadActionForRotation(
+                                tvAction, tvRotationDegrees, tvDpadPhysicalMode
+                        );
                         targetWv.evaluateJavascript(
                                 "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
                                 null
@@ -1920,18 +1209,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== ПОВОРОТ ЭКРАНА ДЛЯ РЕЖИМА ANDROID TV ====================
-
-    private int normalizeTvRotation(int deg) {
-        int d = ((deg % 360) + 360) % 360;
-        if (d == 90 || d == 180 || d == 270) {
-            return d;
-        }
-        return 0;
-    }
-
     private void applyTvRotation(int degrees, boolean saveToPrefs) {
-        final int norm = normalizeTvRotation(degrees);
+        final int norm = RotatableHostLayout.normalizeRotation(degrees);
         tvRotationDegrees = norm;
         if (saveToPrefs && prefs != null) {
             prefs.edit().putInt(KEY_TV_ROTATION, norm).apply();
@@ -1958,103 +1237,11 @@ public class MainActivity extends Activity {
         });
     }
 
-    private String mapDpadActionForRotation(String action) {
-        if (action == null || tvRotationDegrees == 0 || !tvDpadPhysicalMode) {
-            // При вертикально повешенном ТВ пульт держат вертикально, а DOM внутри повёрнутого WebView
-            // уже ориентирован сверху вниз — поэтому up/down/left/right совпадают с реальными сторонами экрана.
-            return action;
-        }
-        if (tvRotationDegrees == 90) {
-            switch (action) {
-                case "up": return "left";
-                case "right": return "up";
-                case "down": return "right";
-                case "left": return "down";
-                default: return action;
-            }
-        } else if (tvRotationDegrees == 270) {
-            switch (action) {
-                case "up": return "right";
-                case "right": return "down";
-                case "down": return "left";
-                case "left": return "up";
-                default: return action;
-            }
-        } else if (tvRotationDegrees == 180) {
-            switch (action) {
-                case "up": return "down";
-                case "down": return "up";
-                case "left": return "right";
-                case "right": return "left";
-                default: return action;
-            }
-        }
-        return action;
-    }
-
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (rotatableHost != null) {
             rotatableHost.requestLayout();
-        }
-    }
-
-    private class RotatableHostLayout extends FrameLayout {
-        private int rotationDeg = 0;
-
-        public RotatableHostLayout(Context context) {
-            super(context);
-            setClipChildren(false);
-            setClipToPadding(false);
-        }
-
-        public void setRotationDegrees(int deg) {
-            int norm = normalizeTvRotation(deg);
-            if (this.rotationDeg == norm) {
-                return;
-            }
-            this.rotationDeg = norm;
-            requestLayout();
-            invalidate();
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int pw = MeasureSpec.getSize(widthMeasureSpec);
-            int ph = MeasureSpec.getSize(heightMeasureSpec);
-            setMeasuredDimension(pw, ph);
-            boolean swapped = (rotationDeg == 90 || rotationDeg == 270);
-            int cw = swapped ? ph : pw;
-            int ch = swapped ? pw : ph;
-            int cWSpec = MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY);
-            int cHSpec = MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY);
-            for (int i = 0; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (child.getVisibility() != GONE) {
-                    child.measure(cWSpec, cHSpec);
-                }
-            }
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            int pw = right - left;
-            int ph = bottom - top;
-            boolean swapped = (rotationDeg == 90 || rotationDeg == 270);
-            int cw = swapped ? ph : pw;
-            int ch = swapped ? pw : ph;
-            int cLeft = (pw - cw) / 2;
-            int cTop = (ph - ch) / 2;
-            for (int i = 0; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (child.getVisibility() != GONE) {
-                    child.layout(cLeft, cTop, cLeft + cw, cTop + ch);
-                    child.setPivotX(cw / 2f);
-                    child.setPivotY(ch / 2f);
-                    child.setRotation((float) rotationDeg);
-                }
-            }
         }
     }
 }

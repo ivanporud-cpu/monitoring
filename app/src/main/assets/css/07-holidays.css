@@ -1,0 +1,241 @@
+/* ==================== ВСЕ 12 ПРАЗДНИЧНЫХ ТЕМ РФ + ПЕРЕЕЗД С КРАНОМ ==================== */
+.brand-logo-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.holiday-stage-back,
+.holiday-stage-front {
+    display: none;
+    position: absolute;
+    left: -30%;
+    top: -30%;
+    width: 160%;
+    height: 160%;
+    pointer-events: none;
+    overflow: visible;
+}
+.holiday-stage-back { z-index: 1; }
+.brand-logo-svg { position: relative; z-index: 2; }
+.holiday-stage-front { z-index: 4; }
+
+html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-back,
+html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-front {
+    display: block;
+}
+html[data-holiday]:not([data-holiday="none"]) .brand-logo-wrap {
+    overflow: visible !important;
+}
+html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .header-inner {
+    padding-top: 1.45rem;
+    padding-bottom: 0.9rem;
+}
+html.holiday-moving .header-inner {
+    padding-top: 1.85rem;
+    padding-bottom: 1.45rem;
+}
+
+/* Показываем только элементы активного праздника (неактивные не рендерятся) */
+.hol-prop { display: none; }
+html.holiday-moving .hol-moving,
+html.holiday-defender_day .hol-defender_day,
+html.holiday-womens_day .hol-womens_day,
+html.holiday-cosmonautics_day .hol-cosmonautics_day,
+html.holiday-labor_day .hol-labor_day,
+html.holiday-victory_day .hol-victory_day,
+html.holiday-russia_day .hol-russia_day,
+html.holiday-family_day .hol-family_day,
+html.holiday-builder_day .hol-builder_day,
+html.holiday-knowledge_day .hol-knowledge_day,
+html.holiday-unity_day .hol-unity_day {
+    display: block;
+}
+
+/* Сцены внутри окна при активных праздниках (скрываем обычную погоду, показываем праздничную) */
+html[data-holiday]:not([data-holiday="none"]) .brand-logo-wrap .wx-layer { opacity: 0; }
+html[data-holiday="new_year"] .brand-logo-wrap .wx-layer.wx-newyear,
+html.theme-new-year .brand-logo-wrap .wx-layer.wx-newyear { opacity: 1 !important; }
+html[data-holiday="moving"] .brand-logo-wrap .wx-layer.wx-hol-moving { opacity: 1 !important; }
+html[data-holiday="defender_day"] .brand-logo-wrap .wx-layer.wx-hol-defender_day { opacity: 1 !important; }
+html[data-holiday="womens_day"] .brand-logo-wrap .wx-layer.wx-hol-womens_day { opacity: 1 !important; }
+html[data-holiday="cosmonautics_day"] .brand-logo-wrap .wx-layer.wx-hol-cosmonautics_day { opacity: 1 !important; }
+html[data-holiday="labor_day"] .brand-logo-wrap .wx-layer.wx-hol-labor_day { opacity: 1 !important; }
+html[data-holiday="victory_day"] .brand-logo-wrap .wx-layer.wx-hol-victory_day { opacity: 1 !important; }
+html[data-holiday="russia_day"] .brand-logo-wrap .wx-layer.wx-hol-russia_day { opacity: 1 !important; }
+html[data-holiday="family_day"] .brand-logo-wrap .wx-layer.wx-hol-family_day { opacity: 1 !important; }
+html[data-holiday="builder_day"] .brand-logo-wrap .wx-layer.wx-hol-builder_day { opacity: 1 !important; }
+html[data-holiday="knowledge_day"] .brand-logo-wrap .wx-layer.wx-hol-knowledge_day { opacity: 1 !important; }
+html[data-holiday="unity_day"] .brand-logo-wrap .wx-layer.wx-hol-unity_day { opacity: 1 !important; }
+
+/* Праздничное небо внутри окна */
+html[data-holiday="new_year"] .brand-logo-wrap .win-sky,
+html.theme-new-year .brand-logo-wrap .win-sky          { fill: url(#hdr_sky_newyear) !important; }
+html[data-holiday="moving"] .brand-logo-wrap .win-sky          { fill: url(#hdr_sky_moving) !important; }
+html[data-holiday="defender_day"] .brand-logo-wrap .win-sky    { fill: url(#hdr_sky_defender) !important; }
+html[data-holiday="womens_day"] .brand-logo-wrap .win-sky      { fill: url(#hdr_sky_womens) !important; }
+html[data-holiday="cosmonautics_day"] .brand-logo-wrap .win-sky { fill: url(#hdr_sky_cosmos) !important; }
+html[data-holiday="labor_day"] .brand-logo-wrap .win-sky       { fill: url(#hdr_sky_day) !important; }
+html[data-holiday="victory_day"] .brand-logo-wrap .win-sky     { fill: url(#hdr_sky_victory) !important; }
+html[data-holiday="russia_day"] .brand-logo-wrap .win-sky      { fill: url(#hdr_sky_day) !important; }
+html[data-holiday="family_day"] .brand-logo-wrap .win-sky      { fill: url(#hdr_sky_morning) !important; }
+html[data-holiday="builder_day"] .brand-logo-wrap .win-sky     { fill: url(#hdr_sky_builder) !important; }
+html[data-holiday="knowledge_day"] .brand-logo-wrap .win-sky   { fill: url(#hdr_sky_autumn_hol) !important; }
+html[data-holiday="unity_day"] .brand-logo-wrap .win-sky       { fill: url(#hdr_sky_evening) !important; }
+
+.holiday-particles-layer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    overflow: hidden;
+}
+html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-particles-layer {
+    display: block;
+}
+html.tv-mode .holiday-particles-layer,
+html.tv-mode .ny-snow-layer,
+body.tv-mode .holiday-particles-layer,
+body.tv-mode .ny-snow-layer {
+    display: none !important;
+}
+.holiday-bg-particle {
+    position: absolute;
+    top: -18px;
+    opacity: 0;
+    animation-name: holidayBgFall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    user-select: none;
+}
+@keyframes holidayBgFall {
+    0%   { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
+    12%  { opacity: 0.82; }
+    55%  { transform: translate3d(18px, 52vh, 0) rotate(135deg); opacity: 0.78; }
+    90%  { opacity: 0.7; }
+    100% { transform: translate3d(-16px, 106vh, 0) rotate(280deg); opacity: 0; }
+}
+
+.header-holiday-ribbon {
+    display: none;
+    margin-top: 0.45rem;
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0.28rem 0.85rem;
+    border-radius: 999px;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-soft);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-card);
+}
+html[data-holiday]:not([data-holiday="none"]) .header-holiday-ribbon {
+    display: block;
+}
+
+html[data-holiday]:not([data-holiday="none"]) .header {
+    position: relative;
+    overflow: visible;
+}
+html[data-holiday]:not([data-holiday="none"]) .header::before {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 0;
+    height: 4px;
+    border-radius: 0 0 4px 4px;
+    pointer-events: none;
+}
+
+/* Верхняя полоса и ореол рамки для каждой темы */
+html.holiday-new_year .header::before { background: linear-gradient(90deg, #38bdf8, #fde047, #ef4444, #38bdf8); }
+html.holiday-defender_day .header::before { background: linear-gradient(90deg, #4d7c0f, #ca8a04, #dc2626, #4d7c0f); }
+html.holiday-defender_day .brand-logo-wrap { border: 0.125rem solid rgba(132, 204, 22, 0.78); box-shadow: 0 0 22px rgba(202, 138, 4, 0.28), var(--shadow-card); }
+html.holiday-womens_day .header::before { background: linear-gradient(90deg, #f472b6, #fb7185, #fbbf24, #f472b6); }
+html.holiday-womens_day .brand-logo-wrap { border: 0.125rem solid rgba(244, 114, 182, 0.78); box-shadow: 0 0 24px rgba(244, 114, 182, 0.30), var(--shadow-card); }
+html.holiday-cosmonautics_day .header::before { background: linear-gradient(90deg, #6366f1, #38bdf8, #a855f7, #6366f1); }
+html.holiday-cosmonautics_day .brand-logo-wrap { border: 0.125rem solid rgba(56, 189, 248, 0.8); box-shadow: 0 0 26px rgba(99, 102, 241, 0.36), var(--shadow-card); }
+html.holiday-labor_day .header::before { background: linear-gradient(90deg, #22c55e, #84cc16, #facc15, #22c55e); }
+html.holiday-labor_day .brand-logo-wrap { border: 0.125rem solid rgba(34, 197, 94, 0.75); box-shadow: 0 0 22px rgba(74, 222, 128, 0.28), var(--shadow-card); }
+html.holiday-victory_day .header::before { background: repeating-linear-gradient(90deg, #f97316 0 12px, #111827 12px 24px); }
+html.holiday-victory_day .brand-logo-wrap { border: 0.125rem solid rgba(249, 115, 22, 0.85); box-shadow: 0 0 26px rgba(249, 115, 22, 0.35), var(--shadow-card); }
+html.holiday-russia_day .header::before { background: linear-gradient(90deg, #f8fafc 0 33%, #2563eb 33% 66%, #dc2626 66% 100%); }
+html.holiday-russia_day .brand-logo-wrap { border: 0.125rem solid rgba(37, 99, 235, 0.78); box-shadow: 0 0 24px rgba(59, 130, 246, 0.32), var(--shadow-card); }
+html.holiday-family_day .header::before { background: linear-gradient(90deg, #fef08a, #ffffff, #38bdf8, #fef08a); }
+html.holiday-family_day .brand-logo-wrap { border: 0.125rem solid rgba(250, 204, 21, 0.8); box-shadow: 0 0 24px rgba(250, 204, 21, 0.30), var(--shadow-card); }
+html.holiday-builder_day .header::before { background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1f2937 10px 20px); }
+html.holiday-builder_day .brand-logo-wrap { border: 0.125rem solid rgba(245, 158, 11, 0.85); box-shadow: 0 0 24px rgba(245, 158, 11, 0.32), var(--shadow-card); }
+html.holiday-knowledge_day .header::before { background: linear-gradient(90deg, #ea580c, #f59e0b, #b91c1c, #ea580c); }
+html.holiday-knowledge_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 88, 12, 0.78); box-shadow: 0 0 22px rgba(245, 158, 11, 0.28), var(--shadow-card); }
+html.holiday-unity_day .header::before { background: linear-gradient(90deg, #1d4ed8, #dc2626, #eab308, #1d4ed8); }
+html.holiday-unity_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 179, 8, 0.8); box-shadow: 0 0 24px rgba(234, 179, 8, 0.32), var(--shadow-card); }
+html.holiday-moving .header::before { background: repeating-linear-gradient(-45deg, #f59e0b 0 12px, #78350f 12px 24px); }
+html.holiday-moving .brand-logo-wrap {
+    border: 0.125rem solid rgba(217, 155, 82, 0.82);
+    box-shadow: 0 0 22px rgba(217, 155, 82, 0.30), var(--shadow-card);
+}
+
+/* === АНИМАЦИИ ПРАЗДНИЧНЫХ ЭЛЕМЕНТОВ === */
+
+/* Общие мерцания, вспышки салюта, пламя, волны, всплывающие сердца */
+@keyframes holTwinkle {
+    0%   { opacity: 0.32; }
+    100% { opacity: 1; }
+}
+@keyframes holPulseScale {
+    0%, 100% { transform: scale(0.92); opacity: 0.7; }
+    50%      { transform: scale(1.1); opacity: 1; }
+}
+@keyframes holFireworkBurst {
+    0%   { transform: scale(0.15); opacity: 0; }
+    18%  { transform: scale(1.0); opacity: 1; }
+    55%  { transform: scale(1.22); opacity: 0.85; }
+    80%, 100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes holFlameFlicker {
+    0%, 100% { transform: scaleX(1) scaleY(1); }
+    35%      { transform: scaleX(0.9) scaleY(1.14); }
+    70%      { transform: scaleX(1.08) scaleY(0.94); }
+}
+@keyframes holHeartFloat {
+    0%   { transform: translateY(6px) scale(0.6); opacity: 0; }
+    25%  { opacity: 0.95; }
+    85%  { opacity: 0.85; }
+    100% { transform: translateY(-18px) scale(1.08); opacity: 0; }
+}
+@keyframes holRibbonWave {
+    0%, 100% { transform: translateY(0px); }
+    50%      { transform: translateY(-2.8px); }
+}
+@keyframes holSwaySoft {
+    0%, 100% { transform: rotate(-4deg); }
+    50%      { transform: rotate(4deg); }
+}
+@keyframes holSoundPulse {
+    0%   { opacity: 0; transform: scale(0.75); }
+    35%  { opacity: 0.95; transform: scale(1.05); }
+    100% { opacity: 0; transform: scale(1.3); }
+}
+
+.hol-twinkle { animation: holTwinkle 1.6s ease-in-out infinite alternate; }
+.hol-twinkle.d2 { animation-delay: -0.55s; }
+.hol-twinkle.d3 { animation-delay: -1.1s; }
+.hol-fw { transform-origin: 0 0; animation: holFireworkBurst 2.8s ease-out infinite; }
+.hol-fw.fw2 { animation-delay: -0.95s; animation-duration: 3.1s; }
+.hol-fw.fw3 { animation-delay: -1.9s; animation-duration: 2.6s; }
+.hol-flame { transform-origin: 0 0; animation: holFlameFlicker 0.65s ease-in-out infinite; }
+.hol-heart { animation: holHeartFloat 2.9s ease-out infinite; }
+.hol-heart.h2 { animation-delay: -1.45s; }
+.hol-wave { animation: holRibbonWave 2.4s ease-in-out infinite; }
+.hol-wave.w2 { animation-delay: -1.2s; }
+.hol-sway { transform-origin: 0 0; animation: holSwaySoft 2.6s ease-in-out infinite; }
+.hol-sway.s2 { animation-delay: -1.3s; }
+.hol-sound { transform-origin: 0 0; animation: holSoundPulse 1.5s ease-out infinite; }
+.hol-sound.s2 { animation-delay: -0.75s; }
+

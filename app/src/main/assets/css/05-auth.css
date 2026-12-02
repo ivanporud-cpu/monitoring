@@ -1,0 +1,189 @@
+/* ==================== ЭКРАН АВТОРИЗАЦИИ СОТРУДНИКА ==================== */
+.emp-auth-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: radial-gradient(circle at 20% 20%, rgba(52, 152, 219, 0.22), transparent 55%),
+                radial-gradient(circle at 85% 80%, rgba(46, 204, 113, 0.14), transparent 50%),
+                var(--bg-body, #0f172a);
+    overflow-y: auto;
+}
+.emp-auth-overlay.active {
+    display: flex;
+}
+body.emp-auth-locked #mainContainer {
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+}
+.emp-auth-card {
+    width: 100%;
+    max-width: 430px;
+    background: var(--bg-card, #1e293b);
+    color: var(--text-primary, #f8fafc);
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    border-radius: 18px;
+    padding: 24px 22px 20px;
+    box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
+}
+html.tv-mode .emp-auth-card {
+    box-shadow: none;
+    border-width: 2px;
+}
+.emp-auth-header {
+    text-align: center;
+    margin-bottom: 18px;
+}
+.emp-auth-icon {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 10px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+}
+.emp-auth-title {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary, #f8fafc);
+}
+.emp-auth-sub {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-muted, #94a3b8);
+}
+.emp-auth-field {
+    margin-bottom: 12px;
+}
+.emp-auth-field label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: var(--text-secondary, #cbd5e1);
+}
+.emp-auth-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid var(--border-input, rgba(148, 163, 184, 0.35));
+    background: var(--bg-input, rgba(15, 23, 42, 0.55));
+    color: var(--text-primary, #f8fafc);
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.emp-auth-field input:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+.emp-auth-hint {
+    font-size: 11.5px;
+    color: var(--text-muted, #94a3b8);
+    margin-top: 4px;
+}
+.emp-auth-btn-main {
+    width: 100%;
+    padding: 12px 16px;
+    margin-top: 6px;
+    border: none;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #2563eb, #0284c7);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s ease, transform 0.12s ease;
+}
+.emp-auth-btn-main:active {
+    transform: scale(0.99);
+}
+.emp-auth-btn-main:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+.emp-auth-status {
+    display: none;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    border: 1px solid transparent;
+}
+.emp-auth-status.visible {
+    display: block;
+}
+.emp-auth-status.info {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: var(--text-primary, #e2e8f0);
+}
+.emp-auth-status.pending {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+}
+.emp-auth-status.error {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
+}
+[data-theme="light"] .emp-auth-status.pending { color: #b45309; }
+[data-theme="light"] .emp-auth-status.error { color: #b91c1c; }
+.emp-auth-actions {
+    display: none;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+.emp-auth-actions.visible {
+    display: flex;
+}
+.emp-auth-actions button {
+    flex: 1;
+    min-width: 130px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-input, rgba(148, 163, 184, 0.35));
+    background: var(--bg-muted, rgba(148, 163, 184, 0.12));
+    color: var(--text-primary, #f8fafc);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.emp-auth-actions button.primary {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+.emp-auth-footer {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color, rgba(148, 163, 184, 0.2));
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted, #94a3b8);
+    flex-wrap: wrap;
+}
+.emp-auth-footer code {
+    font-family: monospace;
+    font-size: 11px;
+    opacity: 0.9;
+}
+    

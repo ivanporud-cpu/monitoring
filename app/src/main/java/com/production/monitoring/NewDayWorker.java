@@ -10,9 +10,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
@@ -31,42 +28,30 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.NetworkInterface;
-import java.net.Socket;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.GZIPInputStream;
 
+/**
+ * Фоновый WorkManager-воркер: проверка новых смен и срочных объявлений администрации.
+ * Сетевые операции делегированы в YandexDiskClient и ServerDiscovery.
+ */
 public class NewDayWorker extends Worker {
 
     public static final String PREFS_NAME = "monitoring_prefs";
-    public static final String KEY_SERVER_URL = "server_url";
+    public static final String KEY_SERVER_URL = ServerDiscovery.KEY_SERVER_URL;
     public static final String KEY_LINES_CONFIG = "lines_config_json";
     public static final String KEY_NOTIFY_ENABLED = "notify_enabled";
     public static final String KEY_PENDING_DAYS = "pending_new_days";
@@ -76,15 +61,7 @@ public class NewDayWorker extends Worker {
     public static final String KEY_CLIENT_ID = "client_uid_v1";
     public static final String EXTRA_OPEN_LINE_IDX = "extra_open_line_idx";
 
-    public static final String DEFAULT_YANDEX_TOKEN =
-            "y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA";
-    public static final String YANDEX_API_BASE = "https://cloud-api.yandex.net/v1/disk/resources";
-
-    public static final int SCAN_PORT = 5000;
-    public static final int SOCKET_TIMEOUT_MS = 280;
-    public static final int VERIFY_TIMEOUT_MS = 900;
-    public static final String FALLBACK_SUBNET = "192.168.57.";
-
+    public static final String DEFAULT_YANDEX_TOKEN = YandexDiskClient.DEFAULT_YANDEX_TOKEN;
     public static final String CHANNEL_ID = "new_day_channel";
     public static final int NOTIFICATION_ID = 7701;
     public static final String URGENT_CHANNEL_ID = "urgent_broadcast_channel";
@@ -117,8 +94,8 @@ public class NewDayWorker extends Worker {
         String serverUrl = null;
         JSONObject yandexCache = null;
 
-        if (isWifiOrLanConnected(ctx)) {
-            List<String> servers = findWorkingServers(ctx, prefs, false);
+        if (ServerDiscovery.isWifiOrLanConnected(ctx)) {
+            List<String> servers = ServerDiscovery.findWorkingServers(ctx, prefs, false);
             if (!servers.isEmpty()) {
                 serverUrl = servers.get(0);
             }
@@ -133,7 +110,7 @@ public class NewDayWorker extends Worker {
 
         if (serverUrl == null && yandexAllowed) {
             try {
-                String raw = downloadYandexStringOrThrow("app:/cache.json", cleanToken);
+                String raw = YandexDiskClient.downloadStringOrThrow("app:/cache.json", cleanToken);
                 if (raw != null && !raw.trim().isEmpty()) {
                     yandexCache = new JSONObject(raw);
                 }
@@ -146,7 +123,6 @@ public class NewDayWorker extends Worker {
             return Result.success();
         }
 
-        // Проверка срочных оповещений (стиль "urgent") для телефона — работает независимо от уведомлений о новых сменах
         checkUrgentBroadcastInBackground(ctx, prefs, serverUrl, yandexAllowed ? cleanToken : "", yandexCache);
 
         if (!prefs.getBoolean(KEY_NOTIFY_ENABLED, true)) {
@@ -239,8 +215,6 @@ public class NewDayWorker extends Worker {
         return Result.success();
     }
 
-    // ==================== ЯНДЕКС ДИСК: ЗАГРУЗКА И ВЫГРУЗКА ====================
-
     private static boolean isDeviceAccessApproved(SharedPreferences prefs, String serverUrl, String yandexToken) {
         String clientId = prefs.getString(KEY_CLIENT_ID, "");
         if (clientId == null || clientId.trim().isEmpty()) {
@@ -248,11 +222,10 @@ public class NewDayWorker extends Worker {
         }
         String cid = clientId.trim();
 
-        // 1. Сначала проверяем на локальном сервере (если доступен)
         if (serverUrl != null && !serverUrl.trim().isEmpty()) {
             try {
                 String encodedCid = URLEncoder.encode(cid, "UTF-8");
-                String resp = httpGetString(serverUrl + "api/auth/status?client_id=" + encodedCid, null, 3500, 5000);
+                String resp = YandexDiskClient.httpGetString(serverUrl + "api/auth/status?client_id=" + encodedCid, null, 3500, 5000);
                 if (resp != null && !resp.trim().isEmpty()) {
                     JSONObject obj = new JSONObject(resp);
                     String status = obj.optString("status", "");
@@ -264,10 +237,9 @@ public class NewDayWorker extends Worker {
             }
         }
 
-        // 2. Иначе проверяем через app:/access.json на Яндекс Диске
         if (prefs.getBoolean(KEY_YANDEX_ENABLED, true) && yandexToken != null && !yandexToken.isEmpty()) {
             try {
-                String raw = downloadYandexStringOrThrow("app:/access.json", yandexToken);
+                String raw = YandexDiskClient.downloadStringOrThrow("app:/access.json", yandexToken);
                 if (raw != null && !raw.trim().isEmpty()) {
                     JSONObject obj = new JSONObject(raw);
                     JSONObject devices = obj.optJSONObject("devices");
@@ -284,255 +256,6 @@ public class NewDayWorker extends Worker {
         }
 
         return false;
-    }
-
-    public static String encodeYandexPath(String remotePath) throws IOException {
-        if (remotePath == null) return "";
-        return URLEncoder.encode(remotePath, "UTF-8")
-                .replace("+", "%20")
-                .replace("%3A", ":")
-                .replace("%2F", "/");
-    }
-
-    public static String downloadYandexStringOrThrow(String remotePath, String token) throws IOException {
-        if (token == null || token.trim().isEmpty()) {
-            throw new IOException("Не настроено подключение к удалённому серверу");
-        }
-        String encodedPath = encodeYandexPath(remotePath);
-        String metaUrl = YANDEX_API_BASE + "/download?path=" + encodedPath;
-
-        String metaResp = httpGetString(metaUrl, "OAuth " + token.trim(), 12000, 15000);
-        try {
-            JSONObject meta = new JSONObject(metaResp);
-            String href = meta.optString("href", "");
-            if (href.isEmpty()) {
-                throw new IOException("Удалённый сервер не вернул ссылку для скачивания");
-            }
-            byte[] rawBytes = httpGetBytes(href, null, 15000, 30000);
-            if (rawBytes.length >= 2 && (rawBytes[0] & 0xFF) == 0x1F && (rawBytes[1] & 0xFF) == 0x8B) {
-                rawBytes = gunzipBytes(rawBytes);
-            }
-            return new String(rawBytes, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException("Ошибка разбора ответа удалённого сервера: " + e.getMessage(), e);
-        }
-    }
-
-    /** Свежая прямая ссылка на скачивание файла с Яндекс.Диска (для фото/видео/PDF в оповещениях). */
-    public static String getYandexDownloadHrefOrThrow(String remotePath, String token) throws IOException {
-        if (token == null || token.trim().isEmpty()) {
-            throw new IOException("Не настроено подключение к удалённому серверу");
-        }
-        String encodedPath = encodeYandexPath(remotePath);
-        String metaResp = httpGetString(YANDEX_API_BASE + "/download?path=" + encodedPath,
-                "OAuth " + token.trim(), 12000, 15000);
-        try {
-            String href = new JSONObject(metaResp).optString("href", "");
-            if (href.isEmpty()) throw new IOException("Удалённый сервер не вернул ссылку для скачивания");
-            return href;
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException("Ошибка разбора ответа удалённого сервера: " + e.getMessage(), e);
-        }
-    }
-
-    /** Потоковая загрузка файла с Яндекс.Диска в локальный кэш (обходит редиректы и ограничения WebView). */
-    public static void downloadYandexFileToLocal(String remotePath, String token, File destFile) throws IOException {
-        String href = getYandexDownloadHrefOrThrow(remotePath, token);
-        downloadHttpFileToLocal(href, destFile, 15000, 120000);
-    }
-
-    /** Потоковая загрузка любого файла по HTTP/HTTPS в локальный файл с поддержкой всех редиректов. */
-    public static void downloadHttpFileToLocal(String urlStr, File destFile, int connectTimeout, int readTimeout) throws IOException {
-        if (destFile == null) throw new IOException("Не указан целевой файл");
-        File parent = destFile.getParentFile();
-        if (parent != null && !parent.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            parent.mkdirs();
-        }
-        File tmpFile = new File(parent, destFile.getName() + "." + Thread.currentThread().getId() + ".tmp");
-        HttpURLConnection conn = null;
-        try {
-            conn = openGetConnectionFollowingRedirects(urlStr, null, connectTimeout, readTimeout);
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                throw new IOException("HTTP " + code);
-            }
-            long total = 0;
-            try (InputStream is = conn.getInputStream();
-                 FileOutputStream fos = new FileOutputStream(tmpFile)) {
-                byte[] buf = new byte[32768];
-                int n;
-                while ((n = is.read(buf)) != -1) {
-                    fos.write(buf, 0, n);
-                    total += n;
-                }
-            }
-            if (total <= 0) {
-                throw new IOException("Получен пустой файл");
-            }
-            if (destFile.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                destFile.delete();
-            }
-            if (!tmpFile.renameTo(destFile)) {
-                throw new IOException("Не удалось сохранить файл в кэш");
-            }
-        } catch (IOException e) {
-            if (tmpFile.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                tmpFile.delete();
-            }
-            throw e;
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    private static void ensureYandexParentFolderSilent(String remotePath, String token) {
-        if (remotePath == null || token == null) return;
-        int lastSlash = remotePath.lastIndexOf('/');
-        if (lastSlash <= 5) return;
-        String parentDir = remotePath.substring(0, lastSlash);
-        if (parentDir.isEmpty() || "app:".equals(parentDir)) return;
-        HttpURLConnection conn = null;
-        try {
-            String encodedDir = encodeYandexPath(parentDir);
-            URL url = new URL(YANDEX_API_BASE + "?path=" + encodedDir);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("PUT");
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("Authorization", "OAuth " + token.trim());
-            conn.setRequestProperty("Accept", "application/json");
-            conn.setFixedLengthStreamingMode(0);
-            conn.getResponseCode();
-        } catch (Exception ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    public static void uploadYandexStringOrThrow(String remotePath, String content, String token) throws IOException {
-        if (token == null || token.trim().isEmpty()) {
-            throw new IOException("Не настроено подключение к удалённому серверу");
-        }
-        ensureYandexParentFolderSilent(remotePath, token);
-        String encodedPath = encodeYandexPath(remotePath);
-        String metaUrl = YANDEX_API_BASE + "/upload?path=" + encodedPath + "&overwrite=true";
-
-        String metaResp = httpGetString(metaUrl, "OAuth " + token.trim(), 12000, 15000);
-        String href;
-        try {
-            JSONObject meta = new JSONObject(metaResp);
-            href = meta.optString("href", "");
-        } catch (Exception e) {
-            throw new IOException("Ошибка ответа удалённого сервера: " + e.getMessage(), e);
-        }
-        if (href.isEmpty()) {
-            throw new IOException("Удалённый сервер не вернул ссылку для загрузки");
-        }
-
-        byte[] body = (content != null ? content : "").getBytes(StandardCharsets.UTF_8);
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(href);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("PUT");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(30000);
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            conn.setFixedLengthStreamingMode(body.length);
-
-            try (OutputStream out = conn.getOutputStream()) {
-                out.write(body);
-            }
-            int code = conn.getResponseCode();
-            if (code != 200 && code != 201 && code != 202) {
-                throw new IOException("Ошибка отправки данных: HTTP " + code);
-            }
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    private static HttpURLConnection openGetConnectionFollowingRedirects(
-            String urlStr, String authHeader, int connectTimeout, int readTimeout
-    ) throws IOException {
-        String currentUrl = urlStr;
-        for (int hops = 0; hops < 6; hops++) {
-            URL url = new URL(currentUrl);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(connectTimeout);
-            conn.setReadTimeout(readTimeout);
-            if (hops == 0 && authHeader != null && !authHeader.isEmpty()) {
-                conn.setRequestProperty("Authorization", authHeader);
-                conn.setRequestProperty("Accept", "application/json");
-            }
-            int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_MOVED_PERM
-                    || code == HttpURLConnection.HTTP_MOVED_TEMP
-                    || code == HttpURLConnection.HTTP_SEE_OTHER
-                    || code == 307 || code == 308) {
-                String loc = conn.getHeaderField("Location");
-                conn.disconnect();
-                if (loc == null || loc.trim().isEmpty()) {
-                    throw new IOException("Пустой редирект HTTP " + code);
-                }
-                currentUrl = new URL(url, loc.trim()).toString();
-                continue;
-            }
-            return conn;
-        }
-        throw new IOException("Слишком много перенаправлений");
-    }
-
-    private static String httpGetString(String urlStr, String authHeader, int connectTimeout, int readTimeout) throws IOException {
-        byte[] bytes = httpGetBytes(urlStr, authHeader, connectTimeout, readTimeout);
-        return new String(bytes, StandardCharsets.UTF_8);
-    }
-
-    private static byte[] httpGetBytes(String urlStr, String authHeader, int connectTimeout, int readTimeout) throws IOException {
-        HttpURLConnection conn = null;
-        try {
-            conn = openGetConnectionFollowingRedirects(urlStr, authHeader, connectTimeout, readTimeout);
-            int code = conn.getResponseCode();
-            InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            if (is != null) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = is.read(buf)) != -1) {
-                    baos.write(buf, 0, n);
-                }
-                is.close();
-            }
-            if (code < 200 || code >= 300) {
-                String errTxt = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                throw new IOException("HTTP " + code + (errTxt.isEmpty() ? "" : ": " + errTxt));
-            }
-            return baos.toByteArray();
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    private static byte[] gunzipBytes(byte[] compressed) throws IOException {
-        try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(compressed));
-             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = gis.read(buf)) != -1) {
-                baos.write(buf, 0, n);
-            }
-            return baos.toByteArray();
-        }
     }
 
     private List<String> extractDayFoldersFromYandexCache(JSONObject cacheJson, String lineName, String basePath, String pattern) {
@@ -600,173 +323,6 @@ public class NewDayWorker extends Worker {
             return seg;
         }
         return "";
-    }
-
-    // ==================== ТИХИЙ АВТОПОИСК СЕРВЕРА С ПРОВЕРКОЙ «СВОЙ/ЧУЖОЙ» ====================
-
-    public static boolean isWifiOrLanConnected(Context ctx) {
-        if (ctx == null) {
-            return getLocalSubnetPrefix() != null;
-        }
-        try {
-            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm != null) {
-                Network[] networks = cm.getAllNetworks();
-                if (networks != null) {
-                    for (Network net : networks) {
-                        NetworkCapabilities caps = cm.getNetworkCapabilities(net);
-                        if (caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                                || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return getLocalSubnetPrefix() != null;
-    }
-
-    public static List<String> findWorkingServers(SharedPreferences prefs, boolean forceFullScan) {
-        return findWorkingServers(null, prefs, forceFullScan);
-    }
-
-    public static List<String> findWorkingServers(Context ctx, SharedPreferences prefs, boolean forceFullScan) {
-        if (ctx != null && !isWifiOrLanConnected(ctx)) {
-            return Collections.emptyList();
-        }
-        String localPrefix = getLocalSubnetPrefix();
-        if (localPrefix == null) {
-            return Collections.emptyList();
-        }
-
-        String savedUrl = normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, ""));
-        if (!forceFullScan && !savedUrl.isEmpty()) {
-            if (isMonitoringServer(savedUrl, VERIFY_TIMEOUT_MS)) {
-                return Collections.singletonList(savedUrl);
-            }
-        }
-
-        List<String> verified = scanAndVerifySubnet(localPrefix);
-        if (verified.isEmpty() && !FALLBACK_SUBNET.equals(localPrefix)) {
-            verified = scanAndVerifySubnet(FALLBACK_SUBNET);
-        }
-
-        if (verified.size() == 1) {
-            String found = verified.get(0);
-            if (!found.equals(savedUrl)) {
-                prefs.edit().putString(KEY_SERVER_URL, found).apply();
-            }
-        }
-        return verified;
-    }
-
-    public static String getLocalSubnetPrefix() {
-        String fallbackPrefix = null;
-        try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            while (interfaces != null && interfaces.hasMoreElements()) {
-                NetworkInterface nif = interfaces.nextElement();
-                if (!nif.isUp() || nif.isLoopback()) continue;
-                String name = nif.getName() == null ? "" : nif.getName().toLowerCase(Locale.US);
-                if (name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("rmnet")
-                        || name.startsWith("ccmni") || name.startsWith("dummy")) {
-                    continue;
-                }
-                Enumeration<InetAddress> addrs = nif.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress addr = addrs.nextElement();
-                    if (addr instanceof Inet4Address && addr.isSiteLocalAddress()) {
-                        String host = addr.getHostAddress();
-                        if (host != null) {
-                            int lastDot = host.lastIndexOf('.');
-                            if (lastDot > 0) {
-                                String prefix = host.substring(0, lastDot + 1);
-                                if (name.startsWith("wlan") || name.startsWith("wifi")) {
-                                    return prefix;
-                                }
-                                if (fallbackPrefix == null) {
-                                    fallbackPrefix = prefix;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return fallbackPrefix;
-    }
-
-    public static List<String> scanAndVerifySubnet(String prefix) {
-        final List<String> openUrls = Collections.synchronizedList(new ArrayList<>());
-        ExecutorService pool = Executors.newFixedThreadPool(64);
-        for (int i = 1; i <= 254; i++) {
-            final String ip = prefix + i;
-            pool.submit(() -> {
-                try (Socket socket = new Socket()) {
-                    socket.connect(new InetSocketAddress(ip, SCAN_PORT), SOCKET_TIMEOUT_MS);
-                    openUrls.add("http://" + ip + ":" + SCAN_PORT + "/");
-                } catch (Exception ignored) {
-                }
-            });
-        }
-        pool.shutdown();
-        try {
-            pool.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
-        }
-
-        Collections.sort(openUrls);
-        List<String> verified = new ArrayList<>();
-        for (String candidate : openUrls) {
-            if (isMonitoringServer(candidate, VERIFY_TIMEOUT_MS)) {
-                verified.add(candidate);
-            }
-        }
-        return verified;
-    }
-
-    public static boolean isMonitoringServer(String baseUrl, int timeoutMs) {
-        HttpURLConnection conn = null;
-        try {
-            String normalized = normalizeBaseUrl(baseUrl);
-            if (normalized.isEmpty()) return false;
-            URL url = new URL(normalized + "api/files");
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(timeoutMs);
-            conn.setReadTimeout(timeoutMs);
-
-            if (conn.getResponseCode() != 200) return false;
-
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-            }
-            JSONObject json = new JSONObject(sb.toString());
-            return json.has("items") || json.has("current_path") || json.has("error");
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    public static String normalizeBaseUrl(String raw) {
-        if (raw == null) return "";
-        String u = raw.trim();
-        if (u.isEmpty()) return "";
-        if (!u.startsWith("http://") && !u.startsWith("https://")) {
-            u = "http://" + u;
-        }
-        if (!u.endsWith("/")) {
-            u = u + "/";
-        }
-        return u;
     }
 
     // ==================== УВЕДОМЛЕНИЯ О НОВЫХ СМЕНАХ ====================
@@ -1174,7 +730,7 @@ public class NewDayWorker extends Worker {
         if (serverUrl == null || serverUrl.trim().isEmpty()) return null;
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(normalizeBaseUrl(serverUrl) + "api/ui-config");
+            URL url = new URL(ServerDiscovery.normalizeBaseUrl(serverUrl) + "api/ui-config");
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(3500);
@@ -1209,7 +765,7 @@ public class NewDayWorker extends Worker {
             }
             if (uiObj == null && yandexToken != null && !yandexToken.trim().isEmpty()) {
                 try {
-                    String rawUi = downloadYandexStringOrThrow("app:/ui_config.json", yandexToken.trim());
+                    String rawUi = YandexDiskClient.downloadStringOrThrow("app:/ui_config.json", yandexToken.trim());
                     if (rawUi != null && !rawUi.trim().isEmpty()) {
                         uiObj = new JSONObject(rawUi);
                     }
@@ -1277,7 +833,6 @@ public class NewDayWorker extends Worker {
                 : "Срочное оповещение от администрации";
         long whenMs = tsMs > 0 ? tsMs : System.currentTimeMillis();
 
-        // Сохраняем в общую историю уведомлений
         try {
             String raw = prefs.getString(MainActivity.KEY_NOTIF_HISTORY, "[]");
             JSONArray existing = new JSONArray(raw != null ? raw : "[]");

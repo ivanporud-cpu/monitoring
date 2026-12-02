@@ -1,0 +1,353 @@
+/* Мобильная версия: запрет выделения текста при долгом нажатии (кроме полей ввода) */
+html.mobile-mode,
+html.mobile-mode *,
+html.mobile-mode *::before,
+html.mobile-mode *::after {
+    -webkit-user-select: none !important;
+    -moz-user-select: none !important;
+    -ms-user-select: none !important;
+    user-select: none !important;
+    -webkit-touch-callout: none !important;
+    -webkit-tap-highlight-color: transparent;
+}
+html.mobile-mode input,
+html.mobile-mode textarea,
+html.mobile-mode [contenteditable="true"] {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+}
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    body, body * {
+        -webkit-user-select: none !important;
+        user-select: none !important;
+        -webkit-touch-callout: none !important;
+        -webkit-tap-highlight-color: transparent;
+    }
+    input, textarea, [contenteditable="true"] {
+        -webkit-user-select: text !important;
+        user-select: text !important;
+        -webkit-touch-callout: default !important;
+    }
+}
+
+/* Скрытые инженерные настройки (открываются 6 тапами по версии приложения) */
+.dev-hidden-setting {
+    display: none !important;
+}
+#settingsModal.dev-unlocked .dev-hidden-setting {
+    display: block !important;
+}
+#appVersionText {
+    cursor: pointer;
+}
+
+/* Окно «Предложения» (обратная связь) */
+#feedbackModal {
+    z-index: 2600;
+}
+.feedback-textarea {
+    width: 100%;
+    min-height: 7.5rem;
+    padding: 0.65rem 0.75rem;
+    border: 0.125rem solid var(--border-input);
+    border-radius: 0.5rem;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.95rem;
+    resize: vertical;
+}
+.feedback-textarea:focus {
+    border-color: var(--color-info);
+    outline: none;
+}
+.feedback-status {
+    font-size: 0.82rem;
+    min-height: 1.2rem;
+    margin-top: 0.5rem;
+    color: var(--text-muted);
+}
+.feedback-status.is-success { color: var(--color-success); font-weight: bold; }
+.feedback-status.is-error { color: var(--color-danger); font-weight: bold; }
+
+/* Всплывающая плашка при свайпе между линиями */
+.swipe-toast {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(1rem);
+    z-index: 2900;
+    background: rgba(20, 28, 44, 0.92);
+    color: #ffffff;
+    border: 0.0625rem solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    padding: 0.55rem 1.15rem;
+    font-size: 0.9375rem;
+    font-weight: bold;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    white-space: nowrap;
+}
+.swipe-toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* Плавная анимация прокручивания (слайда) при перелистывании папок/линий */
+.line-swipe-viewport {
+    width: 100%;
+    overflow-x: hidden;
+    position: relative;
+}
+.line-swipe-stage {
+    width: 100%;
+    will-change: transform, opacity;
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+}
+.line-swipe-stage.animating {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.line-swipe-stage.slide-out {
+    transition: transform 0.17s cubic-bezier(0.4, 0, 1, 1), opacity 0.17s ease;
+}
+
+/* ==================== ФИКСИРОВАННЫЙ МАСШТАБ ОКНА НАСТРОЕК (НЕ ЗАВИСИТ ОТ scalePercent) ==================== */
+#settingsModal {
+    font-size: 16px !important;
+}
+#settingsModal .settings-content {
+    border-radius: 12px;
+    max-width: 700px;
+    font-size: 16px;
+}
+#settingsModal .settings-topbar {
+    gap: 8px;
+    padding: 14px 20px;
+    border-bottom-width: 2px;
+}
+#settingsModal .settings-topbar h2 {
+    font-size: 19px;
+}
+#settingsModal .settings-topbar-actions {
+    gap: 8px;
+}
+#settingsModal .settings-body {
+    padding: 18px 20px 24px;
+    font-size: 16px;
+}
+#settingsModal .settings-section-title {
+    font-size: 13px;
+    margin: 20px 0 12px 0;
+    padding-bottom: 6px;
+    border-bottom-width: 1px;
+}
+#settingsModal .settings-section-title:first-child {
+    margin-top: 0;
+}
+#settingsModal .settings-group {
+    margin-bottom: 18px;
+}
+#settingsModal .settings-group label {
+    margin-bottom: 5px;
+    font-size: 15px;
+}
+#settingsModal .settings-group input[type="number"],
+#settingsModal .settings-group input[type="text"],
+#settingsModal .settings-group input[type="password"] {
+    padding: 10px;
+    border-width: 2px;
+    border-radius: 6px;
+    font-size: 15px;
+}
+#settingsModal .settings-group .hint {
+    font-size: 12px;
+    margin-top: 5px;
+}
+#settingsModal .settings-group .hint code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 11px;
+}
+#settingsModal .settings-group .checkbox-group {
+    gap: 10px;
+}
+#settingsModal .settings-group .checkbox-group input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+#settingsModal .scale-control {
+    gap: 8px;
+}
+#settingsModal .scale-control input[type="number"] {
+    width: 80px;
+    padding: 8px;
+    font-size: 16px;
+}
+#settingsModal .scale-control .btn-sm {
+    padding: 6px 12px !important;
+    font-size: 18px !important;
+}
+#settingsModal .settings-line-card {
+    border-width: 2px;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+#settingsModal .settings-line-head {
+    gap: 8px;
+    margin-bottom: 7px;
+}
+#settingsModal .settings-line-folder-row {
+    gap: 8px;
+    margin-top: 7px;
+}
+#settingsModal .settings-line-folder-row .folder-path {
+    min-width: 160px;
+}
+#settingsModal .folder-path {
+    font-size: 12px;
+    margin-top: 4px;
+}
+#settingsModal .active-label {
+    font-size: 12px;
+}
+#settingsModal .btn {
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 15px;
+    margin: 4px;
+}
+#settingsModal .btn-sm {
+    padding: 8px 12px !important;
+    font-size: 14px !important;
+    margin: 2px !important;
+}
+#settingsModal .btn-xs {
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+    margin: 2px !important;
+}
+@media (max-width: 768px) {
+    #settingsModal .settings-content {
+        width: 96%;
+        margin: 2% auto;
+        max-height: 94vh;
+    }
+    #settingsModal .settings-body {
+        padding: 16px;
+    }
+    #settingsModal .scale-control input[type="number"] {
+        width: 70px;
+    }
+}
+
+/* ==================== РЕЖИМ ANDROID TV (УПРАВЛЕНИЕ ПУЛЬТОМ) ==================== */
+html.tv-mode .container {
+    max-width: 100%;
+}
+html.tv-mode .brand-logo-wrap {
+    width: 13.1rem;
+    height: 13.1rem;
+    padding: 0.58rem;
+}
+html.tv-mode .header-inner {
+    min-height: 13.3rem;
+}
+html.tv-mode .tv-focus {
+    outline: 3px solid #FEC035 !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 5px rgba(254, 192, 53, 0.34), 0 8px 22px rgba(0, 0, 0, 0.32) !important;
+    position: relative;
+    z-index: 30;
+}
+html.tv-mode .brand-logo-wrap.tv-focus {
+    border-radius: 50% !important;
+    outline-offset: 4px !important;
+}
+html.tv-mode .date-block {
+    transition: none !important;
+}
+html.tv-mode .date-block.tv-focus {
+    transform: none !important;
+}
+html.tv-mode .theme-toggle.tv-focus,
+html.tv-mode .btn.tv-focus,
+html.tv-mode .chart-control-btn.tv-focus {
+    transform: scale(1.06);
+}
+html.tv-mode .emp-auth-field input.tv-focus,
+html.tv-mode .emp-auth-btn-main.tv-focus,
+html.tv-mode .emp-auth-actions button.tv-focus {
+    outline: 3px solid #FEC035 !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 5px rgba(254, 192, 53, 0.34) !important;
+}
+html.tv-mode .checkbox-group.tv-focus {
+    background: rgba(254, 192, 53, 0.14);
+    border-radius: 8px;
+    padding: 4px 6px;
+}
+.tv-remote-hint {
+    display: none;
+    position: fixed;
+    right: 16px;
+    bottom: 12px;
+    z-index: 2800;
+    background: rgba(18, 24, 38, 0.88);
+    color: #eef3fb;
+    border: 1px solid rgba(254, 192, 53, 0.45);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+}
+html.tv-mode .tv-remote-hint {
+    display: block;
+}
+html.tv-mode .tv-remote-hint.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+.tv-rot-btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+.tv-rot-btn {
+    flex: 1 1 130px;
+    background: var(--bg-muted);
+    color: var(--text-primary);
+    border: 1px solid var(--border-input);
+    font-weight: 700;
+}
+.tv-rot-btn.active {
+    background: #2563eb !important;
+    color: #ffffff !important;
+    border-color: #38bdf8 !important;
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+}
+html.tv-mode.tv-portrait .brand-logo-wrap {
+    width: 8.5rem;
+    height: 8.5rem;
+    padding: 0.4rem;
+}
+html.tv-mode.tv-portrait .header-inner {
+    min-height: 8.8rem;
+}
+html.tv-mode.tv-portrait .blocks-grid {
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)) !important;
+    gap: 0.9rem;
+}
+
