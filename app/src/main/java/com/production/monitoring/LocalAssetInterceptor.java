@@ -49,7 +49,9 @@ public final class LocalAssetInterceptor {
 
             Map<String, String> headers = new HashMap<>();
             headers.put("Access-Control-Allow-Origin", "*");
-            headers.put("Cache-Control", "no-cache");
+            headers.put("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+            headers.put("Pragma", "no-cache");
+            headers.put("Expires", "0");
 
             return new WebResourceResponse(mime, encoding, 200, "OK", headers, is);
         } catch (Exception ignored) {

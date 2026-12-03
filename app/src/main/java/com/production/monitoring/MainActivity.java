@@ -154,6 +154,14 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(startBgColor);
         applySystemBarsTheme(startDark);
         configureWebViewSettings(webView);
+        int curAppBuild = appUpdater.getCurrentVersionCode();
+        if (prefs.getInt("last_webview_cache_ver", -1) != curAppBuild) {
+            try {
+                webView.clearCache(true);
+            } catch (Exception ignored) {
+            }
+            prefs.edit().putInt("last_webview_cache_ver", curAppBuild).apply();
+        }
         if (isAndroidTvDevice) {
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);

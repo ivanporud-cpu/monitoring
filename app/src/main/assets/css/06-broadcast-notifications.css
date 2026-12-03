@@ -58,9 +58,7 @@
     display: none;
 }
 .broadcast-banner-meta {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-top: 0.2rem;
+    display: none !important;
 }
 .broadcast-banner-media {
     display: none;
