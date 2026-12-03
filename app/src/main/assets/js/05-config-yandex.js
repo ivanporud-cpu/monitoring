@@ -410,7 +410,7 @@ function showFeedbackModal() {
     }
     setFeedbackStatus('Сообщение будет отправлено разработчику', '');
     const msgInp = document.getElementById('feedbackMessageInput');
-    if (msgInp) setTimeout(() => msgInp.focus(), 60);
+    if (msgInp && !(typeof isTvMode === 'function' && isTvMode())) setTimeout(() => msgInp.focus(), 60);
 }
 
 function hideFeedbackModal() {

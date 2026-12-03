@@ -165,7 +165,7 @@ function showDevPinModal() {
     if (err) err.textContent = '';
     if (m) m.style.display = 'block';
     if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
-    if (inp) setTimeout(() => inp.focus(), 60);
+    if (inp && !(typeof isTvMode === 'function' && isTvMode())) setTimeout(() => inp.focus(), 60);
 }
 
 function hideDevPinModal() {

@@ -9,7 +9,7 @@ function showGlobalSearchModal() {
     updateBodyScrollLock();
     const inp = document.getElementById('globalOrderSearchInput');
     if (inp) {
-        setTimeout(() => inp.focus(), 60);
+        if (!isTvMode()) setTimeout(() => inp.focus(), 60);
         runGlobalOrderSearch(inp.value);
     }
 }
@@ -295,7 +295,7 @@ function showBarcodeGenModal() {
         orderInp.value = searchVal;
     }
     updateGlobalBarcodeGenerator();
-    if (orderInp) setTimeout(() => orderInp.focus(), 60);
+    if (orderInp && !isTvMode()) setTimeout(() => orderInp.focus(), 60);
 }
 
 function hideBarcodeGenModal() {
@@ -479,8 +479,7 @@ function scrollToTodayOrTomorrowBlock() {
     const rect = targetBlock.getBoundingClientRect();
     const bottomMargin = 20;
     const scrollToY = rect.bottom + window.pageYOffset - window.innerHeight + bottomMargin;
-    const scrollBehavior = (typeof isTvMode === 'function' && isTvMode()) ? 'auto' : 'smooth';
-    window.scrollTo({ top: Math.max(0, scrollToY), behavior: scrollBehavior });
+    window.scrollTo({ top: Math.max(0, scrollToY), behavior: 'smooth' });
 }
 
 // Ручное обновление активной линии (сразу, без ожидания таймера)

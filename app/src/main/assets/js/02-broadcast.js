@@ -253,6 +253,7 @@ let broadcastScheduleTickerStarted = false;
 let broadcastLastScrolledWindowId = '';
 let broadcastWasVisiblePrev = false;
 let broadcastLastRenderSig = '';
+let broadcastPendingCenterOnMediaLoad = false;
 
 function isBroadcastBannerVisibleNow() {
     const inlineEl = document.getElementById('broadcastBanner');
@@ -522,6 +523,13 @@ function showCurrentBroadcastSlide(myGen) {
             if (myGen === broadcastSessionGen && box) {
                 box.style.minHeight = '';
                 fitBroadcastBannerMediaToViewport();
+                if (broadcastPendingCenterOnMediaLoad && box.id === 'broadcastBannerMedia' && !isAnyModalOpen()) {
+                    broadcastPendingCenterOnMediaLoad = false;
+                    const inlineElNow = document.getElementById('broadcastBanner');
+                    if (inlineElNow && inlineElNow.classList.contains('visible')) {
+                        scrollToInlineBroadcastBanner(inlineElNow, true);
+                    }
+                }
             }
         });
     };
@@ -754,13 +762,15 @@ function dismissActiveTvBroadcastOverlay() {
     return true;
 }
 
-function scrollToInlineBroadcastBanner(inlineEl) {
+function scrollToInlineBroadcastBanner(inlineEl, smooth = true) {
     if (!inlineEl) return;
     try {
         const r = inlineEl.getBoundingClientRect();
+        const vh = window.innerHeight || document.documentElement.clientHeight || 800;
         const curY = window.pageYOffset || document.documentElement.scrollTop || 0;
-        const topTarget = Math.max(0, Math.round(curY + r.top - 10));
-        window.scrollTo(0, topTarget);
+        const centerDocY = curY + r.top + (r.height / 2);
+        const targetY = Math.max(0, Math.round(centerDocY - (vh / 2)));
+        window.scrollTo({ top: targetY, behavior: smooth ? 'smooth' : 'auto' });
     } catch (e) {
         try { window.scrollTo(0, 0); } catch (e2) {}
     }
@@ -803,7 +813,9 @@ function renderBroadcastBanner() {
         const wasVisible = broadcastWasVisiblePrev;
         broadcastWasVisiblePrev = false;
         broadcastLastRenderSig = '';
-        document.documentElement.classList.remove('tv-broadcast-active');
+        broadcastLastScrolledWindowId = '';
+        broadcastPendingCenterOnMediaLoad = false;
+        document.documentElement.classList.remove('tv-broadcast-active', 'inline-broadcast-active');
         inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         if (broadcastRunKey) stopBroadcastMedia(true);
@@ -836,6 +848,8 @@ function renderBroadcastBanner() {
     broadcastLastRenderSig = renderSig;
 
     if (useTvFullscreen && tvOverlay && tvStage) {
+        broadcastPendingCenterOnMediaLoad = false;
+        document.documentElement.classList.remove('inline-broadcast-active');
         document.documentElement.classList.add('tv-broadcast-active');
         inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         tvOverlay.classList.remove('style-info', 'style-warning', 'style-urgent');
@@ -870,6 +884,7 @@ function renderBroadcastBanner() {
         }
     } else {
         document.documentElement.classList.remove('tv-broadcast-active');
+        document.documentElement.classList.add('inline-broadcast-active');
         if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.remove('style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.add('visible', 'style-' + style);
@@ -888,19 +903,18 @@ function renderBroadcastBanner() {
 
         fitBroadcastBannerMediaToViewport();
 
-        // Концентрация на медиа ТОЛЬКО в момент включения (если страница была промотана вниз),
-        // далее пользователь может свободно листать плитки
+        // Концентрация на баннере по центру экрана в момент появления;
+        // при переключении линий скролл не дёргается, пока баннер активен
         if (justActivated) {
             broadcastLastScrolledWindowId = win.windowId || 'always';
+            broadcastPendingCenterOnMediaLoad = media.length > 0;
             if (!isAnyModalOpen()) {
-                const curScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
-                const r = inlineEl.getBoundingClientRect();
-                if (curScrollY > 24 || r.top < 0 || r.bottom > (window.innerHeight || 800)) {
-                    setTimeout(() => {
+                setTimeout(() => {
+                    if (inlineEl.classList.contains('visible') && !isAnyModalOpen()) {
                         fitBroadcastBannerMediaToViewport();
-                        scrollToInlineBroadcastBanner(inlineEl);
-                    }, 90);
-                }
+                        scrollToInlineBroadcastBanner(inlineEl, true);
+                    }
+                }, 90);
             }
         }
 

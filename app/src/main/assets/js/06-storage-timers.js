@@ -1068,7 +1068,7 @@ function switchToFolderByOffset(step, isManualSwipe) {
 // Плавная анимация ухода текущей папки в сторону и выезда новой с противоположной стороны
 function animateLineSwitch(step, isManualSwipe) {
     const configured = getConfiguredIndexes();
-    if (configured.length <= 1 || (typeof isTvMode === 'function' && isTvMode())) {
+    if (configured.length <= 1) {
         switchToFolderByOffset(step, isManualSwipe);
         return;
     }

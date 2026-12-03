@@ -436,3 +436,7 @@
     align-items: center;
 }
 
+/* Запас снизу при активной плашке оповещения: позволяет точно центрировать баннер и не дёргать скролл при смене линий */
+html.inline-broadcast-active #mainContainer {
+    padding-bottom: 48vh;
+}

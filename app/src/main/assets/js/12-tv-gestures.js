@@ -183,23 +183,35 @@ function setupTouchGestures() {
 
 
 // ==================== ANDROID TV: НАВИГАЦИЯ ПУЛЬТОМ (D-PAD) ====================
+const TV_FOCUS_IDLE_MS = 3000;
 const tvNav = {
     currentEl: null,
     lastScopeId: 'main',
     savedFocusByScope: new Map(),
     syncTimer: null,
-    hintTimer: null
+    hintTimer: null,
+    focusHideTimer: null
 };
+
+function tvShowFocusRingTemporarily() {
+    if (!isTvMode()) return;
+    document.documentElement.classList.remove('tv-focus-idle');
+    clearTimeout(tvNav.focusHideTimer);
+    tvNav.focusHideTimer = setTimeout(() => {
+        document.documentElement.classList.add('tv-focus-idle');
+    }, TV_FOCUS_IDLE_MS);
+}
 
 function showTvRemoteHintTemporarily() {
     if (!isTvMode()) return;
+    tvShowFocusRingTemporarily();
     const hint = document.getElementById('tvRemoteHint');
     if (!hint) return;
     hint.classList.add('is-visible');
     clearTimeout(tvNav.hintTimer);
     tvNav.hintTimer = setTimeout(() => {
         hint.classList.remove('is-visible');
-    }, 5000);
+    }, TV_FOCUS_IDLE_MS);
 }
 
 function tvGetActiveScope() {
@@ -448,6 +460,44 @@ function tvActivateElement(el) {
     }
     const tag = (el.tagName || '').toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (isTvMode() && window.AndroidApp && typeof window.AndroidApp.openTvTextInput === 'function') {
+            let labelTxt = '';
+            if (el.id) {
+                const lbl = document.querySelector('label[for="' + el.id + '"]');
+                if (lbl && lbl.textContent) labelTxt = lbl.textContent.trim();
+            }
+            if (!labelTxt) labelTxt = el.getAttribute('aria-label') || el.placeholder || 'Ввод текста';
+            const inputType = (el.type || (el.getAttribute('inputmode') === 'numeric' ? 'number' : 'text')).toLowerCase();
+            const isMultiline = (tag === 'TEXTAREA');
+            const cbId = 'tv_inp_' + (++androidAsyncSeq) + '_' + Date.now();
+            androidAsyncCallbacks.set(cbId, {
+                resolve: (val) => {
+                    el.value = String(val !== undefined && val !== null ? val : '');
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    tvShowFocusRingTemporarily();
+                    if (el.id === 'devPinInput' && el.value.trim().length > 0 && typeof submitDevPinCheck === 'function') {
+                        submitDevPinCheck();
+                    }
+                },
+                reject: () => {
+                    tvShowFocusRingTemporarily();
+                }
+            });
+            try {
+                window.AndroidApp.openTvTextInput(
+                    labelTxt,
+                    String(el.value || ''),
+                    inputType,
+                    String(el.placeholder || ''),
+                    isMultiline,
+                    cbId
+                );
+                return;
+            } catch (e) {
+                androidAsyncCallbacks.delete(cbId);
+            }
+        }
         el.focus();
         try { el.click(); } catch (e) {}
         if (typeof el.setSelectionRange === 'function') {
@@ -554,7 +604,8 @@ function handleTvRemoteAction(action) {
                         const pick = (action === 'right')
                             ? newBlocks[0]
                             : newBlocks[Math.min(newBlocks.length - 1, edgeColIdx)];
-                        tvSetFocus(pick || newBlocks[0], true);
+                        const bcVis = (typeof isBroadcastBannerVisibleNow === 'function') && isBroadcastBannerVisibleNow();
+                        tvSetFocus(pick || newBlocks[0], !bcVis);
                     }
                 });
             }

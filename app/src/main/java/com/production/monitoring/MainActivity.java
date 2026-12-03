@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -854,6 +855,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void openTvTextInput(
+                final String title,
+                final String currentValue,
+                final String inputType,
+                final String placeholder,
+                final boolean multiline,
+                final String callbackId
+        ) {
+            showNativeTvTextInputDialog(title, currentValue, inputType, placeholder, multiline, callbackId);
+        }
+
+        @JavascriptInterface
         public String getServerUrl() {
             return ServerDiscovery.displayUrl(prefs.getString(KEY_SERVER_URL, ""));
         }
@@ -1120,22 +1133,150 @@ public class MainActivity extends Activity {
 
     // ==================== КЛАВИАТУРА, ПУЛЬТ ANDROID TV И ПОВОРОТ ЭКРАНА ====================
 
+    private void showNativeTvTextInputDialog(
+            final String title,
+            final String currentValue,
+            final String inputType,
+            final String placeholder,
+            final boolean multiline,
+            final String callbackId
+    ) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                dispatchAsyncCallback(callbackId, false, "cancelled");
+                return;
+            }
+            final AtomicBoolean completed = new AtomicBoolean(false);
+            LinearLayout layout = new LinearLayout(MainActivity.this);
+            layout.setOrientation(LinearLayout.VERTICAL);
+            int pad = (int) (20 * getResources().getDisplayMetrics().density);
+            layout.setPadding(pad, pad / 2, pad, pad / 4);
+
+            final EditText edit = new EditText(MainActivity.this);
+            String normType = (inputType != null) ? inputType.trim().toLowerCase(Locale.ROOT) : "text";
+            if (multiline) {
+                edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                edit.setMinLines(3);
+                edit.setMaxLines(6);
+                edit.setSingleLine(false);
+            } else if ("password".equals(normType)) {
+                edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                edit.setSingleLine(true);
+                edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            } else if ("number".equals(normType) || "tel".equals(normType)) {
+                edit.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                edit.setSingleLine(true);
+                edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            } else if ("url".equals(normType)) {
+                edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                edit.setSingleLine(true);
+                edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            } else {
+                edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                edit.setSingleLine(true);
+                edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            }
+            if (placeholder != null && !placeholder.trim().isEmpty()) {
+                edit.setHint(placeholder.trim());
+            }
+            String initial = (currentValue != null) ? currentValue : "";
+            edit.setText(initial);
+            edit.setSelection(initial.length());
+            edit.setFocusable(true);
+            edit.setFocusableInTouchMode(true);
+            layout.addView(edit);
+
+            String dialogTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : "Ввод текста";
+
+            final AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(dialogTitle)
+                    .setView(layout)
+                    .setPositiveButton("Готово", (d, w) -> {
+                        if (completed.compareAndSet(false, true)) {
+                            dispatchAsyncCallback(callbackId, true, edit.getText().toString());
+                        }
+                    })
+                    .setNeutralButton("Очистить", (d, w) -> {
+                        if (completed.compareAndSet(false, true)) {
+                            dispatchAsyncCallback(callbackId, true, "");
+                        }
+                    })
+                    .setNegativeButton("Отмена", (d, w) -> {
+                        if (completed.compareAndSet(false, true)) {
+                            dispatchAsyncCallback(callbackId, false, "cancelled");
+                        }
+                    })
+                    .create();
+
+            if (!multiline) {
+                edit.setOnEditorActionListener((v, actionId, ev) -> {
+                    if (actionId == EditorInfo.IME_ACTION_DONE
+                            || actionId == EditorInfo.IME_ACTION_GO
+                            || actionId == EditorInfo.IME_ACTION_SEARCH
+                            || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_DOWN)) {
+                        if (completed.compareAndSet(false, true)) {
+                            dispatchAsyncCallback(callbackId, true, edit.getText().toString());
+                        }
+                        try { dialog.dismiss(); } catch (Exception ignored) {}
+                        return true;
+                    }
+                    return false;
+                });
+            }
+
+            dialog.setOnCancelListener(d -> {
+                if (completed.compareAndSet(false, true)) {
+                    dispatchAsyncCallback(callbackId, false, "cancelled");
+                }
+            });
+
+            dialog.setOnDismissListener(d -> {
+                if (completed.compareAndSet(false, true)) {
+                    dispatchAsyncCallback(callbackId, false, "cancelled");
+                }
+                if (webView != null) {
+                    webView.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed() && webView != null) {
+                            webView.requestFocus();
+                        }
+                    }, 80);
+                }
+            });
+
+            dialog.setOnShowListener(d -> {
+                edit.requestFocus();
+                edit.setSelection(edit.getText().length());
+                edit.postDelayed(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                }, 100);
+            });
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            }
+            dialog.show();
+        });
+    }
+
     private void showSoftKeyboardForView(final WebView target) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed() || target == null) return;
             target.setFocusable(true);
             target.setFocusableInTouchMode(true);
-            target.requestFocus();
+            if (!target.hasFocus()) {
+                target.requestFocus();
+            }
             target.postDelayed(() -> {
                 if (isFinishing() || isDestroyed() || target == null) return;
-                target.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) {
-                    if (!imm.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)) {
-                        imm.showSoftInput(target, InputMethodManager.SHOW_FORCED);
-                    }
+                    imm.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT);
                 }
-            }, 60);
+            }, 120);
         });
     }
 

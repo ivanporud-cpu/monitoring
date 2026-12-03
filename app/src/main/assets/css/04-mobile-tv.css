@@ -368,8 +368,6 @@ html.tv-mode .blocks-grid {
 }
 html.tv-mode .date-block {
     contain: layout style paint;
-    content-visibility: auto;
-    contain-intrinsic-size: 20rem 14.5rem;
     box-shadow: none !important;
     border: 1px solid var(--border-soft);
     transition: none !important;
@@ -378,10 +376,17 @@ html.tv-mode .date-block:hover {
     transform: none !important;
     box-shadow: none !important;
 }
-html.tv-mode .line-swipe-stage {
-    will-change: auto !important;
-    transition: none !important;
-    transform: none !important;
+/* Скрытие рамки выделения пульта после 3 секунд бездействия */
+html.tv-mode.tv-focus-idle .tv-focus,
+html.tv-mode.tv-focus-idle .brand-logo-wrap.tv-focus,
+html.tv-mode.tv-focus-idle .emp-auth-field input.tv-focus,
+html.tv-mode.tv-focus-idle .emp-auth-btn-main.tv-focus,
+html.tv-mode.tv-focus-idle .emp-auth-actions button.tv-focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+html.tv-mode.tv-focus-idle .checkbox-group.tv-focus {
+    background: transparent !important;
 }
 html.tv-mode .brand-logo-wrap,
 html.tv-mode .header-actions .theme-toggle,
