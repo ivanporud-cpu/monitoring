@@ -853,11 +853,18 @@ function renderBroadcastBanner() {
         if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.remove('style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.add('visible', 'style-' + style);
+        const bodyEl = inlineEl.querySelector('.broadcast-banner-body');
         if (textEl) {
             textEl.textContent = msg;
             textEl.style.fontSize = (targetCfg.font_size || (tvNow ? 28 : 15)) + 'px';
         }
-        if (metaEl) metaEl.textContent = bc.updated_at ? ('Оповещение • ' + bc.updated_at) : 'Оповещение администрации';
+        if (metaEl) {
+            metaEl.textContent = '';
+            metaEl.style.display = 'none';
+        }
+        if (bodyEl) {
+            bodyEl.style.display = msg ? '' : 'none';
+        }
 
         fitBroadcastBannerMediaToViewport();
 
