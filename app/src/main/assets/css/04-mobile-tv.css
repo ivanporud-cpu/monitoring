@@ -351,3 +351,74 @@ html.tv-mode.tv-portrait .blocks-grid {
     gap: 0.9rem;
 }
 
+/* ==================== ОБЛЕГЧЁННЫЙ РЕЖИМ ANDROID TV (ЦЕХОВОЙ БАННЕР) ==================== */
+html.tv-mode body {
+    background-attachment: scroll !important;
+    background-image: none !important;
+    transition: none !important;
+}
+html.tv-mode[data-theme="dark"] body {
+    background: #0f1626 !important;
+}
+html.tv-mode[data-theme="light"] body {
+    background: #F2F2F2 !important;
+}
+html.tv-mode .blocks-grid {
+    contain: layout style;
+}
+html.tv-mode .date-block {
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: 20rem 14.5rem;
+    box-shadow: none !important;
+    border: 1px solid var(--border-soft);
+    transition: none !important;
+}
+html.tv-mode .date-block:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+html.tv-mode .line-swipe-stage {
+    will-change: auto !important;
+    transition: none !important;
+    transform: none !important;
+}
+html.tv-mode .brand-logo-wrap,
+html.tv-mode .header-actions .theme-toggle,
+html.tv-mode .header-actions-right .theme-toggle,
+html.tv-mode .status-message,
+html.tv-mode .broadcast-banner,
+html.tv-mode .header-holiday-ribbon,
+html.tv-mode .auto-scan-info,
+html.tv-mode .modal-content,
+html.tv-mode .settings-content {
+    box-shadow: none !important;
+    transition: none !important;
+}
+html.tv-mode .tv-focus {
+    outline: 3px solid #FEC035 !important;
+    outline-offset: 2px !important;
+    box-shadow: none !important;
+    position: relative;
+    z-index: 30;
+}
+html.tv-mode .theme-toggle.tv-focus,
+html.tv-mode .btn.tv-focus,
+html.tv-mode .chart-control-btn.tv-focus {
+    transform: none !important;
+}
+/* Отключаем фоновые бесконечные SVG/CSS-анимации внутри логотипа на ТВ (картинка остаётся чёткой, CPU = 0%) */
+html.tv-mode .brand-logo-wrap *,
+html.tv-mode .holiday-stage-back *,
+html.tv-mode .holiday-stage-front *,
+html.tv-mode .broadcast-banner {
+    animation: none !important;
+    transition: none !important;
+}
+html.tv-mode .brand-logo-wrap .wx-layer {
+    transition: none !important;
+}
+/* Во время полноэкранного оповещения ТВ скрываем сетку плиток под оверлеем, чтобы GPU не перерисовывал их */
+html.tv-mode.tv-broadcast-active #mainContainer > *:not(#tvBroadcastOverlay) {
+    visibility: hidden !important;
+}

@@ -84,6 +84,7 @@ function resolveHolidayAutoClient(themeId) {
 }
 
 function ensureNySnowFlakes() {
+    if (typeof isTvMode === 'function' && isTvMode()) return;
     const layer = document.getElementById('nySnowLayer');
     if (!layer || layer.dataset.built === '1') return;
     layer.dataset.built = '1';
@@ -103,6 +104,7 @@ function ensureNySnowFlakes() {
 }
 
 function ensureHolidayParticles(effId) {
+    if (typeof isTvMode === 'function' && isTvMode()) return;
     const layer = document.getElementById('holidayParticlesLayer');
     if (!layer) return;
     const meta = RU_HOLIDAY_THEMES[effId] || RU_HOLIDAY_THEMES.none;
@@ -156,6 +158,9 @@ function applyHolidayThemeClient(rawThemeId) {
 
     const brandSvg = document.getElementById('headerBrandSvg');
     if (brandSvg) brandSvg.style.transform = '';
+    if (typeof setStaticHolidayLogoPoseForTv === 'function') {
+        setStaticHolidayLogoPoseForTv(eff);
+    }
     const ribbon = document.getElementById('headerHolidayRibbon');
     const meta = RU_HOLIDAY_THEMES[eff] || RU_HOLIDAY_THEMES.none;
     if (ribbon) {

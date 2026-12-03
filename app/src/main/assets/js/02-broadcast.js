@@ -252,6 +252,7 @@ let broadcastLastCleanupKey = '';
 let broadcastScheduleTickerStarted = false;
 let broadcastLastScrolledWindowId = '';
 let broadcastWasVisiblePrev = false;
+let broadcastLastRenderSig = '';
 
 function isBroadcastBannerVisibleNow() {
     const inlineEl = document.getElementById('broadcastBanner');
@@ -745,6 +746,8 @@ function dismissActiveTvBroadcastOverlay() {
     if (!ov || !ov.classList.contains('visible')) return false;
     broadcastDismissedWindowId = broadcastLastWindowId || 'always';
     ov.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
+    document.documentElement.classList.remove('tv-broadcast-active');
+    broadcastLastRenderSig = '';
     stopBroadcastMedia(true);
     broadcastWasVisiblePrev = false;
     if (autoScrollTiles) scheduleAutoScrollToPriorityBlock(250);
@@ -799,6 +802,8 @@ function renderBroadcastBanner() {
     if (!shouldShow) {
         const wasVisible = broadcastWasVisiblePrev;
         broadcastWasVisiblePrev = false;
+        broadcastLastRenderSig = '';
+        document.documentElement.classList.remove('tv-broadcast-active');
         inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         if (broadcastRunKey) stopBroadcastMedia(true);
@@ -817,7 +822,21 @@ function renderBroadcastBanner() {
     const justActivated = !broadcastWasVisiblePrev || (win.windowId && win.windowId !== broadcastLastScrolledWindowId);
     broadcastWasVisiblePrev = true;
 
+    const renderSig = [
+        useTvFullscreen ? 'tvfs' : 'inline',
+        style,
+        targetCfg.font_size || 0,
+        msg,
+        broadcastPlaylistKeyOf(media),
+        win.windowId || ''
+    ].join('||');
+    if (tvNow && !justActivated && renderSig === broadcastLastRenderSig && broadcastRunKey) {
+        return;
+    }
+    broadcastLastRenderSig = renderSig;
+
     if (useTvFullscreen && tvOverlay && tvStage) {
+        document.documentElement.classList.add('tv-broadcast-active');
         inlineEl.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         tvOverlay.classList.remove('style-info', 'style-warning', 'style-urgent');
         tvOverlay.classList.add('visible', 'style-' + style);
@@ -850,6 +869,7 @@ function renderBroadcastBanner() {
             broadcastRunKey = 'tvfs_text|' + msg;
         }
     } else {
+        document.documentElement.classList.remove('tv-broadcast-active');
         if (tvOverlay) tvOverlay.classList.remove('visible', 'style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.remove('style-info', 'style-warning', 'style-urgent');
         inlineEl.classList.add('visible', 'style-' + style);
@@ -896,9 +916,10 @@ function renderBroadcastBanner() {
 
     if (!broadcastScheduleTickerStarted) {
         broadcastScheduleTickerStarted = true;
+        const tickMs = ((typeof isTvMode === 'function') && isTvMode()) ? 5000 : 3000;
         setInterval(() => {
             if (!document.hidden) renderBroadcastBanner();
-        }, 3000);
+        }, tickMs);
     }
 }
 

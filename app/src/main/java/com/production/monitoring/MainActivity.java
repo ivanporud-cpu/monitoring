@@ -119,6 +119,9 @@ public class MainActivity extends Activity {
 
         Window window = getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        if (isAndroidTvDevice) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
 
         if (!prefs.contains(NewDayWorker.KEY_YANDEX_TOKEN)) {
             prefs.edit()
@@ -165,6 +168,7 @@ public class MainActivity extends Activity {
         if (isAndroidTvDevice) {
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
         rootContainer.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -264,8 +268,9 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
-        s.setSupportZoom(true);
-        s.setBuiltInZoomControls(true);
+        boolean enableZoom = !(isAndroidTvDevice && wv == webView);
+        s.setSupportZoom(enableZoom);
+        s.setBuiltInZoomControls(enableZoom);
         s.setDisplayZoomControls(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -382,15 +387,45 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void destroyVisualizerWebViewIfUnused() {
+        if (visualizerWebView != null) {
+            try {
+                visualizerWebView.stopLoading();
+                visualizerWebView.loadUrl("about:blank");
+                if (rootContainer != null) {
+                    rootContainer.removeView(visualizerWebView);
+                }
+                visualizerWebView.destroy();
+            } catch (Exception ignored) {
+            }
+            visualizerWebView = null;
+            visualizerPageReady = false;
+        }
+        cachedVisualizerHtml = null;
+    }
+
     private void hideVisualizerOverlay() {
         runOnUiThread(() -> {
             if (visualizerWebView != null) {
-                visualizerWebView.setVisibility(View.GONE);
+                if (isAndroidTvDevice) {
+                    // На Android TV освобождаем RAM второго Chromium WebView сразу после закрытия чертежа
+                    destroyVisualizerWebViewIfUnused();
+                } else {
+                    visualizerWebView.setVisibility(View.GONE);
+                }
             }
             if (isAndroidTvDevice && webView != null) {
                 webView.requestFocus();
             }
         });
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (isAndroidTvDevice && visualizerWebView != null && visualizerWebView.getVisibility() != View.VISIBLE) {
+            destroyVisualizerWebViewIfUnused();
+        }
     }
 
     private class VisualizerBridge {

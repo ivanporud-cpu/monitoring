@@ -367,7 +367,7 @@ function initializeApp() {
             });
         }
     }
-    setupTouchGestures();
+    if (!isTvMode()) setupTouchGestures();
     const autoSwCheckboxEl = document.getElementById('autoSwitchEnabledCheckbox');
     if (autoSwCheckboxEl) {
         autoSwCheckboxEl.addEventListener('change', updateSwitchIntervalState);
@@ -486,7 +486,7 @@ function initializeApp() {
     syncNativeNotificationHistory();
     updateNotificationsBellBadge();
     setTimeout(maybeShowFirstLaunchOnboarding, 900);
-    setInterval(fetchServerUiConfig, 10000);
+    setInterval(fetchServerUiConfig, isTvMode() ? 15000 : 10000);
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden) {
             fetchServerUiConfig();
@@ -584,6 +584,9 @@ function initializeApp() {
 
         showChart = document.getElementById('showChartCheckbox').checked;
         applyChartVisibility();
+        if (showChart && currentBlocks && currentBlocks.length > 0) {
+            prepareChartDataFromBlocks(currentBlocks);
+        }
 
         const autoScrollCbSave = document.getElementById('autoScrollTilesCheckbox');
         if (autoScrollCbSave) autoScrollTiles = autoScrollCbSave.checked;

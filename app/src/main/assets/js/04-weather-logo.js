@@ -520,6 +520,7 @@ function applySashMatrix(el, hx, hy, deg, isLeft) {
 }
 
 function spawnBrandTapSparks(cx, cy) {
+    if (typeof isTvMode === 'function' && isTvMode()) return;
     const palette = newYearActive
         ? ['#FFD700', '#FF4D4D', '#2ECC71', '#56CCF2', '#FFFFFF']
         : (saratovWeather.timeOfDay === 'night'
@@ -804,6 +805,31 @@ function updateHolidayLogoAnimations(nowMs, tSec) {
     }
 }
 
+function setStaticHolidayLogoPoseForTv(effId) {
+    if (typeof isTvMode !== 'function' || !isTvMode()) return;
+    const hol = effId || currentHolidayEffective || 'none';
+    const brandSvg = document.getElementById('headerBrandSvg');
+    if (hol === 'moving') {
+        const trolley = document.getElementById('mvTrolley');
+        const cable = document.getElementById('mvCable');
+        const hook = document.getElementById('mvHook');
+        const sling = document.getElementById('mvSling');
+        const flapL = document.getElementById('mvFlapLeft');
+        const flapR = document.getElementById('mvFlapRight');
+        const tape = document.getElementById('mvTape');
+        if (trolley) trolley.setAttribute('transform', 'translate(80, 0)');
+        if (cable) { cable.setAttribute('x1', '80'); cable.setAttribute('x2', '80'); cable.setAttribute('y2', '32'); }
+        if (hook) hook.setAttribute('transform', 'translate(80, 36)');
+        if (sling) sling.setAttribute('opacity', '0');
+        if (flapL) flapL.setAttribute('transform', 'rotate(-125)');
+        if (flapR) flapR.setAttribute('transform', 'rotate(125)');
+        if (tape) tape.setAttribute('opacity', '0');
+        if (brandSvg) brandSvg.style.transform = 'translateY(-8%) scale(0.62)';
+    } else if (brandSvg) {
+        brandSvg.style.transform = '';
+    }
+}
+
 function initLivingBrandLogo() {
     if (livingBrand.started) return;
     const logo = document.getElementById('headerBrandLogo');
@@ -922,6 +948,15 @@ function initLivingBrandLogo() {
 
     window.addEventListener('resize', syncMobileModeState);
     syncMobileModeState();
+
+    // На Android TV не запускаем бесконечный 60 FPS цикл: створки окна сразу открыты (видно погоду и ёлку при 0% CPU)
+    if (isTvMode()) {
+        applySashMatrix(sashL, 27.5, 50, 132, true);
+        applySashMatrix(sashR, 72.5, 50, 132, false);
+        setStaticHolidayLogoPoseForTv(currentHolidayEffective);
+        return;
+    }
+
     lastT = performance.now();
     livingBrand.rafId = requestAnimationFrame(frame);
 }
@@ -931,6 +966,7 @@ let brandFxCounter = 0;
 let activeBrandFxCount = 0;
 
 function triggerBrandOutlinePulse(targetEl) {
+    if (typeof isTvMode === 'function' && isTvMode()) return;
     if (!targetEl || activeBrandFxCount >= 6) return;
     const rect = targetEl.getBoundingClientRect();
     if (!rect || rect.width < 12 || rect.height < 12) return;
@@ -1075,6 +1111,7 @@ function triggerBrandOutlinePulse(targetEl) {
 }
 
 function initBrandOutlineFeedback() {
+    if (typeof isTvMode === 'function' && isTvMode()) return;
     const SELECTOR = 'button, .btn, .theme-toggle, .line-tab-btn, .date-block, .file-item, .folder-item, .bc-pill-btn, .bc-preview-box, .chart-control-btn, .btn-scan-barcode, .btn-barcode-gen-toggle, .summary-item, input[type="text"], input[type="number"], input[type="password"], select';
     document.addEventListener('pointerdown', function(e) {
         const target = e.target && e.target.closest ? e.target.closest(SELECTOR) : null;

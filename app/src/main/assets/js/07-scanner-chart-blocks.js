@@ -281,6 +281,10 @@ function getChartTheme() {
 }
 
 function prepareChartDataFromBlocks(blocks) {
+    if (typeof isTvMode === 'function' && isTvMode() && !showChart) {
+        chartData = [];
+        return;
+    }
     chartData = [];
     if (!blocks || blocks.length === 0) {
         updateChart();
@@ -639,7 +643,11 @@ function displayBlocks(blocks) {
     const grid = document.getElementById('blocksGrid');
     const isMobile = window.innerWidth < 768;
     if (!blocks || blocks.length === 0) {
-        grid.innerHTML = '<div class="status-message">Нет данных</div>';
+        const emptyHtml = '<div class="status-message">Нет данных</div>';
+        if (grid.__lastBlocksHtml !== emptyHtml) {
+            grid.__lastBlocksHtml = emptyHtml;
+            grid.innerHTML = emptyHtml;
+        }
         return;
     }
     const sortedBlocks = deduplicateBlocks(blocks).sort(compareBlocksAsc);
@@ -698,18 +706,29 @@ function displayBlocks(blocks) {
             html += '</div>';
         }
     });
-    grid.innerHTML = html;
-
-    document.querySelectorAll('.date-block[data-folder]').forEach(el => {
-        el.addEventListener('click', function() {
-            const folderName = this.getAttribute('data-folder');
-            const sourcePath = this.getAttribute('data-source');
+    if (!grid.dataset.delegatedClickBound) {
+        grid.dataset.delegatedClickBound = '1';
+        grid.addEventListener('click', function(ev) {
+            const card = ev.target && ev.target.closest ? ev.target.closest('.date-block[data-folder]') : null;
+            if (!card) return;
+            const folderName = card.getAttribute('data-folder');
+            const sourcePath = card.getAttribute('data-source');
             const blockData = currentBlocks.find(b => b.folder_name === folderName && (!sourcePath || b.sourcePath === sourcePath));
             if (blockData) {
                 openDateFilesModal(blockData);
             }
         });
-    });
+    }
+
+    const tvFast = (typeof isTvMode === 'function' && isTvMode());
+    if (tvFast && grid.__lastBlocksHtml === html) {
+        if (autoScrollTiles && !isAnyModalOpen()) {
+            scheduleAutoScrollToPriorityBlock(300);
+        }
+        return;
+    }
+    grid.__lastBlocksHtml = html;
+    grid.innerHTML = html;
 
     if (autoScrollTiles && !isAnyModalOpen()) {
         scheduleAutoScrollToPriorityBlock(300);

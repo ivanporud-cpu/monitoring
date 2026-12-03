@@ -232,11 +232,10 @@ function tvGetActiveScope() {
 
 function tvIsElementVisibleAndEnabled(el) {
     if (!el || !el.isConnected || el.disabled) return false;
-    if (el.closest('.disabled-group')) return false;
-    const cs = window.getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 2 && r.height > 2;
+    if (el.style && (el.style.visibility === 'hidden' || el.style.display === 'none')) return false;
+    if (el.offsetWidth <= 2 || el.offsetHeight <= 2) return false;
+    if (el.closest && el.closest('.disabled-group')) return false;
+    return true;
 }
 
 function tvGetFocusableElements(scope) {
@@ -336,6 +335,7 @@ function tvPickDefaultElement(scope, items) {
 
 function tvEnsureValidFocus(shouldScroll = false) {
     if (!isTvMode()) return;
+    if (document.documentElement.classList.contains('tv-broadcast-active')) return;
     const scope = tvGetActiveScope();
     const items = tvGetFocusableElements(scope);
     if (items.length === 0) {
@@ -367,7 +367,9 @@ function tvSyncFocusAfterUiChange() {
 
 function tvFindNextSpatial(current, items, dir) {
     if (!current || items.length <= 1) return items[0] || null;
-    const cur = current.getBoundingClientRect();
+    const rects = items.map(el => el.getBoundingClientRect());
+    const curIdx = items.indexOf(current);
+    const cur = curIdx >= 0 ? rects[curIdx] : current.getBoundingClientRect();
     const cx = cur.left + cur.width / 2;
     const cy = cur.top + cur.height / 2;
 
@@ -377,7 +379,7 @@ function tvFindNextSpatial(current, items, dir) {
     for (let i = 0; i < items.length; i++) {
         const cand = items[i];
         if (cand === current) continue;
-        const r = cand.getBoundingClientRect();
+        const r = rects[i];
         const tx = r.left + r.width / 2;
         const ty = r.top + r.height / 2;
         const dx = tx - cx;

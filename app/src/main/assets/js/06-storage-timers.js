@@ -716,7 +716,10 @@ function pruneDayCache(aggressive = false) {
     return false;
 }
 
-function saveCachedData() {
+let tvSaveCachedTimer = null;
+let tvSaveDayCacheTimer = null;
+
+function _flushCachedDataNow() {
     const times = lastScanTime.map(t => (t instanceof Date && !isNaN(t.getTime())) ? t.toISOString() : null);
     try {
         localStorage.setItem(STORAGE_KEYS.CACHED_BLOCKS, JSON.stringify(blocksByFolder));
@@ -734,7 +737,16 @@ function saveCachedData() {
     }
 }
 
-function saveDayCache() {
+function saveCachedData() {
+    if (typeof isTvMode === 'function' && isTvMode()) {
+        clearTimeout(tvSaveCachedTimer);
+        tvSaveCachedTimer = setTimeout(_flushCachedDataNow, 250);
+        return;
+    }
+    _flushCachedDataNow();
+}
+
+function _flushDayCacheNow() {
     pruneDayCache(false);
     try {
         localStorage.setItem(STORAGE_KEYS.DAY_CACHE, JSON.stringify(dayCache));
@@ -746,6 +758,15 @@ function saveDayCache() {
             console.warn('Не удалось сохранить dayCache в localStorage:', e2);
         }
     }
+}
+
+function saveDayCache() {
+    if (typeof isTvMode === 'function' && isTvMode()) {
+        clearTimeout(tvSaveDayCacheTimer);
+        tvSaveDayCacheTimer = setTimeout(_flushDayCacheNow, 400);
+        return;
+    }
+    _flushDayCacheNow();
 }
 
 function loadDayCache() {
@@ -1047,7 +1068,7 @@ function switchToFolderByOffset(step, isManualSwipe) {
 // Плавная анимация ухода текущей папки в сторону и выезда новой с противоположной стороны
 function animateLineSwitch(step, isManualSwipe) {
     const configured = getConfiguredIndexes();
-    if (configured.length <= 1) {
+    if (configured.length <= 1 || (typeof isTvMode === 'function' && isTvMode())) {
         switchToFolderByOffset(step, isManualSwipe);
         return;
     }
