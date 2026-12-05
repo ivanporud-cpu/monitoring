@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
 
         isAndroidTvDevice = NewDayWorker.isAndroidTvContext(this);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        DeviceIdentity.getOrCreateStableClientId(this, prefs);
         bannerMediaCache = new BannerMediaCacheManager(this, isAndroidTvDevice);
         appUpdater = new AppUpdater(this);
 
@@ -1119,15 +1120,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void syncClientId(final String clientId) {
-            if (clientId == null) return;
-            String clean = clientId.trim();
-            if (clean.isEmpty()) return;
-            prefs.edit().putString(NewDayWorker.KEY_CLIENT_ID, clean).apply();
+            DeviceIdentity.syncClientIdIfMissing(MainActivity.this, prefs, clientId);
         }
 
         @JavascriptInterface
         public String getClientId() {
-            return prefs.getString(NewDayWorker.KEY_CLIENT_ID, "");
+            return DeviceIdentity.getOrCreateStableClientId(MainActivity.this, prefs);
+        }
+
+        @JavascriptInterface
+        public String getAuthState() {
+            return DeviceIdentity.loadAuthStateJson(prefs);
+        }
+
+        @JavascriptInterface
+        public void saveAuthState(final String authJson) {
+            DeviceIdentity.saveAuthStateJson(prefs, authJson);
         }
     }
 

@@ -293,10 +293,29 @@ function initErrorCaptureBuffer() {
 }
 
 function getOrCreateClientId() {
+    const idRe = /^[a-zA-Z0-9_-]{8,64}$/;
+
+    // 1. В Android APK главный постоянный источник ID — нативный DeviceIdentity (ANDROID_ID / SharedPreferences),
+    // который не сбрасывается при смене IP-адреса сервера (baseUrl WebView) и после переустановки APK.
+    if (window.AndroidApp && typeof window.AndroidApp.getClientId === 'function') {
+        try {
+            const nativeUid = String(window.AndroidApp.getClientId() || '').trim();
+            if (nativeUid && idRe.test(nativeUid)) {
+                try {
+                    if (localStorage.getItem(STORAGE_KEYS.CLIENT_ID) !== nativeUid) {
+                        localStorage.setItem(STORAGE_KEYS.CLIENT_ID, nativeUid);
+                    }
+                } catch (e) {}
+                return nativeUid;
+            }
+        } catch (e) {}
+    }
+
+    // 2. Обычный веб-браузер (без APK): берём или создаём ID в localStorage
     let uid = '';
     try { uid = localStorage.getItem(STORAGE_KEYS.CLIENT_ID) || ''; } catch (e) {}
     uid = String(uid).trim();
-    if (uid && /^[a-zA-Z0-9_-]{8,64}$/.test(uid)) {
+    if (uid && idRe.test(uid)) {
         return uid;
     }
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {

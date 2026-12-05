@@ -52,30 +52,79 @@ function syncClientIdToAndroidNative() {
     return uid;
 }
 
+function serializeEmployeeAuthState() {
+    return JSON.stringify({
+        status: employeeAuthState.status,
+        first_name: employeeAuthState.first_name || '',
+        last_name: employeeAuthState.last_name || '',
+        department: employeeAuthState.department || '',
+        employee_name: employeeAuthState.employee_name || '',
+        reason: employeeAuthState.reason || '',
+        verified_at: employeeAuthState.verified_at || 0
+    });
+}
+
 function loadSavedEmployeeAuth() {
+    let lsParsed = null;
+    let nativeParsed = null;
     try {
         const raw = localStorage.getItem(STORAGE_KEYS.AUTH_STATE);
         if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-                employeeAuthState = Object.assign(employeeAuthState, parsed, { bypass: false });
-            }
+            const p = JSON.parse(raw);
+            if (p && typeof p === 'object') lsParsed = p;
         }
     } catch (e) {}
+
+    if (window.AndroidApp && typeof window.AndroidApp.getAuthState === 'function') {
+        try {
+            const nRaw = window.AndroidApp.getAuthState();
+            if (nRaw) {
+                const np = JSON.parse(nRaw);
+                if (np && typeof np === 'object') nativeParsed = np;
+            }
+        } catch (e) {}
+    }
+
+    let chosen = null;
+    if (lsParsed && nativeParsed) {
+        const lsTs = Number(lsParsed.verified_at) || 0;
+        const nTs = Number(nativeParsed.verified_at) || 0;
+        if (nTs > lsTs) {
+            chosen = nativeParsed;
+        } else if (lsTs > nTs) {
+            chosen = lsParsed;
+        } else {
+            chosen = (nativeParsed.status === 'approved' && lsParsed.status !== 'approved')
+                ? nativeParsed
+                : lsParsed;
+        }
+    } else {
+        chosen = nativeParsed || lsParsed;
+    }
+
+    if (chosen) {
+        employeeAuthState = Object.assign(employeeAuthState, chosen, { bypass: false });
+        try {
+            const serialized = serializeEmployeeAuthState();
+            // При смене IP сервера (пустой localStorage) восстанавливаем статус в новый origin,
+            // а при обновлении со старого APK — переносим уже одобренный статус в SharedPreferences
+            if (!lsParsed || chosen === nativeParsed) {
+                localStorage.setItem(STORAGE_KEYS.AUTH_STATE, serialized);
+            }
+            if ((!nativeParsed || chosen === lsParsed) && window.AndroidApp && typeof window.AndroidApp.saveAuthState === 'function') {
+                window.AndroidApp.saveAuthState(serialized);
+            }
+        } catch (e) {}
+    }
 }
 
 function saveEmployeeAuthState() {
     try {
-        const toSave = {
-            status: employeeAuthState.status,
-            first_name: employeeAuthState.first_name || '',
-            last_name: employeeAuthState.last_name || '',
-            department: employeeAuthState.department || '',
-            employee_name: employeeAuthState.employee_name || '',
-            reason: employeeAuthState.reason || '',
-            verified_at: employeeAuthState.verified_at || 0
-        };
-        localStorage.setItem(STORAGE_KEYS.AUTH_STATE, JSON.stringify(toSave));
+        const serialized = serializeEmployeeAuthState();
+        localStorage.setItem(STORAGE_KEYS.AUTH_STATE, serialized);
+        if (window.AndroidApp && typeof window.AndroidApp.saveAuthState === 'function') {
+            window.AndroidApp.saveAuthState(serialized);
+        }
     } catch (e) {}
     updateEmployeeAuthSettingsLabel();
 }

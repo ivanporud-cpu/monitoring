@@ -118,7 +118,7 @@ public class NewDayWorker extends Worker {
             }
         }
 
-        if (!isDeviceAccessApproved(prefs, serverUrl, cleanToken)) {
+        if (!isDeviceAccessApproved(ctx, prefs, serverUrl, cleanToken)) {
             clearPendingNotifications(ctx);
             return Result.success();
         }
@@ -215,8 +215,8 @@ public class NewDayWorker extends Worker {
         return Result.success();
     }
 
-    private static boolean isDeviceAccessApproved(SharedPreferences prefs, String serverUrl, String yandexToken) {
-        String clientId = prefs.getString(KEY_CLIENT_ID, "");
+    private static boolean isDeviceAccessApproved(Context ctx, SharedPreferences prefs, String serverUrl, String yandexToken) {
+        String clientId = DeviceIdentity.getOrCreateStableClientId(ctx, prefs);
         if (clientId == null || clientId.trim().isEmpty()) {
             return false;
         }
