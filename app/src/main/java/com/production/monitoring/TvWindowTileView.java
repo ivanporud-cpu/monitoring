@@ -46,12 +46,24 @@ public class TvWindowTileView extends LinearLayout {
     private int cachedShaderH = -1;
     private boolean cachedDark = false;
     private boolean cachedLaminated = false;
+    private String cachedTod = "";
+    private String cachedWeather = "";
 
     private boolean darkTheme = false;
     private boolean laminated = false;
     private boolean tvFocused = false;
     private float reflectPhase = 0f;
     private float phaseOffset = 0f;
+    private float weatherAnimSec = 0f;
+    private String weatherCond = "clear";
+    private String weatherTimeOfDay = "day";
+    private String weatherHoliday = "none";
+    private int weatherWindMs = 0;
+    private double weatherMoonPhase = 0.5;
+    private final Paint weatherPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint weatherStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF weatherOval = new RectF();
+    private final Path moonPath = new Path();
 
     private final LinearLayout topSection;
     private final View impostBarView;
@@ -78,6 +90,8 @@ public class TvWindowTileView extends LinearLayout {
         strokePaint.setStyle(Paint.Style.STROKE);
         woodLinePaint.setStyle(Paint.Style.STROKE);
         woodLinePaint.setStrokeWidth(Math.max(1f, density));
+        weatherStrokePaint.setStyle(Paint.Style.STROKE);
+        weatherStrokePaint.setStrokeCap(Paint.Cap.ROUND);
 
         int outerPad = dp(13);
         setPadding(outerPad, outerPad, outerPad, outerPad);
@@ -173,6 +187,56 @@ public class TvWindowTileView extends LinearLayout {
         invalidate();
     }
 
+    public void setWeatherContext(String cond, String tod, String holiday, int windMs) {
+        setWeatherContext(cond, tod, holiday, windMs, this.weatherMoonPhase);
+    }
+
+    public void setWeatherContext(String cond, String tod, String holiday, int windMs, double moonPhase01) {
+        String nextCond = cond != null ? cond : "clear";
+        String nextTod = tod != null ? tod : "day";
+        String nextHol = holiday != null ? holiday : "none";
+        double nextMoon = ((moonPhase01 % 1.0) + 1.0) % 1.0;
+        boolean visualChanged = !nextCond.equals(this.weatherCond)
+                || !nextTod.equals(this.weatherTimeOfDay)
+                || !nextHol.equals(this.weatherHoliday)
+                || Math.abs(nextMoon - this.weatherMoonPhase) > 0.01;
+        this.weatherCond = nextCond;
+        this.weatherTimeOfDay = nextTod;
+        this.weatherHoliday = nextHol;
+        this.weatherWindMs = Math.max(0, windMs);
+        this.weatherMoonPhase = nextMoon;
+        if (visualChanged) {
+            cachedShaderW = -1;
+            applyStyleColors();
+            invalidate();
+        }
+    }
+
+    public void setAnimationFrame(float phase01, float animSec) {
+        this.reflectPhase = phase01;
+        this.weatherAnimSec = animSec;
+        invalidate();
+    }
+
+    public void setCompactMode(boolean compact) {
+        int outerPad = dp(compact ? 10 : 13);
+        setPadding(outerPad, outerPad, outerPad, outerPad);
+        topSection.setPadding(dp(10), dp(compact ? 6 : 10), dp(10), dp(compact ? 5 : 9));
+        bodySection.setPadding(dp(10), dp(compact ? 4 : 7), dp(10), dp(compact ? 6 : 10));
+        int rowPadV = dp(compact ? 3 : 5);
+        for (int i = 0; i < bodySection.getChildCount(); i++) {
+            View child = bodySection.getChildAt(i);
+            if (child instanceof LinearLayout) {
+                child.setPadding(dp(2), rowPadV, dp(2), rowPadV);
+            }
+        }
+        LayoutParams impLp = (LayoutParams) impostBarView.getLayoutParams();
+        if (impLp != null) {
+            impLp.height = dp(compact ? 6 : 8);
+            impostBarView.setLayoutParams(impLp);
+        }
+    }
+
     public TvDataEngine.ShiftBlock getBoundBlock() {
         return boundBlock;
     }
@@ -234,8 +298,21 @@ public class TvWindowTileView extends LinearLayout {
         invalidate();
     }
 
+    private boolean isGlassSkyDark() {
+        return darkTheme
+                || "night".equals(weatherTimeOfDay)
+                || "evening".equals(weatherTimeOfDay)
+                || "storm".equals(weatherCond)
+                || "new_year".equals(weatherHoliday);
+    }
+
     private void applyStyleColors() {
-        titleView.setTextColor(darkTheme ? Color.parseColor("#EEF5FF") : Color.parseColor("#162436"));
+        boolean lightText = isGlassSkyDark();
+        int titleCol = lightText ? Color.parseColor("#F8FBFF") : Color.parseColor("#0D1B2A");
+        int shadowCol = lightText ? Color.argb(210, 4, 10, 22) : Color.argb(220, 255, 255, 255);
+        float shR = Math.max(1.8f, density * 2.0f);
+        titleView.setTextColor(titleCol);
+        titleView.setShadowLayer(shR, 0f, density * 0.7f, shadowCol);
 
         GradientDrawable lineBg = new GradientDrawable();
         lineBg.setCornerRadius(dp(18));
@@ -247,12 +324,14 @@ public class TvWindowTileView extends LinearLayout {
         wdBg.setColor(darkTheme ? Color.parseColor("#3498DB") : Color.parseColor("#F69841"));
         weekdayBadgeView.setBackground(wdBg);
 
-        int lblColor = darkTheme ? Color.parseColor("#D8E7F8") : Color.parseColor("#1B2C40");
-        int valColor = darkTheme ? Color.parseColor("#F4F9FF") : Color.parseColor("#0F2136");
-        int divColor = darkTheme ? Color.argb(34, 186, 222, 255) : Color.argb(36, 22, 54, 88);
+        int lblColor = lightText ? Color.parseColor("#E6F0FC") : Color.parseColor("#132338");
+        int valColor = lightText ? Color.parseColor("#FFFFFF") : Color.parseColor("#081626");
+        int divColor = lightText ? Color.argb(46, 186, 222, 255) : Color.argb(46, 18, 44, 74);
         for (int i = 0; i < 5; i++) {
             rowLabelViews[i].setTextColor(lblColor);
+            rowLabelViews[i].setShadowLayer(shR, 0f, density * 0.6f, shadowCol);
             rowValueViews[i].setTextColor(valColor);
+            rowValueViews[i].setShadowLayer(shR, 0f, density * 0.6f, shadowCol);
             if (i < 4) rowDividers[i].setBackgroundColor(divColor);
         }
 
@@ -278,13 +357,16 @@ public class TvWindowTileView extends LinearLayout {
 
     private void ensureShaders(int w, int h) {
         if (w <= 0 || h <= 0) return;
-        if (w == cachedShaderW && h == cachedShaderH && darkTheme == cachedDark && laminated == cachedLaminated) {
+        if (w == cachedShaderW && h == cachedShaderH && darkTheme == cachedDark && laminated == cachedLaminated
+                && weatherTimeOfDay.equals(cachedTod) && weatherCond.equals(cachedWeather)) {
             return;
         }
         cachedShaderW = w;
         cachedShaderH = h;
         cachedDark = darkTheme;
         cachedLaminated = laminated;
+        cachedTod = weatherTimeOfDay;
+        cachedWeather = weatherCond;
 
         if (laminated) {
             cachedFrameShader = new LinearGradient(
@@ -331,19 +413,53 @@ public class TvWindowTileView extends LinearLayout {
             );
         }
 
+        // Небо за стеклом по реальному времени суток (утро / день / вечер / ночь) и погоде
+        int[] glassCols;
+        boolean darkSky = isGlassSkyDark();
+        if ("new_year".equals(weatherHoliday) || "night".equals(weatherTimeOfDay)) {
+            glassCols = new int[]{
+                    Color.parseColor("#11213C"),
+                    Color.parseColor("#172C4E"),
+                    Color.parseColor("#1D365C"),
+                    Color.parseColor("#0C172B")
+            };
+        } else if ("storm".equals(weatherCond)) {
+            glassCols = new int[]{
+                    Color.parseColor("#243044"),
+                    Color.parseColor("#2E3E56"),
+                    Color.parseColor("#374A66"),
+                    Color.parseColor("#1C2536")
+            };
+        } else if ("evening".equals(weatherTimeOfDay)) {
+            glassCols = darkTheme
+                    ? new int[]{Color.parseColor("#232B4C"), Color.parseColor("#473B63"), Color.parseColor("#754E61"), Color.parseColor("#262238")}
+                    : new int[]{Color.parseColor("#354C7C"), Color.parseColor("#5B638E"), Color.parseColor("#A46E74"), Color.parseColor("#4A4462")};
+        } else if ("morning".equals(weatherTimeOfDay)) {
+            glassCols = darkTheme
+                    ? new int[]{Color.parseColor("#1E3354"), Color.parseColor("#28436A"), Color.parseColor("#464D6B"), Color.parseColor("#1A2942")}
+                    : new int[]{Color.parseColor("#D5ECFC"), Color.parseColor("#E6F2FA"), Color.parseColor("#FCE7D2"), Color.parseColor("#C9E2F5")};
+        } else if ("rain".equals(weatherCond) || "fog".equals(weatherCond) || "cloudy".equals(weatherCond)) {
+            glassCols = darkTheme
+                    ? new int[]{Color.parseColor("#1B2A3E"), Color.parseColor("#162336"), Color.parseColor("#21324A"), Color.parseColor("#121D2D")}
+                    : new int[]{Color.parseColor("#DAE5F0"), Color.parseColor("#CDDCEB"), Color.parseColor("#DFE9F2"), Color.parseColor("#C2D4E6")};
+        } else {
+            // Ясный / переменный день
+            glassCols = darkTheme
+                    ? new int[]{Color.parseColor("#1A2C44"), Color.parseColor("#132136"), Color.parseColor("#1C314C"), Color.parseColor("#0E1929")}
+                    : new int[]{Color.parseColor("#E7F4FC"), Color.parseColor("#D4EAF7"), Color.parseColor("#E5F3FB"), Color.parseColor("#C4E0F2")};
+        }
+
         cachedGlassShader = new LinearGradient(
                 0, 0, w, h,
-                darkTheme
-                        ? new int[]{Color.parseColor("#1A2C44"), Color.parseColor("#132136"), Color.parseColor("#1C314C"), Color.parseColor("#0E1929")}
-                        : new int[]{Color.parseColor("#E7F4FC"), Color.parseColor("#D4EAF7"), Color.parseColor("#E5F3FB"), Color.parseColor("#C4E0F2")},
-                new float[]{0f, 0.34f, 0.66f, 1f},
+                glassCols,
+                new float[]{0f, 0.36f, 0.70f, 1f},
                 Shader.TileMode.CLAMP
         );
 
         // Диагональные полосы блика стекла (перемещаются через reflectMatrix без пересоздания шейдера!)
-        int c1 = darkTheme ? Color.argb(46, 204, 236, 255) : Color.argb(145, 255, 255, 255);
-        int c2 = darkTheme ? Color.argb(18, 186, 228, 255) : Color.argb(56, 255, 255, 255);
-        int c3 = darkTheme ? Color.argb(34, 255, 255, 255) : Color.argb(110, 255, 255, 255);
+        int c1 = darkSky ? Color.argb(46, 204, 236, 255) : Color.argb(145, 255, 255, 255);
+        int c2 = darkSky ? Color.argb(18, 186, 228, 255) : Color.argb(56, 255, 255, 255);
+        int c3 = darkSky ? Color.argb(34, 255, 255, 255) : Color.argb(110, 255, 255, 255);
         cachedReflectShader = new LinearGradient(
                 0, 0, w * 1.6f, h * 0.65f,
                 new int[]{0, 0, c1, c2, 0, 0, c3, 0, 0},
@@ -417,14 +533,21 @@ public class TvWindowTileView extends LinearLayout {
         }
         canvas.drawRoundRect(beadRect, rBead, rBead, strokePaint);
 
-        // 4. Стеклопакет с резиновым уплотнителем и живым движущимся диагональным бликом
+        // 4. Стеклопакет с резиновым уплотнителем, живой погодой за окном и движущимся бликом
         float gInset = frameT + beadT;
         glassRect.set(gInset, gInset, w - gInset, h - gInset);
         fillPaint.setShader(cachedGlassShader);
         canvas.drawRect(glassRect, fillPaint);
         fillPaint.setShader(null);
 
-        // Живой скользящий диагональный блик стекла (GPU Matrix transform)
+        // Живая погода ПРЯМО ЗА СТЕКЛОМ ОКНА + скользящий диагональный блик стекла
+        canvas.save();
+        glassClipPath.reset();
+        glassClipPath.addRect(glassRect, Path.Direction.CW);
+        canvas.clipPath(glassClipPath);
+
+        drawWeatherBehindGlass(canvas, glassRect);
+
         if (cachedReflectShader != null) {
             double wave = Math.sin((reflectPhase + phaseOffset) * Math.PI * 2.0);
             float dx = (float) (wave * w * 0.28);
@@ -432,15 +555,10 @@ public class TvWindowTileView extends LinearLayout {
             reflectMatrix.setTranslate(dx - w * 0.22f, 0f);
             cachedReflectShader.setLocalMatrix(reflectMatrix);
             reflectPaint.setShader(cachedReflectShader);
-            reflectPaint.setAlpha((int) (210 + 45 * (wave * 0.5 + 0.5)));
-
-            canvas.save();
-            glassClipPath.reset();
-            glassClipPath.addRect(glassRect, Path.Direction.CW);
-            canvas.clipPath(glassClipPath);
+            reflectPaint.setAlpha((int) (205 + 45 * (wave * 0.5 + 0.5)));
             canvas.drawRect(glassRect, reflectPaint);
-            canvas.restore();
         }
+        canvas.restore();
 
         // Дистанционная рамка + чёрный уплотнитель EPDM по контуру стекла
         strokePaint.setStrokeWidth(Math.max(1.5f, density * 1.4f));
@@ -450,6 +568,114 @@ public class TvWindowTileView extends LinearLayout {
         strokePaint.setStrokeWidth(Math.max(2f, density * 1.8f));
         strokePaint.setColor(darkTheme ? Color.parseColor("#090D14") : Color.parseColor("#1A1F26"));
         canvas.drawRect(glassRect, strokePaint);
+    }
+
+    /**
+     * Рисует живую погоду (снег, дождь, гроза, туман, облака, звёзды) прямо за стеклом оконной плитки.
+     */
+    private void drawWeatherBehindGlass(Canvas canvas, RectF r) {
+        float gw = r.width();
+        float gh = r.height();
+        if (gw < 20f || gh < 20f) return;
+
+        boolean isSnow = "snow".equals(weatherCond) || "new_year".equals(weatherHoliday);
+        boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond);
+        boolean isFog = "fog".equals(weatherCond);
+        boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);
+        boolean isDaySun = !"night".equals(weatherTimeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
+        boolean isNightMoon = "night".equals(weatherTimeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
+
+        float seedShift = phaseOffset * 13.7f;
+
+        // Мягкий солнечный блик в верхнем углу стеклопакета при ясной/переменной погоде днём
+        if (isDaySun) {
+            weatherPaint.setStyle(Paint.Style.FILL);
+            float pulse = 0.85f + 0.15f * (float) Math.sin(weatherAnimSec * 0.9f + seedShift);
+            float sx = r.right - gw * 0.16f;
+            float sy = r.top + gh * 0.14f;
+            weatherPaint.setColor(Color.argb(darkTheme ? 22 : 48, 255, 232, 148));
+            canvas.drawCircle(sx, sy, Math.min(gw, gh) * 0.24f * pulse, weatherPaint);
+            weatherPaint.setColor(Color.argb(darkTheme ? 14 : 34, 255, 245, 196));
+            canvas.drawCircle(sx - gw * 0.18f, sy + gh * 0.16f, Math.min(gw, gh) * 0.10f, weatherPaint);
+        } else if (isNightMoon) {
+            // Реальная фаза Луны (месяц/четверть/полнолуние) и звёзды за стеклом ясной ночью
+            float moonR = Math.max(6.5f * density, Math.min(gw, gh) * 0.082f);
+            TvWeatherBackdropView.drawMoonPhase(
+                    canvas, weatherPaint, moonPath, weatherOval,
+                    r.right - gw * 0.14f, r.top + gh * 0.16f, moonR, weatherMoonPhase, false
+            );
+            weatherPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 8; i++) {
+                float sx = r.left + (((i * 37f + seedShift * 13f) % 88f) + 6f) / 100f * gw;
+                float sy = r.top + (((i * 53f + seedShift * 7f) % 84f) + 8f) / 100f * gh;
+                float tw = 0.35f + 0.65f * (float) Math.abs(Math.sin(weatherAnimSec * (1.2f + i * 0.3f) + seedShift));
+                weatherPaint.setColor(Color.argb(Math.round(135 * tw), 232, 244, 255));
+                canvas.drawCircle(sx, sy, 1.35f * density, weatherPaint);
+            }
+        }
+
+        if (isSnow) {
+            weatherPaint.setStyle(Paint.Style.FILL);
+            float windDx = (weatherWindMs >= 5 ? 18f : 7f) * density;
+            for (int i = 0; i < 12; i++) {
+                float d = 0.55f + (i % 3) * 0.25f;
+                float sy = (22f + d * 24f) * density;
+                float y = (((i * 29f + seedShift * 17f) % 100f) / 100f * gh + weatherAnimSec * sy) % (gh + 14f * density) - 7f * density;
+                float sway = (float) Math.sin(weatherAnimSec * (1.2f + d * 0.5f) + i * 1.3f + seedShift) * 10f * density;
+                float x = (((i * 43f + seedShift * 23f) % 100f) / 100f * gw + weatherAnimSec * windDx * d + sway) % (gw + 14f * density);
+                if (x < 0) x += gw;
+                weatherPaint.setColor(darkTheme
+                        ? Color.argb(Math.round(62 + d * 68), 232, 246, 255)
+                        : Color.argb(Math.round(92 + d * 62), 255, 255, 255));
+                canvas.drawCircle(r.left + x, r.top + y, (1.5f + d * 1.6f) * density, weatherPaint);
+            }
+        } else if (isRain) {
+            float slant = (weatherWindMs >= 5 ? 11f : 5f) * density;
+            for (int i = 0; i < 14; i++) {
+                float d = 0.6f + (i % 3) * 0.22f;
+                float sy = (190f + d * 150f) * density;
+                float len = (10f + d * 8f) * density;
+                float y = (((i * 31f + seedShift * 19f) % 100f) / 100f * gh + weatherAnimSec * sy) % (gh + len * 2f) - len;
+                float x = (((i * 47f + seedShift * 11f) % 100f) / 100f * gw - weatherAnimSec * slant * 2.0f * d) % (gw + 20f * density);
+                if (x < 0) x += gw;
+                weatherStrokePaint.setColor(darkTheme
+                        ? Color.argb(Math.round(48 + d * 48), 147, 197, 253)
+                        : Color.argb(Math.round(46 + d * 44), 59, 130, 196));
+                weatherStrokePaint.setStrokeWidth((0.9f + d * 0.45f) * density);
+                canvas.drawLine(r.left + x, r.top + y, r.left + x - slant * 0.5f, r.top + y + len, weatherStrokePaint);
+            }
+        } else if (isFog) {
+            weatherPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 3; i++) {
+                float dx = (float) Math.sin(weatherAnimSec * (0.35f + i * 0.1f) + i + seedShift) * gw * 0.22f;
+                float cy = r.top + gh * (0.24f + i * 0.28f);
+                float rh = gh * 0.15f;
+                weatherPaint.setColor(darkTheme ? Color.argb(24, 196, 220, 245) : Color.argb(66, 255, 255, 255));
+                weatherOval.set(r.left - gw * 0.2f + dx, cy - rh, r.right + gw * 0.2f + dx, cy + rh);
+                canvas.drawOval(weatherOval, weatherPaint);
+            }
+        } else if (isCloudy) {
+            weatherPaint.setStyle(Paint.Style.FILL);
+            weatherPaint.setColor(darkTheme ? Color.argb(20, 170, 206, 244) : Color.argb(54, 255, 255, 255));
+            for (int i = 0; i < 2; i++) {
+                float cw = gw * (0.55f + i * 0.18f);
+                float ch = gh * 0.18f;
+                float x = ((i * 55f + seedShift * 17f) % 100f) / 100f * gw + weatherAnimSec * (8f + i * 4f) * density;
+                x = (x % (gw + cw)) - cw * 0.5f;
+                float cy = r.top + gh * (0.26f + i * 0.42f);
+                weatherOval.set(r.left + x - cw * 0.5f, cy - ch * 0.5f, r.left + x + cw * 0.5f, cy + ch * 0.5f);
+                canvas.drawOval(weatherOval, weatherPaint);
+            }
+        } else if (!isNightMoon && "night".equals(weatherTimeOfDay)) {
+            weatherPaint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 6; i++) {
+                float sx = r.left + (((i * 37f + seedShift * 13f) % 88f) + 6f) / 100f * gw;
+                float sy = r.top + (((i * 53f + seedShift * 7f) % 84f) + 8f) / 100f * gh;
+                float tw = 0.30f + 0.60f * (float) Math.abs(Math.sin(weatherAnimSec * (1.1f + i * 0.3f) + seedShift));
+                weatherPaint.setColor(Color.argb(Math.round(95 * tw), 232, 244, 255));
+                canvas.drawCircle(sx, sy, 1.2f * density, weatherPaint);
+            }
+        }
     }
 
     @Override

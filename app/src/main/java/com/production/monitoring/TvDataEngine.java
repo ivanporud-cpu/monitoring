@@ -153,6 +153,10 @@ public class TvDataEngine {
         public int windMs = 0;
         public String timeOfDay = "day";
         public String season = "summer";
+        public int sunriseMin = -1;
+        public int sunsetMin = -1;
+        public double moonPhase01 = 0.5;
+        public String moonPhaseRu = "";
     }
 
     public static final class TvSettings {
@@ -894,21 +898,73 @@ public class TvDataEngine {
         }
     }
 
-    // ==================== ПОГОДА САРАТОВА ====================
+    // ==================== ПОГОДА САРАТОВА И АСТРОНОМИЯ ====================
+
+    /**
+     * Вычисляет реальную астрономическую фазу Луны (0..1) по синодическому месяцу (29.53058867 сут.)
+     * от опорного новолуния 2000-01-06 18:14 UTC без сторонних платных API:
+     * 0.0 = новолуние, 0.25 = первая четверть (растущий месяц), 0.5 = полнолуние, 0.75 = убывающий месяц.
+     */
+    public static double computeMoonPhase01() {
+        final double synodicMonthDays = 29.53058867;
+        final long refNewMoonMs = 947182440000L; // 2000-01-06T18:14:00Z
+        double daysSince = (System.currentTimeMillis() - refNewMoonMs) / 86_400_000.0;
+        double cycle = ((daysSince % synodicMonthDays) + synodicMonthDays) % synodicMonthDays;
+        return cycle / synodicMonthDays;
+    }
+
+    public static String getMoonPhaseNameRu(double phase01) {
+        double p = ((phase01 % 1.0) + 1.0) % 1.0;
+        if (p < 0.04 || p >= 0.96) return "Новолуние";
+        if (p < 0.21) return "Растущий месяц";
+        if (p < 0.29) return "Первая четверть";
+        if (p < 0.46) return "Растущая луна";
+        if (p < 0.54) return "Полнолуние";
+        if (p < 0.71) return "Убывающая луна";
+        if (p < 0.79) return "Последняя четверть";
+        return "Убывающий месяц";
+    }
+
+    private static int parseIsoTimeMinutes(String iso) {
+        if (iso == null) return -1;
+        int t = iso.indexOf('T');
+        if (t < 0 || iso.length() < t + 6) return -1;
+        try {
+            int hh = Integer.parseInt(iso.substring(t + 1, t + 3));
+            int mm = Integer.parseInt(iso.substring(t + 4, t + 6));
+            if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) return hh * 60 + mm;
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
 
     public void updateTimeOfDayAndSeason() {
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Saratov"));
         int m = cal.get(Calendar.MONTH) + 1;
         if (m == 12 || m <= 2) weather.season = "winter";
         else if (m <= 5) weather.season = "spring";
         else if (m <= 8) weather.season = "summer";
         else weather.season = "autumn";
 
-        int hour = cal.get(Calendar.HOUR_OF_DAY);
-        if (hour >= 5 && hour < 10) weather.timeOfDay = "morning";
-        else if (hour >= 10 && hour < 18) weather.timeOfDay = "day";
-        else if (hour >= 18 && hour < 22) weather.timeOfDay = "evening";
-        else weather.timeOfDay = "night";
+        int nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        if (weather.sunriseMin >= 0 && weather.sunsetMin > weather.sunriseMin) {
+            int morningStart = weather.sunriseMin - 45;
+            int dayStart = weather.sunriseMin + 135;
+            int eveningStart = weather.sunsetMin - 75;
+            int nightStart = weather.sunsetMin + 55;
+            if (nowMin >= morningStart && nowMin < dayStart) weather.timeOfDay = "morning";
+            else if (nowMin >= dayStart && nowMin < eveningStart) weather.timeOfDay = "day";
+            else if (nowMin >= eveningStart && nowMin < nightStart) weather.timeOfDay = "evening";
+            else weather.timeOfDay = "night";
+        } else {
+            int hour = cal.get(Calendar.HOUR_OF_DAY);
+            if (hour >= 5 && hour < 10) weather.timeOfDay = "morning";
+            else if (hour >= 10 && hour < 18) weather.timeOfDay = "day";
+            else if (hour >= 18 && hour < 22) weather.timeOfDay = "evening";
+            else weather.timeOfDay = "night";
+        }
+        weather.moonPhase01 = computeMoonPhase01();
+        weather.moonPhaseRu = getMoonPhaseNameRu(weather.moonPhase01);
     }
 
     private void applyServerWeather(JSONObject w) {
@@ -931,7 +987,7 @@ public class TvDataEngine {
         updateTimeOfDayAndSeason();
         try {
             String raw = YandexDiskClient.httpGetString(
-                    "https://api.open-meteo.com/v1/forecast?latitude=51.5336&longitude=46.0343&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FSaratov",
+                    "https://api.open-meteo.com/v1/forecast?latitude=51.5336&longitude=46.0343&current=temperature_2m,weather_code,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=Europe%2FSaratov",
                     null, 4500, 6000
             );
             JSONObject obj = new JSONObject(raw);
@@ -941,6 +997,20 @@ public class TvDataEngine {
                 if (!cur.isNull("temperature_2m")) weather.tempC = (int) Math.round(cur.optDouble("temperature_2m", 0.0));
                 if (!cur.isNull("wind_speed_10m")) weather.windMs = (int) Math.round(cur.optDouble("wind_speed_10m", 0.0) / 3.6);
             }
+            JSONObject daily = obj.optJSONObject("daily");
+            if (daily != null) {
+                JSONArray srArr = daily.optJSONArray("sunrise");
+                JSONArray ssArr = daily.optJSONArray("sunset");
+                if (srArr != null && srArr.length() > 0) {
+                    int sr = parseIsoTimeMinutes(srArr.optString(0, ""));
+                    if (sr >= 0) weather.sunriseMin = sr;
+                }
+                if (ssArr != null && ssArr.length() > 0) {
+                    int ss = parseIsoTimeMinutes(ssArr.optString(0, ""));
+                    if (ss >= 0) weather.sunsetMin = ss;
+                }
+            }
+            updateTimeOfDayAndSeason();
         } catch (Exception ignored) {
         }
     }

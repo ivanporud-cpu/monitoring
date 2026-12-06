@@ -1042,6 +1042,14 @@
                     <div class="hint">От 1 до 1440 минут (по умолчанию 10 минут).</div>
                 </div>
 
+                <div class="settings-group dev-hidden-setting" id="tvSwitchNativeDevGroup">
+                    <div id="tvSwitchNativeWrap" style="display:none;">
+                        <label>🔐 Движок интерфейса Android TV</label>
+                        <button class="btn btn-sm btn-success" id="switchToNativeTvBtn" type="button" style="width:100%;">📺 Вернуть нативный экран Android TV (60 FPS)</button>
+                        <div class="hint">Переключает главный экран и настройки ТВ с WebView обратно на быстрый нативный GPU-интерфейс.</div>
+                    </div>
+                </div>
+
                 <div class="settings-group">
                     <label for="blockLimit">Количество блоков на экране</label>
                     <input type="number" id="blockLimit" min="1" max="200" value="20">

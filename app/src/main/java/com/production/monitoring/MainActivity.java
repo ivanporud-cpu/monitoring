@@ -927,6 +927,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void switchToNativeTvMode() {
+            if (!isAndroidTvDevice) return;
+            prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, false).apply();
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    recreate();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public int getTvRotation() {
             return tvRotationDegrees;
         }

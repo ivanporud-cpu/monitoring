@@ -366,6 +366,14 @@ function initializeApp() {
                 window.AndroidApp.checkAppUpdateManual();
             });
         }
+        const tvNativeWrap = document.getElementById('tvSwitchNativeWrap');
+        const tvNativeBtn = document.getElementById('switchToNativeTvBtn');
+        if (tvNativeWrap && tvNativeBtn && isTvMode() && typeof window.AndroidApp.switchToNativeTvMode === 'function') {
+            tvNativeWrap.style.display = 'block';
+            tvNativeBtn.addEventListener('click', function() {
+                window.AndroidApp.switchToNativeTvMode();
+            });
+        }
     }
     if (!isTvMode()) setupTouchGestures();
     const autoSwCheckboxEl = document.getElementById('autoSwitchEnabledCheckbox');

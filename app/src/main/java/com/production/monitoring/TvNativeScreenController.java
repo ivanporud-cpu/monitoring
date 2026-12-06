@@ -103,6 +103,7 @@ public class TvNativeScreenController {
 
     // Корневые контейнеры
     private FrameLayout rootView;
+    private TvWeatherBackdropView weatherBackdropView;
     private ScrollView mainScrollView;
     private LinearLayout mainColumn;
     private LinearLayout headerActionLeft;
@@ -170,8 +171,10 @@ public class TvNativeScreenController {
         }
     };
 
-    // Общий 60 FPS аниматор бликов стекла для всех видимых плиток
+    // Общий 60 FPS аниматор бликов стекла и погоды для фона и всех видимых плиток
     private ValueAnimator glassReflectAnimator;
+    private float sharedWeatherAnimSec = 0f;
+    private long lastGlassTickMs = 0L;
 
     // Таймеры автопереключения, автообновления, UI-конфига и расписания оповещений
     private int switchCountdownSec = 30;
@@ -186,6 +189,7 @@ public class TvNativeScreenController {
         }
     };
     private int uiConfigPollCounter = 0;
+    private int weatherUiRefreshSec = 0;
 
     // Состояние воспроизведения оповещений
     private static final class PreparedSlide {
@@ -229,8 +233,14 @@ public class TvNativeScreenController {
     public View buildRootView() {
         rootView = new FrameLayout(activity);
 
+        // 0. Фоновый аппаратный погодный слой (снег, дождь, туман, облака, звёзды за плитками)
+        weatherBackdropView = new TvWeatherBackdropView(activity);
+        rootView.addView(weatherBackdropView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         // 1. Основная прокручиваемая область (главный экран)
         mainScrollView = new ScrollView(activity);
+        mainScrollView.setBackgroundColor(Color.TRANSPARENT);
         mainScrollView.setFillViewport(true);
         mainScrollView.setSmoothScrollingEnabled(true);
         mainScrollView.setVerticalScrollBarEnabled(true);
@@ -417,9 +427,13 @@ public class TvNativeScreenController {
         brandLogoView = new TvBrandLogoView(activity);
         int logoSize = dp(116);
         brandLogoView.setOnClickListener(v -> {
+            brandLogoView.triggerTapAnimation();
             String wStr = engine.weather.tempC != null
                     ? ("Саратов: " + (engine.weather.tempC > 0 ? "+" : "") + engine.weather.tempC + "°C, " + engine.weather.conditionRu)
                     : ("Саратов: " + engine.weather.conditionRu);
+            if ("night".equals(engine.weather.timeOfDay) && !engine.weather.moonPhaseRu.isEmpty()) {
+                wStr += " • 🌙 " + engine.weather.moonPhaseRu;
+            }
             showToast(wStr + " • Обновление данных...");
             triggerDataRefresh(true);
         });
@@ -762,7 +776,7 @@ public class TvNativeScreenController {
     private void applyThemeVisuals() {
         int bgColor = isDarkTheme ? Color.parseColor("#0F1626") : Color.parseColor("#F2F2F2");
         if (rootView != null) rootView.setBackgroundColor(bgColor);
-        if (mainScrollView != null) mainScrollView.setBackgroundColor(bgColor);
+        if (mainScrollView != null) mainScrollView.setBackgroundColor(Color.TRANSPARENT);
         if (brandLogoView != null) brandLogoView.setDarkTheme(isDarkTheme);
         if (btnTheme != null) btnTheme.setText(isDarkTheme ? "☀ Светлая" : "🌙 Тёмная");
         if (statusBarView != null) {
@@ -799,14 +813,46 @@ public class TvNativeScreenController {
         }
     }
 
+    private boolean isBackdropDark() {
+        return isDarkTheme
+                || "night".equals(engine.weather.timeOfDay)
+                || "evening".equals(engine.weather.timeOfDay);
+    }
+
     private void updateWeatherAndHolidayUi() {
         engine.updateTimeOfDayAndSeason();
+        if (statusBarView != null) {
+            boolean darkBg = isBackdropDark();
+            statusBarView.setTextColor(darkBg ? Color.parseColor("#DCE6F5") : Color.parseColor("#57534E"));
+            statusBarView.setShadowLayer(darkBg ? dp(2) : 0f, 0f, dp(1), Color.argb(180, 0, 0, 0));
+        }
         if (brandLogoView != null) {
             brandLogoView.setWeatherState(
                     engine.weather.condition,
                     engine.weather.timeOfDay,
                     engine.weather.season,
-                    engine.holidayEffective
+                    engine.holidayEffective,
+                    engine.weather.windMs,
+                    engine.weather.moonPhase01
+            );
+        }
+        if (weatherBackdropView != null) {
+            weatherBackdropView.setThemeAndWeather(
+                    isDarkTheme,
+                    engine.weather.condition,
+                    engine.weather.timeOfDay,
+                    engine.holidayEffective,
+                    engine.weather.windMs,
+                    engine.weather.moonPhase01
+            );
+        }
+        for (TvWindowTileView tile : visibleTileViews) {
+            tile.setWeatherContext(
+                    engine.weather.condition,
+                    engine.weather.timeOfDay,
+                    engine.holidayEffective,
+                    engine.weather.windMs,
+                    engine.weather.moonPhase01
             );
         }
         if (holidayRibbonView != null) {
@@ -930,7 +976,16 @@ public class TvNativeScreenController {
         boolean showMonthDividers = monthKeys.size() > 1;
         int cols = computeGridColumns(rootView != null ? rootView.getWidth() : 0);
         lastGridColumns = cols;
-        int gap = dp(16);
+        // Подбираем компактность плиток так, чтобы на экране ТВ целиком помещались ровно 2 ряда
+        int viewportH = (mainScrollView != null && mainScrollView.getHeight() > 0)
+                ? mainScrollView.getHeight()
+                : activity.getResources().getDisplayMetrics().heightPixels;
+        boolean compactTwoRows = viewportH <= dp(620) || engine.settings.scalePercent >= 100;
+        int gap = dp(compactTwoRows ? 12 : 16);
+        int effScalePct = engine.settings.scalePercent;
+        if (viewportH > 0 && viewportH < dp(580) && effScalePct > 86) {
+            effScalePct = 86;
+        }
 
         String lastMonth = "";
         LinearLayout currentRow = null;
@@ -950,7 +1005,8 @@ public class TvNativeScreenController {
                     divider.setText(mTitle);
                     divider.setTypeface(Typeface.DEFAULT_BOLD);
                     divider.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-                    divider.setTextColor(isDarkTheme ? Color.WHITE : Color.parseColor("#2B2927"));
+                    divider.setTextColor(isBackdropDark() ? Color.WHITE : Color.parseColor("#2B2927"));
+                    divider.setShadowLayer(isBackdropDark() ? dp(2) : 0f, 0f, dp(1), Color.argb(180, 0, 0, 0));
                     divider.setPadding(dp(4), dp(10), dp(4), dp(6));
                     tilesGridContainer.addView(divider, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -976,15 +1032,23 @@ public class TvNativeScreenController {
             }
 
             TvWindowTileView tile = new TvWindowTileView(activity);
+            tile.setCompactMode(compactTwoRows);
             tile.applyTypography(
                     engine.settings.fontDateTitle,
                     engine.settings.fontWeekday,
                     engine.settings.fontLineName,
                     engine.settings.fontCountValue,
-                    engine.settings.scalePercent
+                    effScalePct
             );
             TvDataEngine.WindowCalcResult calc = engine.calculateConditionalWindows(b);
             tile.bind(b, calc, isDarkTheme);
+            tile.setWeatherContext(
+                    engine.weather.condition,
+                    engine.weather.timeOfDay,
+                    engine.holidayEffective,
+                    engine.weather.windMs,
+                    engine.weather.moonPhase01
+            );
             tile.setPhaseOffset((tileSeq * 0.17f) % 1.0f);
             tile.setOnClickListener(v -> openShiftFilesDialog(b));
             tileSeq++;
@@ -1037,20 +1101,30 @@ public class TvNativeScreenController {
 
     private void startGlassReflectAnimator() {
         if (glassReflectAnimator != null && glassReflectAnimator.isRunning()) return;
+        lastGlassTickMs = System.currentTimeMillis();
         glassReflectAnimator = ValueAnimator.ofFloat(0f, 1f);
         glassReflectAnimator.setDuration(8500L);
         glassReflectAnimator.setRepeatCount(ValueAnimator.INFINITE);
         glassReflectAnimator.setInterpolator(new LinearInterpolator());
         glassReflectAnimator.addUpdateListener(anim -> {
             if (isPaused || tvBroadcastOverlay.getVisibility() == View.VISIBLE || authOverlay.getVisibility() == View.VISIBLE) {
+                lastGlassTickMs = System.currentTimeMillis();
                 return;
+            }
+            long now = System.currentTimeMillis();
+            float dt = Math.min(0.05f, Math.max(0.001f, (now - lastGlassTickMs) / 1000f));
+            lastGlassTickMs = now;
+            sharedWeatherAnimSec += dt;
+
+            if (weatherBackdropView != null) {
+                weatherBackdropView.setAnimTimeSec(sharedWeatherAnimSec);
             }
             float phase = (Float) anim.getAnimatedValue();
             for (int i = 0; i < visibleTileViews.size(); i++) {
                 TvWindowTileView tile = visibleTileViews.get(i);
-                // Обновляем блик только у реально видимых в окне плиток — экономит GPU!
+                // Обновляем блик и погоду за стеклом только у реально видимых в окне плиток
                 if (tile.getLocalVisibleRect(tmpVisRect)) {
-                    tile.setReflectPhase(phase);
+                    tile.setAnimationFrame(phase, sharedWeatherAnimSec);
                 }
             }
         });
@@ -1141,7 +1215,30 @@ public class TvNativeScreenController {
             }
         }
         if (target == null) target = pastCand != null ? pastCand : visibleTileViews.get(visibleTileViews.size() - 1);
-        smoothScrollToView(target);
+        smoothScrollBottomAlignView(target);
+    }
+
+    /**
+     * Выравнивает актуальную плитку строго по нижней грани экрана ТВ,
+     * чтобы целиком помещались два ряда плиток (актуальный ряд снизу + предыдущий ряд над ним).
+     */
+    private void smoothScrollBottomAlignView(View view) {
+        if (view == null || mainScrollView == null) return;
+        int top = 0;
+        View cur = view;
+        while (cur != null && cur != mainScrollView) {
+            top += cur.getTop();
+            cur = (cur.getParent() instanceof View) ? (View) cur.getParent() : null;
+        }
+        int bottom = top + view.getHeight();
+        int vh = mainScrollView.getHeight();
+        if (vh <= 0) return;
+        int bottomMargin = dp(16);
+        int targetY = Math.max(0, bottom - vh + bottomMargin);
+        ObjectAnimator anim = ObjectAnimator.ofInt(mainScrollView, "scrollY", mainScrollView.getScrollY(), targetY);
+        anim.setDuration(320L);
+        anim.setInterpolator(new DecelerateInterpolator());
+        anim.start();
     }
 
     private void smoothScrollToView(View view) {
@@ -1185,6 +1282,18 @@ public class TvNativeScreenController {
 
         // 3. Проверка расписания оповещений (каждые 3 сек) и лёгкого ui_config (каждые 12 сек)
         uiConfigPollCounter++;
+        weatherUiRefreshSec++;
+        if (weatherUiRefreshSec % 60 == 0) {
+            // Автопереключение утро/день/вечер/ночь и фазы луны в реальном времени без перезапуска ТВ
+            updateWeatherAndHolidayUi();
+        }
+        if (weatherUiRefreshSec >= 1200) {
+            weatherUiRefreshSec = 0;
+            ioPool.execute(() -> {
+                engine.fetchSaratovWeatherBlocking();
+                mainHandler.post(this::updateWeatherAndHolidayUi);
+            });
+        }
         if (uiConfigPollCounter % 3 == 0) {
             evaluateAndRenderBroadcast();
         }
