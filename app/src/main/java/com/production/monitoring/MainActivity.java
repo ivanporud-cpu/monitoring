@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private static final String KEY_APP_THEME = "app_theme";
     private static final String KEY_TV_ROTATION = "tv_rotation_deg";
     private static final String KEY_TV_DPAD_PHYSICAL = "tv_dpad_physical";
+    private static final String KEY_TV_FORCE_WEBVIEW = "tv_force_webview_mode";
     private static final String PERIODIC_WORK_NAME = "new_day_periodic_check";
     private static final int REQ_POST_NOTIFICATIONS = 2001;
     private static final int REQ_CAMERA_PERMISSION = 2002;
@@ -98,6 +99,8 @@ public class MainActivity extends Activity {
 
     private BannerMediaCacheManager bannerMediaCache;
     private AppUpdater appUpdater;
+    private TvNativeScreenController tvNativeController;
+    private boolean usingNativeTvUi = false;
 
     private final AtomicBoolean isAutoDiscovering = new AtomicBoolean(false);
     private volatile long lastAutoDiscoveryMs = 0L;
@@ -155,9 +158,89 @@ public class MainActivity extends Activity {
         rotatableHost.setRotationDegrees(tvRotationDegrees);
         setContentView(rotatableHost);
 
+        applySystemBarsTheme(startDark);
+        String savedUrl = ServerDiscovery.normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, ""));
+        activeBaseUrl = savedUrl.isEmpty() ? "http://localhost/" : savedUrl;
+
+        usingNativeTvUi = isAndroidTvDevice && !prefs.getBoolean(KEY_TV_FORCE_WEBVIEW, false);
+
+        if (usingNativeTvUi) {
+            // На Android TV запускаем нативный GPU-экран без тяжёлого главного WebView
+            // (визуализатор чертежей остаётся на веб-движке и открывается по запросу)
+            tvNativeController = new TvNativeScreenController(this, prefs, bannerMediaCache, new TvNativeScreenController.HostCallbacks() {
+                @Override
+                public void onOpenWebVisualizer(String payloadJson) {
+                    showVisualizerOverlay(payloadJson);
+                }
+
+                @Override
+                public void onThemeChanged(boolean dark) {
+                    prefs.edit().putString(KEY_APP_THEME, dark ? "dark" : "light").apply();
+                    applySystemBarsTheme(dark);
+                }
+
+                @Override
+                public void onTvRotationRequested(int degrees) {
+                    applyTvRotation(degrees, true);
+                }
+
+                @Override
+                public int getTvRotationDegrees() {
+                    return tvRotationDegrees;
+                }
+
+                @Override
+                public boolean isTvDpadPhysical() {
+                    return tvDpadPhysicalMode;
+                }
+
+                @Override
+                public void setTvDpadPhysical(boolean physical) {
+                    tvDpadPhysicalMode = physical;
+                    prefs.edit().putBoolean(KEY_TV_DPAD_PHYSICAL, physical).apply();
+                }
+
+                @Override
+                public void onCheckUpdateManual() {
+                    appUpdater.checkForAppUpdate(null, true);
+                }
+
+                @Override
+                public void onInstallPendingUpdate() {
+                    appUpdater.startPendingAppUpdate(null);
+                }
+
+                @Override
+                public String getFormattedAppVersion() {
+                    return appUpdater.getFormattedVersion();
+                }
+
+                @Override
+                public void onOpenServerDialog() {
+                    showServerUrlDialog(false);
+                }
+
+                @Override
+                public void onSwitchToWebViewMode() {
+                    prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, true).apply();
+                    recreate();
+                }
+            });
+            rootContainer.addView(tvNativeController.buildRootView(), new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+            appUpdater.setUpdateBannerListener((tag, notes) -> {
+                if (tvNativeController != null) tvNativeController.showUpdateBanner(tag, notes);
+            });
+            tvNativeController.start();
+            silentDiscoverServer(false);
+            appUpdater.checkForAppUpdate(null, false);
+            return;
+        }
+
         webView = new WebView(this);
         webView.setBackgroundColor(startBgColor);
-        applySystemBarsTheme(startDark);
         configureWebViewSettings(webView);
         int curAppBuild = appUpdater.getCurrentVersionCode();
         if (prefs.getInt("last_webview_cache_ver", -1) != curAppBuild) {
@@ -247,13 +330,7 @@ public class MainActivity extends Activity {
         });
 
         cachedHtml = readAssetHtml("index.html");
-
-        String savedUrl = ServerDiscovery.normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, ""));
-        if (savedUrl.isEmpty()) {
-            loadWithBaseUrl("http://localhost/");
-        } else {
-            loadWithBaseUrl(savedUrl);
-        }
+        loadWithBaseUrl(activeBaseUrl);
 
         silentDiscoverServer(false);
         appUpdater.checkForAppUpdate(webView, false);
@@ -303,6 +380,9 @@ public class MainActivity extends Activity {
 
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
+            if (tvNativeController != null) {
+                tvNativeController.onPause();
+            }
 
             if (visualizerWebView == null) {
                 if (cachedVisualizerHtml == null) {
@@ -419,6 +499,9 @@ public class MainActivity extends Activity {
             if (isAndroidTvDevice && webView != null) {
                 webView.requestFocus();
             }
+            if (tvNativeController != null) {
+                tvNativeController.onResume();
+            }
         });
     }
 
@@ -494,6 +577,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         NewDayWorker.clearPendingNotifications(this);
+        if (appUpdater != null) {
+            appUpdater.onActivityResume();
+        }
+        if (tvNativeController != null) {
+            tvNativeController.onResume();
+        }
         if (webView != null) {
             webView.postDelayed(() -> {
                 if (!isFinishing() && !isDestroyed() && webView != null) {
@@ -503,6 +592,14 @@ public class MainActivity extends Activity {
                     );
                 }
             }, 400);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (tvNativeController != null) {
+            tvNativeController.onPause();
         }
     }
 
@@ -687,7 +784,11 @@ public class MainActivity extends Activity {
 
     private void loadWithBaseUrl(String baseUrl) {
         activeBaseUrl = baseUrl;
-        webView.loadDataWithBaseURL(baseUrl, cachedHtml, "text/html", "UTF-8", baseUrl);
+        if (webView != null) {
+            webView.loadDataWithBaseURL(baseUrl, cachedHtml, "text/html", "UTF-8", baseUrl);
+        } else if (tvNativeController != null) {
+            tvNativeController.onServerUrlChanged();
+        }
     }
 
     private void applyAndConnect(String rawUrl) {
@@ -808,6 +909,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (tvNativeController != null) {
+            tvNativeController.onDestroy();
+        }
         try {
             bannerMediaPool.shutdownNow();
         } catch (Exception ignored) {
@@ -1302,45 +1406,45 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (isAndroidTvDevice) {
             final boolean isVisVisible = (visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE);
-            final WebView targetWv = isVisVisible ? visualizerWebView : webView;
-            if (targetWv != null) {
-                int code = event.getKeyCode();
-                String tvAction = null;
-                switch (code) {
-                    case KeyEvent.KEYCODE_DPAD_UP:
-                        tvAction = "up";
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_DOWN:
-                        tvAction = "down";
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_LEFT:
-                        tvAction = "left";
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        tvAction = "right";
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_CENTER:
-                    case KeyEvent.KEYCODE_ENTER:
-                    case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                        tvAction = "ok";
-                        break;
-                    case KeyEvent.KEYCODE_MENU:
-                        tvAction = "menu";
-                        break;
-                    case KeyEvent.KEYCODE_CHANNEL_UP:
-                    case KeyEvent.KEYCODE_PAGE_UP:
-                    case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                        tvAction = "prev_line";
-                        break;
-                    case KeyEvent.KEYCODE_CHANNEL_DOWN:
-                    case KeyEvent.KEYCODE_PAGE_DOWN:
-                    case KeyEvent.KEYCODE_MEDIA_NEXT:
-                        tvAction = "next_line";
-                        break;
-                    default:
-                        break;
-                }
-                if (tvAction != null) {
+            int code = event.getKeyCode();
+            String tvAction = null;
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    tvAction = "up";
+                    break;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    tvAction = "down";
+                    break;
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    tvAction = "left";
+                    break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    tvAction = "right";
+                    break;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    tvAction = "ok";
+                    break;
+                case KeyEvent.KEYCODE_MENU:
+                    tvAction = "menu";
+                    break;
+                case KeyEvent.KEYCODE_CHANNEL_UP:
+                case KeyEvent.KEYCODE_PAGE_UP:
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    tvAction = "prev_line";
+                    break;
+                case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                case KeyEvent.KEYCODE_PAGE_DOWN:
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                    tvAction = "next_line";
+                    break;
+                default:
+                    break;
+            }
+
+            if (tvAction != null) {
+                if (isVisVisible && visualizerWebView != null) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         long nowMs = System.currentTimeMillis();
                         if (event.getRepeatCount() > 0 && (nowMs - lastTvRepeatKeyMs) < 95L) {
@@ -1350,7 +1454,44 @@ public class MainActivity extends Activity {
                         final String actionToSend = RotatableHostLayout.mapDpadActionForRotation(
                                 tvAction, tvRotationDegrees, tvDpadPhysicalMode
                         );
-                        targetWv.evaluateJavascript(
+                        visualizerWebView.evaluateJavascript(
+                                "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
+                                null
+                        );
+                    }
+                    return true;
+                }
+                if (usingNativeTvUi && tvNativeController != null) {
+                    if (tvNativeController.isAuthOverlayVisible()) {
+                        return super.dispatchKeyEvent(event);
+                    }
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        long nowMs = System.currentTimeMillis();
+                        if (event.getRepeatCount() > 0 && (nowMs - lastTvRepeatKeyMs) < 95L) {
+                            return true;
+                        }
+                        lastTvRepeatKeyMs = nowMs;
+                        final String actionToSend = RotatableHostLayout.mapDpadActionForRotation(
+                                tvAction, tvRotationDegrees, tvDpadPhysicalMode
+                        );
+                        if (tvNativeController.handleRemoteAction(actionToSend)) {
+                            return true;
+                        }
+                        return super.dispatchKeyEvent(event);
+                    }
+                    return true;
+                }
+                if (webView != null) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        long nowMs = System.currentTimeMillis();
+                        if (event.getRepeatCount() > 0 && (nowMs - lastTvRepeatKeyMs) < 95L) {
+                            return true;
+                        }
+                        lastTvRepeatKeyMs = nowMs;
+                        final String actionToSend = RotatableHostLayout.mapDpadActionForRotation(
+                                tvAction, tvRotationDegrees, tvDpadPhysicalMode
+                        );
+                        webView.evaluateJavascript(
                                 "window.__onTvRemoteKey && window.__onTvRemoteKey('" + actionToSend + "')",
                                 null
                         );
@@ -1374,6 +1515,13 @@ public class MainActivity extends Activity {
                         hideVisualizerOverlay();
                     }
             );
+            return;
+        }
+        if (usingNativeTvUi && tvNativeController != null) {
+            if (tvNativeController.handleBackPress()) {
+                return;
+            }
+            handleBackExitPress();
             return;
         }
         if (webView != null) {
@@ -1420,6 +1568,9 @@ public class MainActivity extends Activity {
                 }
             }
             final String js = "if (window.__onTvRotationChanged) window.__onTvRotationChanged(" + norm + ");";
+            if (tvNativeController != null) {
+                tvNativeController.onRotationChanged();
+            }
             if (webView != null) {
                 webView.evaluateJavascript(js, null);
             }

@@ -482,8 +482,7 @@ function scrollToTodayOrTomorrowBlock() {
     const rect = targetBlock.getBoundingClientRect();
     const bottomMargin = 20;
     const scrollToY = rect.bottom + window.pageYOffset - window.innerHeight + bottomMargin;
-    const tvNow = (typeof isTvMode === 'function') && isTvMode();
-    window.scrollTo({ top: Math.max(0, scrollToY), behavior: tvNow ? 'auto' : 'smooth' });
+    window.scrollTo({ top: Math.max(0, scrollToY), behavior: 'smooth' });
 }
 
 // Ручное обновление активной линии (сразу, без ожидания таймера)

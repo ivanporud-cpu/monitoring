@@ -55,6 +55,25 @@ public class BannerMediaCacheManager {
         return dir;
     }
 
+    /** Возвращает локальный файл кэша по внутреннему URL /__banner_cache__/... для нативного ТВ-экрана. */
+    public File resolveCacheFileFromUrl(String cacheUrl) {
+        if (cacheUrl == null || !cacheUrl.startsWith(BANNER_CACHE_URL_PREFIX)) {
+            return null;
+        }
+        try {
+            String rawTail = cacheUrl.substring(BANNER_CACHE_URL_PREFIX.length());
+            int qPos = rawTail.indexOf('?');
+            if (qPos >= 0) rawTail = rawTail.substring(0, qPos);
+            String decoded = URLDecoder.decode(rawTail, "UTF-8");
+            String safeName = new File(decoded).getName();
+            if (safeName.isEmpty() || safeName.contains("..")) return null;
+            File f = new File(getBannerCacheDir(), safeName);
+            return (f.isFile() && f.length() > 0) ? f : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private static String sanitizeBannerCacheName(String rawName) {
         String n = (rawName != null) ? rawName.trim() : "";
         int slash = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
