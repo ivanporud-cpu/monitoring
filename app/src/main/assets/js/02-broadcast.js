@@ -937,20 +937,37 @@ function renderBroadcastBanner() {
     }
 }
 
+let lastHolidayServerTs = 0;
+
 function applyServerUiConfigPayload(d) {
     if (!d || typeof d !== 'object') return;
     const ui = (d.ui_config && typeof d.ui_config === 'object') ? d.ui_config : d;
 
-    if (typeof ui.effective_holiday_theme === 'string' || typeof ui.holiday_theme === 'string') {
-        applyHolidayThemeClient(ui.effective_holiday_theme || ui.holiday_theme || 'none');
-    } else {
-        const flag = (typeof ui.new_year_theme === 'boolean') ? ui.new_year_theme
-            : (typeof ui.newYearTheme === 'boolean') ? ui.newYearTheme
-            : (typeof d.new_year_theme === 'boolean') ? d.new_year_theme
-            : null;
-        if (typeof flag === 'boolean') {
-            applyHolidayThemeClient(flag ? 'new_year' : 'none');
+    const holTs = (typeof normServerTsMs === 'function')
+        ? normServerTsMs(ui.holiday_updated_ts || d.holiday_updated_ts || 0)
+        : 0;
+    const allowHolidayUpdate = (lastHolidayServerTs === 0) || (holTs >= lastHolidayServerTs);
+    if (allowHolidayUpdate) {
+        if (holTs > lastHolidayServerTs) lastHolidayServerTs = holTs;
+        if (typeof ui.effective_holiday_theme === 'string' || typeof ui.holiday_theme === 'string') {
+            applyHolidayThemeClient(ui.effective_holiday_theme || ui.holiday_theme || 'none');
+        } else {
+            const flag = (typeof ui.new_year_theme === 'boolean') ? ui.new_year_theme
+                : (typeof ui.newYearTheme === 'boolean') ? ui.newYearTheme
+                : (typeof d.new_year_theme === 'boolean') ? d.new_year_theme
+                : null;
+            if (typeof flag === 'boolean') {
+                applyHolidayThemeClient(flag ? 'new_year' : 'none');
+            }
         }
+    }
+
+    // Веса калькулятора условных окон с сервера / админки
+    const calcWeights = Array.isArray(ui.calculator_weights) ? ui.calculator_weights
+        : (Array.isArray(d.calculator_weights) ? d.calculator_weights : null);
+    if (calcWeights && typeof applyServerCalculatorWeights === 'function') {
+        const wTs = ui.weights_updated_ts || d.weights_updated_ts || 0;
+        applyServerCalculatorWeights(calcWeights, wTs);
     }
 
     const bc = ui.broadcast_banner || d.broadcast_banner;
@@ -958,45 +975,45 @@ function applyServerUiConfigPayload(d) {
         const prevNorm = normalizeBroadcastBannerClient(currentBroadcastData);
         const nextNorm = normalizeBroadcastBannerClient(bc);
         // Защита от затирания свежего ui_config.json более старым cache.json
-        if (nextNorm.updated_ts > 0 && prevNorm.updated_ts > 0 && nextNorm.updated_ts < prevNorm.updated_ts) {
-            return;
-        }
-        if (nextNorm.updated_ts !== prevNorm.updated_ts) {
-            broadcastDismissedWindowId = '';
-        }
-        currentBroadcastData = nextNorm;
-        try {
-            localStorage.setItem(LS_BROADCAST_CACHE_KEY, JSON.stringify(currentBroadcastData));
-        } catch (e) {}
-        renderBroadcastBanner();
-
-        // Если пришло новое активное оповещение для данного устройства — сохраняем в центр уведомлений
-        const tvNow = (typeof isTvMode === 'function') && isTvMode();
-        const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
-        if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
-            const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
-            if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevNorm.message || currentBroadcastData.updated_ts > prevNorm.updated_ts)) {
-                lastRecordedBroadcastKey = bcKey;
-                const bcStyle = (currentBroadcastData.style === 'urgent' || currentBroadcastData.style === 'warning') ? currentBroadcastData.style : 'info';
-                pushAppNotification({
-                    title: bcStyle === 'urgent' ? 'Срочное оповещение' : 'Оповещение администрации',
-                    body: currentBroadcastData.message || 'Фото/видео/PDF в оповещениях',
-                    kind: bcStyle,
-                    ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
-                    dedupeKey: 'bc_' + bcKey
-                });
+        const isStaleBc = (nextNorm.updated_ts > 0 && prevNorm.updated_ts > 0 && nextNorm.updated_ts < prevNorm.updated_ts);
+        if (!isStaleBc) {
+            if (nextNorm.updated_ts !== prevNorm.updated_ts) {
+                broadcastDismissedWindowId = '';
             }
-            // Если в админке выбран стиль «Срочно» — отправляем системное уведомление на телефон
-            if (!tvNow && currentBroadcastData.style === 'urgent'
-                && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function') {
-                try {
-                    const urgDedupe = currentBroadcastData.updated_ts + '|' + currentBroadcastData.message;
-                    window.AndroidApp.showUrgentBroadcastNotification(
-                        currentBroadcastData.message || 'Срочное оповещение (фото/видео/PDF)',
-                        urgDedupe,
-                        currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now()
-                    );
-                } catch (e) {}
+            currentBroadcastData = nextNorm;
+            try {
+                localStorage.setItem(LS_BROADCAST_CACHE_KEY, JSON.stringify(currentBroadcastData));
+            } catch (e) {}
+            renderBroadcastBanner();
+
+            // Если пришло новое активное оповещение для данного устройства — сохраняем в центр уведомлений
+            const tvNow = (typeof isTvMode === 'function') && isTvMode();
+            const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
+            if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
+                const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
+                if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevNorm.message || currentBroadcastData.updated_ts > prevNorm.updated_ts)) {
+                    lastRecordedBroadcastKey = bcKey;
+                    const bcStyle = (currentBroadcastData.style === 'urgent' || currentBroadcastData.style === 'warning') ? currentBroadcastData.style : 'info';
+                    pushAppNotification({
+                        title: bcStyle === 'urgent' ? 'Срочное оповещение' : 'Оповещение администрации',
+                        body: currentBroadcastData.message || 'Фото/видео/PDF в оповещениях',
+                        kind: bcStyle,
+                        ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
+                        dedupeKey: 'bc_' + bcKey
+                    });
+                }
+                // Если в админке выбран стиль «Срочно» — отправляем системное уведомление на телефон
+                if (!tvNow && currentBroadcastData.style === 'urgent'
+                    && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function') {
+                    try {
+                        const urgDedupe = currentBroadcastData.updated_ts + '|' + currentBroadcastData.message;
+                        window.AndroidApp.showUrgentBroadcastNotification(
+                            currentBroadcastData.message || 'Срочное оповещение (фото/видео/PDF)',
+                            urgDedupe,
+                            currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now()
+                        );
+                    } catch (e) {}
+                }
             }
         }
     }

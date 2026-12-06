@@ -486,6 +486,7 @@ function initializeApp() {
     syncNativeNotificationHistory();
     updateNotificationsBellBadge();
     setTimeout(maybeShowFirstLaunchOnboarding, 900);
+    setTimeout(fetchServerUiConfig, 350);
     setInterval(fetchServerUiConfig, isTvMode() ? 15000 : 10000);
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden) {
@@ -539,9 +540,10 @@ function initializeApp() {
         autoSwitchEnabled = autoSwChecked;
         if (interval >= 5) switchInterval = interval;
 
-        const refresh = parseInt(document.getElementById('refreshInterval').value) || 600;
-        if (refresh < 30) { alert('Минимальный интервал обновления с сервера - 30 секунд'); return; }
-        refreshInterval = refresh;
+        const refreshMinRaw = parseInt(document.getElementById('refreshInterval').value, 10);
+        const refreshMin = isNaN(refreshMinRaw) ? 10 : refreshMinRaw;
+        if (refreshMin < 1 || refreshMin > 1440) { alert('Интервал обновления с сервера должен быть от 1 до 1440 минут'); return; }
+        refreshInterval = refreshMin * 60;
 
         const oldLimit = blockLimit;
         let newLimit = parseInt(document.getElementById('blockLimit').value);
@@ -552,16 +554,7 @@ function initializeApp() {
         folderNames[0] = document.getElementById('lineName0').value.trim();
         folderNames[1] = document.getElementById('lineName1').value.trim();
         folderNames[2] = document.getElementById('lineName2').value.trim();
-        for (let i = 0; i < FOLDER_COUNT; i++) {
-            const defW = DEFAULT_LINE_WEIGHTS[i];
-            LINE_WINDOW_COEFFS[i] = {
-                izd: parseWeightVal(document.getElementById('weightIzd' + i)?.value, defW.izd),
-                stv: parseWeightVal(document.getElementById('weightStv' + i)?.value, defW.stv),
-                imp: parseWeightVal(document.getElementById('weightImp' + i)?.value, defW.imp),
-                zap: parseWeightVal(document.getElementById('weightZap' + i)?.value, defW.zap)
-            };
-        }
-        WINDOW_COEFFS = LINE_WINDOW_COEFFS[0];
+        // Веса условных окон синхронизируются с сервера/админки и не перезаписываются локально при сохранении настроек
 
         fontSizes.dateTitle = parseInt(document.getElementById('fontDateTitle').value) || 20;
         fontSizes.weekday = parseInt(document.getElementById('fontWeekday').value) || 18;

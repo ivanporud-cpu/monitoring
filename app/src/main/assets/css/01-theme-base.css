@@ -212,15 +212,264 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
 .scroll-hint { text-align: center; color: var(--text-muted); font-size: 0.75rem; margin-top: 0.625rem; padding: 0.3125rem; background: var(--bg-soft); border-radius: 0.25rem; flex-shrink: 0; transition: background .25s ease; }
 
 .blocks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
-.date-block { background: var(--bg-card); border-radius: 0.625rem; padding: 1.25rem; cursor: pointer; transition: transform 0.2s, background .25s ease; box-shadow: var(--shadow-card); }
-.date-block:hover { transform: translateY(-0.125rem); box-shadow: var(--shadow-hover); }
-.date-header { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 0.9375rem; padding-bottom: 0.625rem; border-bottom: 0.125rem solid var(--border-soft); gap: 0.45rem; }
+
+/* Плитки смен в виде ПВХ-рам окон (по подобию чертежей визуализатора) */
+.date-block {
+    --win-frame-t: 0.68rem;
+    position: relative;
+    padding: var(--win-frame-t);
+    border-radius: 0.25rem;
+    cursor: pointer;
+    background: linear-gradient(145deg, #ffffff 0%, #f4f7fb 34%, #e3eaf2 72%, #c6d0dc 100%);
+    border: 1.5px solid #7b8795;
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.92),
+        inset -1.5px -1.5px 0 rgba(123, 135, 149, 0.35),
+        0 4px 14px rgba(11, 18, 32, 0.14),
+        0 1px 3px rgba(11, 18, 32, 0.08);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    overflow: hidden;
+}
+/* Сварные швы углов рамы под 45° */
+.date-block::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background:
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(138, 150, 165, 0.78) 50%, transparent calc(50% + 0.65px)) top left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(138, 150, 165, 0.78) 50%, transparent calc(50% + 0.65px)) top right / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(138, 150, 165, 0.78) 50%, transparent calc(50% + 0.65px)) bottom left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(138, 150, 165, 0.78) 50%, transparent calc(50% + 0.65px)) bottom right / var(--win-frame-t) var(--win-frame-t) no-repeat;
+}
+.date-block:hover {
+    transform: translateY(-0.14rem);
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.96),
+        inset -1.5px -1.5px 0 rgba(123, 135, 149, 0.42),
+        0 8px 22px rgba(14, 34, 56, 0.22),
+        0 2px 6px rgba(14, 34, 56, 0.10);
+}
+
+/* Контур штапика (фаска профиля вокруг стеклопакета) */
+.win-frame-bead {
+    position: relative;
+    padding: 0.22rem;
+    background: linear-gradient(145deg, #f9fbfd 0%, #e7eef5 52%, #ced8e3 100%);
+    border: 1px solid #9aa6b4;
+    box-shadow:
+        inset 1px 1px 0 rgba(255, 255, 255, 0.85),
+        inset -1px -1px 0 rgba(154, 166, 180, 0.45);
+    border-radius: 0.12rem;
+}
+
+/* Стеклопакет с резиновым уплотнителем, дистанционной рамкой и бликами стекла */
+.win-glass-pane {
+    position: relative;
+    overflow: hidden;
+    border: 2px solid #1a1f26;
+    border-radius: 0.08rem;
+    background: linear-gradient(132deg, #e7f4fc 0%, #d4eaf7 34%, #e5f3fb 64%, #c4e0f2 100%);
+    box-shadow:
+        inset 0 0 0 1.5px rgba(234, 241, 247, 0.68),
+        inset 0 0 0 2.5px rgba(138, 151, 166, 0.48),
+        inset 2px 3px 7px rgba(14, 34, 56, 0.16);
+}
+/* Постоянные диагональные блики на стекле (как в чертежах) */
+.win-glass-pane::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background:
+        linear-gradient(
+            122deg,
+            transparent 0%,
+            transparent 16%,
+            rgba(255, 255, 255, 0.56) 16%,
+            rgba(255, 255, 255, 0.18) 33%,
+            transparent 33%,
+            transparent 49%,
+            rgba(255, 255, 255, 0.30) 49%,
+            rgba(255, 255, 255, 0.08) 57%,
+            transparent 57%,
+            transparent 100%
+        );
+}
+/* Пробегающий стеклянный блик при наведении мыши */
+.win-glass-pane::after {
+    content: "";
+    position: absolute;
+    top: -15%;
+    left: -75%;
+    width: 55%;
+    height: 130%;
+    pointer-events: none;
+    z-index: 3;
+    transform: skewX(-24deg);
+    background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.45) 45%,
+        rgba(220, 246, 255, 0.68) 52%,
+        rgba(255, 255, 255, 0) 100%
+    );
+    opacity: 0;
+    transition: left 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.date-block:hover .win-glass-pane::after {
+    left: 135%;
+    opacity: 1;
+}
+
+.win-pane-section {
+    position: relative;
+    z-index: 2;
+    padding: 0.72rem 0.85rem;
+}
+.win-pane-top {
+    padding-bottom: 0.62rem;
+}
+.win-pane-body {
+    padding-top: 0.48rem;
+    padding-bottom: 0.62rem;
+}
+
+/* Горизонтальный импост-перемычка (профиль между верхней фрамугой и основной частью окна) */
+.win-impost-bar {
+    position: relative;
+    z-index: 2;
+    height: 0.46rem;
+    margin: 0;
+    background: linear-gradient(180deg, #ffffff 0%, #f5f8fc 24%, #e4ecf4 74%, #bcc6d2 100%);
+    border-top: 1.5px solid #1a1f26;
+    border-bottom: 1.5px solid #1a1f26;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.82),
+        0 2px 4px rgba(14, 34, 56, 0.18);
+}
+
+/* Ламинированная ПВХ-рама под дерево для линии «Ламинация» */
+.date-block.win-laminated {
+    background:
+        repeating-linear-gradient(92deg, rgba(40, 18, 7, 0.14) 0px, rgba(40, 18, 7, 0.14) 1px, transparent 1px, transparent 5px),
+        linear-gradient(145deg, #8b593a 0%, #704327 36%, #56311a 74%, #391e0f 100%);
+    border-color: #2c170b;
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(196, 142, 102, 0.48),
+        inset -1.5px -1.5px 0 rgba(32, 15, 7, 0.58),
+        0 4px 14px rgba(18, 10, 5, 0.24);
+}
+.date-block.win-laminated::before {
+    background:
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(38, 18, 8, 0.82) 50%, transparent calc(50% + 0.65px)) top left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(38, 18, 8, 0.82) 50%, transparent calc(50% + 0.65px)) top right / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(38, 18, 8, 0.82) 50%, transparent calc(50% + 0.65px)) bottom left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(38, 18, 8, 0.82) 50%, transparent calc(50% + 0.65px)) bottom right / var(--win-frame-t) var(--win-frame-t) no-repeat;
+}
+.date-block.win-laminated .win-frame-bead {
+    background: linear-gradient(145deg, #7d4e31 0%, #613921 55%, #462715 100%);
+    border-color: #361d0f;
+    box-shadow:
+        inset 1px 1px 0 rgba(186, 133, 95, 0.36),
+        inset -1px -1px 0 rgba(28, 14, 6, 0.52);
+}
+.date-block.win-laminated .win-impost-bar {
+    background: linear-gradient(180deg, #89583a 0%, #6f4226 26%, #56311a 74%, #391e0f 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(186, 133, 95, 0.42),
+        0 2px 4px rgba(14, 18, 28, 0.24);
+}
+
+/* Тёмная тема: графитовый ПВХ-профиль и ночной тонированный стеклопакет */
+html[data-theme="dark"] .date-block {
+    background: linear-gradient(145deg, #3a4659 0%, #2a3547 36%, #1f2938 74%, #141c28 100%);
+    border-color: #4f5f77;
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(210, 226, 248, 0.22),
+        inset -1.5px -1.5px 0 rgba(6, 10, 18, 0.65),
+        0 5px 16px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .date-block::before {
+    background:
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(14, 20, 30, 0.85) 50%, transparent calc(50% + 0.65px)) top left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(14, 20, 30, 0.85) 50%, transparent calc(50% + 0.65px)) top right / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(-45deg, transparent calc(50% - 0.65px), rgba(14, 20, 30, 0.85) 50%, transparent calc(50% + 0.65px)) bottom left / var(--win-frame-t) var(--win-frame-t) no-repeat,
+        linear-gradient(45deg, transparent calc(50% - 0.65px), rgba(14, 20, 30, 0.85) 50%, transparent calc(50% + 0.65px)) bottom right / var(--win-frame-t) var(--win-frame-t) no-repeat;
+}
+html[data-theme="dark"] .date-block:hover {
+    border-color: #6780a3;
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(220, 236, 255, 0.30),
+        inset -1.5px -1.5px 0 rgba(6, 10, 18, 0.72),
+        0 8px 24px rgba(0, 0, 0, 0.58);
+}
+html[data-theme="dark"] .win-frame-bead {
+    background: linear-gradient(145deg, #313d4f 0%, #232d3d 55%, #18202d 100%);
+    border-color: #46556b;
+    box-shadow:
+        inset 1px 1px 0 rgba(210, 226, 248, 0.16),
+        inset -1px -1px 0 rgba(8, 12, 20, 0.55);
+}
+html[data-theme="dark"] .win-glass-pane {
+    border-color: #090d14;
+    background: linear-gradient(132deg, #1a2c44 0%, #132136 36%, #1c314c 66%, #0e1929 100%);
+    box-shadow:
+        inset 0 0 0 1.5px rgba(148, 197, 245, 0.16),
+        inset 0 0 0 2.5px rgba(85, 110, 140, 0.28),
+        inset 2px 3px 9px rgba(0, 0, 0, 0.42);
+}
+html[data-theme="dark"] .win-glass-pane::before {
+    background:
+        linear-gradient(
+            122deg,
+            transparent 0%,
+            transparent 16%,
+            rgba(196, 232, 255, 0.12) 16%,
+            rgba(196, 232, 255, 0.03) 33%,
+            transparent 33%,
+            transparent 49%,
+            rgba(255, 255, 255, 0.07) 49%,
+            rgba(255, 255, 255, 0.02) 57%,
+            transparent 57%,
+            transparent 100%
+        );
+}
+html[data-theme="dark"] .win-impost-bar {
+    background: linear-gradient(180deg, #3c4a60 0%, #2d394c 28%, #212b3b 76%, #141c28 100%);
+    border-top-color: #090d14;
+    border-bottom-color: #090d14;
+    box-shadow:
+        inset 0 1px 0 rgba(210, 228, 250, 0.22),
+        0 2px 6px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="dark"] .date-block.win-laminated {
+    background:
+        repeating-linear-gradient(92deg, rgba(24, 10, 4, 0.22) 0px, rgba(24, 10, 4, 0.22) 1px, transparent 1px, transparent 5px),
+        linear-gradient(145deg, #74472c 0%, #59341d 38%, #422413 76%, #2c170b 100%);
+    border-color: #8a5b3e;
+}
+html[data-theme="dark"] .date-block.win-laminated .win-frame-bead {
+    background: linear-gradient(145deg, #653c24 0%, #4b2b18 55%, #341d0f 100%);
+    border-color: #7c5036;
+}
+html[data-theme="dark"] .date-block.win-laminated .win-impost-bar {
+    background: linear-gradient(180deg, #74472c 0%, #5a341d 30%, #432514 76%, #2c170b 100%);
+}
+
+.date-header { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 0; padding-bottom: 0; border-bottom: none; gap: 0.42rem; }
 .date-header-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; width: 100%; }
-.date-title { font-size: 1.25rem; font-weight: bold; color: var(--text-primary); }
-.line-name-tag { background: var(--tag-line-bg); color: white; padding: 0.25rem 0.75rem; border-radius: 1.25rem; font-size: 0.875rem; font-weight: bold; }
-.date-weekday { background: var(--tag-weekday-bg); color: white; padding: 0.25rem 0.75rem; border-radius: 1.25rem; font-size: 1.125rem; font-weight: bold; align-self: flex-start; }
-.count-item { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 0.0625rem solid var(--border-soft); color: var(--text-primary); }
-.count-value { font-weight: bold; font-size: 1.125rem; color: var(--text-primary); }
+.date-title { font-size: 1.25rem; font-weight: bold; color: #162436; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55); }
+html[data-theme="dark"] .date-title { color: #eef5ff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.line-name-tag { background: var(--tag-line-bg); color: white; padding: 0.22rem 0.72rem; border-radius: 1.25rem; font-size: 0.875rem; font-weight: bold; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+.date-weekday { background: var(--tag-weekday-bg); color: white; padding: 0.22rem 0.72rem; border-radius: 1.25rem; font-size: 1.125rem; font-weight: bold; align-self: flex-start; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+.count-item { display: flex; justify-content: space-between; align-items: center; padding: 0.44rem 0.15rem; border-bottom: 0.0625rem solid rgba(22, 54, 88, 0.14); color: #1b2c40; }
+.count-item:last-child { border-bottom: none; }
+.count-value { font-weight: bold; font-size: 1.125rem; color: #0f2136; }
+html[data-theme="dark"] .count-item { border-bottom-color: rgba(186, 222, 255, 0.13); color: #d8e7f8; }
+html[data-theme="dark"] .count-value { color: #f4f9ff; }
 
 .error-message { background: var(--color-danger); color: white; padding: 0.9375rem; border-radius: 0.5rem; margin: 0.625rem 0; text-align: center; }
 

@@ -6,6 +6,81 @@ const DEFAULT_LINE_WEIGHTS = [
 ];
 let LINE_WINDOW_COEFFS = DEFAULT_LINE_WEIGHTS.map(w => Object.assign({}, w));
 let WINDOW_COEFFS = LINE_WINDOW_COEFFS[0];
+let serverWeightsUpdatedTs = 0;
+
+function normServerTsMs(raw) {
+    const n = Number(raw || 0);
+    if (!isFinite(n) || n <= 0) return 0;
+    return n < 10000000000 ? Math.round(n * 1000) : Math.round(n);
+}
+
+function normalizeClientCalculatorWeights(arr) {
+    const out = [];
+    for (let i = 0; i < DEFAULT_LINE_WEIGHTS.length; i++) {
+        const src = (Array.isArray(arr) && arr[i] && typeof arr[i] === 'object') ? arr[i] : {};
+        const defW = DEFAULT_LINE_WEIGHTS[i];
+        out.push({
+            izd: Math.max(0, Math.min(100, parseWeightVal(src.izd, defW.izd))),
+            stv: Math.max(0, Math.min(100, parseWeightVal(src.stv, defW.stv))),
+            imp: Math.max(0, Math.min(100, parseWeightVal(src.imp, defW.imp))),
+            zap: Math.max(0, Math.min(100, parseWeightVal(src.zap, defW.zap)))
+        });
+    }
+    return out;
+}
+
+function applyServerCalculatorWeights(weightsArr, updatedTsRaw) {
+    if (!Array.isArray(weightsArr) || weightsArr.length === 0) return false;
+    const remTs = normServerTsMs(updatedTsRaw);
+    if (serverWeightsUpdatedTs > 0 && remTs < serverWeightsUpdatedTs) {
+        return false;
+    }
+    const next = normalizeClientCalculatorWeights(weightsArr);
+    let changed = false;
+    for (let i = 0; i < DEFAULT_LINE_WEIGHTS.length; i++) {
+        const cur = LINE_WINDOW_COEFFS[i] || DEFAULT_LINE_WEIGHTS[i];
+        const nw = next[i];
+        if (Math.abs((cur.izd || 0) - nw.izd) > 1e-6 ||
+            Math.abs((cur.stv || 0) - nw.stv) > 1e-6 ||
+            Math.abs((cur.imp || 0) - nw.imp) > 1e-6 ||
+            Math.abs((cur.zap || 0) - nw.zap) > 1e-6) {
+            changed = true;
+            break;
+        }
+    }
+    if (remTs > serverWeightsUpdatedTs) {
+        serverWeightsUpdatedTs = remTs;
+        try { localStorage.setItem(STORAGE_KEYS.WEIGHTS_SERVER_TS, String(serverWeightsUpdatedTs)); } catch (e) {}
+    }
+    if (!changed) return false;
+
+    LINE_WINDOW_COEFFS = next;
+    WINDOW_COEFFS = LINE_WINDOW_COEFFS[0];
+    try {
+        localStorage.setItem(STORAGE_KEYS.WEIGHTS_BY_LINE, JSON.stringify(LINE_WINDOW_COEFFS));
+        localStorage.setItem(STORAGE_KEYS.WEIGHTS, JSON.stringify(LINE_WINDOW_COEFFS[0]));
+    } catch (e) {}
+
+    // Обновляем отображение весов в настройках, если окно настроек открыто
+    for (let i = 0; i < FOLDER_COUNT; i++) {
+        const w = LINE_WINDOW_COEFFS[i];
+        const iEl = document.getElementById('weightIzd' + i);
+        const sEl = document.getElementById('weightStv' + i);
+        const mEl = document.getElementById('weightImp' + i);
+        const zEl = document.getElementById('weightZap' + i);
+        if (iEl) iEl.value = w.izd;
+        if (sEl) sEl.value = w.stv;
+        if (mEl) mEl.value = w.imp;
+        if (zEl) zEl.value = w.zap;
+    }
+
+    // Мгновенно пересчитываем условные окна на плитках и на графике
+    if (typeof currentBlocks !== 'undefined' && Array.isArray(currentBlocks) && currentBlocks.length > 0) {
+        if (typeof displayBlocks === 'function') displayBlocks(currentBlocks);
+        if (typeof prepareChartDataFromBlocks === 'function') prepareChartDataFromBlocks(currentBlocks);
+    }
+    return true;
+}
 const RECOVERY_COEFFS = {
     stv_to_izd: 0.81,
     zap_to_izd: 1.90,
@@ -115,6 +190,7 @@ const STORAGE_KEYS = {
     BLOCK_LIMIT: 'monitoring_block_limit',
     WEIGHTS: 'monitoring_weights',
     WEIGHTS_BY_LINE: 'monitoring_weights_by_line_v2',
+    WEIGHTS_SERVER_TS: 'monitoring_weights_server_ts_v1',
     FONTS: 'monitoring_font_sizes',
     SHOW_CHART: 'monitoring_show_chart',
     AUTO_SCROLL_TILES: 'monitoring_auto_scroll_tiles',

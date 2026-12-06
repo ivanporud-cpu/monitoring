@@ -238,7 +238,7 @@ function showSettingsModal() {
     document.getElementById('settingsModal').style.display = 'block';
     updateBodyScrollLock();
     document.getElementById('switchInterval').value = switchInterval;
-    document.getElementById('refreshInterval').value = refreshInterval;
+    document.getElementById('refreshInterval').value = Math.max(1, Math.min(1440, Math.round((refreshInterval || 600) / 60)));
     document.getElementById('blockLimit').value = blockLimit;
     document.getElementById('lineName0').value = getLineName(0);
     document.getElementById('lineName1').value = getLineName(1);
@@ -597,8 +597,10 @@ function loadAllSettings() {
     }
     const refresh = localStorage.getItem(STORAGE_KEYS.REFRESH_INTERVAL);
     if (refresh) {
-        const val = parseInt(refresh);
-        if (!isNaN(val) && val >= 30) refreshInterval = val;
+        const val = parseInt(refresh, 10);
+        if (!isNaN(val) && val >= 60) {
+            refreshInterval = Math.min(86400, Math.max(60, Math.round(val / 60) * 60));
+        }
     }
     const bl = localStorage.getItem(STORAGE_KEYS.BLOCK_LIMIT);
     if (bl) {
@@ -623,6 +625,11 @@ function loadAllSettings() {
                 WINDOW_COEFFS = LINE_WINDOW_COEFFS[0];
             }
         } catch(e) {}
+    }
+    const weightsTsSaved = localStorage.getItem(STORAGE_KEYS.WEIGHTS_SERVER_TS);
+    if (weightsTsSaved) {
+        const tsVal = normServerTsMs(weightsTsSaved);
+        if (tsVal > 0) serverWeightsUpdatedTs = tsVal;
     }
     const fonts = localStorage.getItem(STORAGE_KEYS.FONTS);
     if (fonts) {
@@ -869,6 +876,8 @@ function clearStorage() {
     localStorage.removeItem(STORAGE_KEYS.BLOCK_LIMIT);
     localStorage.removeItem(STORAGE_KEYS.WEIGHTS);
     localStorage.removeItem(STORAGE_KEYS.WEIGHTS_BY_LINE);
+    localStorage.removeItem(STORAGE_KEYS.WEIGHTS_SERVER_TS);
+    serverWeightsUpdatedTs = 0;
     localStorage.removeItem(STORAGE_KEYS.FONTS);
     localStorage.removeItem(STORAGE_KEYS.SHOW_CHART);
     localStorage.removeItem(STORAGE_KEYS.AUTO_SCROLL_TILES);

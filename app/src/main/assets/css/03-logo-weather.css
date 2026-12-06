@@ -366,7 +366,10 @@ html.theme-new-year .brand-logo-wrap {
     box-shadow: 0 0 24px rgba(254, 192, 53, 0.28), var(--shadow-card);
 }
 html.theme-new-year .date-block {
-    border: 0.0625rem solid rgba(155, 210, 255, 0.45);
+    box-shadow:
+        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.92),
+        0 0 16px rgba(155, 210, 255, 0.34),
+        0 4px 14px rgba(11, 18, 32, 0.16);
 }
 
 /* Частицы при касании логотипа */
@@ -378,23 +381,98 @@ html.theme-new-year .date-block {
     will-change: transform, opacity;
 }
 
-/* Пробегающий градиент в цветах лейбла по контуру нажимаемого элемента */
-.brand-outline-fx {
+/* Эффект стекла при касании (диагональный блик, преломление в точке касания и световая кромка) */
+.glass-touch-host {
+    position: relative !important;
+}
+.glass-touch-fx {
     position: absolute !important;
-    left: -3px;
-    top: -3px;
-    max-width: none !important;
-    margin: 0 !important;
+    inset: 0;
+    overflow: hidden;
     pointer-events: none;
     z-index: 25;
-    overflow: visible;
+    border-radius: inherit;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box;
 }
-.brand-outline-fx.brand-outline-fx-fixed {
+.glass-touch-fx.glass-touch-fx-fixed {
     position: fixed !important;
+    inset: auto;
     z-index: 9999;
 }
-.brand-outline-host {
-    position: relative !important;
+.glass-touch-sheen {
+    position: absolute;
+    top: -22%;
+    left: 0;
+    width: 68%;
+    height: 144%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    background: linear-gradient(
+        112deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.14) 22%,
+        rgba(255, 255, 255, 0.68) 44%,
+        rgba(216, 244, 255, 0.88) 51%,
+        rgba(255, 255, 255, 0.42) 59%,
+        rgba(255, 255, 255, 0) 80%
+    );
+}
+.glass-touch-sheen-sub {
+    position: absolute;
+    top: -22%;
+    left: 0;
+    width: 24%;
+    height: 144%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    background: linear-gradient(
+        112deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.44) 50%,
+        rgba(255, 255, 255, 0) 100%
+    );
+}
+.glass-touch-glint {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.72) 0%,
+        rgba(212, 242, 255, 0.34) 36%,
+        rgba(175, 226, 255, 0.10) 64%,
+        rgba(255, 255, 255, 0) 76%
+    );
+    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.48);
+}
+.glass-touch-rim {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    will-change: opacity;
+    box-shadow:
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.72),
+        inset 0 2px 14px rgba(196, 236, 255, 0.36);
+}
+html[data-theme="dark"] .glass-touch-sheen {
+    background: linear-gradient(
+        112deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(186, 230, 255, 0.12) 22%,
+        rgba(220, 244, 255, 0.44) 45%,
+        rgba(255, 255, 255, 0.62) 51%,
+        rgba(186, 230, 255, 0.24) 60%,
+        rgba(255, 255, 255, 0) 80%
+    );
+}
+html[data-theme="dark"] .glass-touch-rim {
+    box-shadow:
+        inset 0 0 0 1.5px rgba(200, 236, 255, 0.55),
+        inset 0 2px 14px rgba(125, 211, 252, 0.28);
 }
 
 

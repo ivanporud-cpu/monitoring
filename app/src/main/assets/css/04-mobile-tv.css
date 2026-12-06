@@ -369,8 +369,10 @@ html.tv-mode .blocks-grid {
 html.tv-mode .date-block {
     contain: layout style paint;
     box-shadow: none !important;
-    border: 1px solid var(--border-soft);
     transition: none !important;
+}
+html.tv-mode .win-glass-pane::after {
+    display: none !important;
 }
 html.tv-mode .date-block:hover {
     transform: none !important;

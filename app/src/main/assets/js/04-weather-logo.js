@@ -961,153 +961,121 @@ function initLivingBrandLogo() {
     livingBrand.rafId = requestAnimationFrame(frame);
 }
 
-// ==================== ВИЗУАЛЬНЫЙ ОТКЛИК: ПРОБЕГАЮЩИЙ ГРАДИЕНТ ПО КОНТУРУ ====================
-let brandFxCounter = 0;
-let activeBrandFxCount = 0;
+// ==================== ВИЗУАЛЬНЫЙ ОТКЛИК: ЭФФЕКТ СТЕКЛА (БЛИКИ И ПРЕЛОМЛЕНИЕ) ====================
+let activeGlassFxCount = 0;
 
-function triggerBrandOutlinePulse(targetEl) {
+function triggerGlassTouchEffect(targetEl, clientX, clientY) {
     if (typeof isTvMode === 'function' && isTvMode()) return;
-    if (!targetEl || activeBrandFxCount >= 6) return;
-    const rect = targetEl.getBoundingClientRect();
+    if (!targetEl || activeGlassFxCount >= 8) return;
+
+    // Для плиток-рам эффект стекла ложится прямо на стеклопакет внутри рамы
+    const glassHost = (targetEl.classList && targetEl.classList.contains('date-block'))
+        ? (targetEl.querySelector('.win-glass-pane') || targetEl)
+        : targetEl;
+
+    const rect = glassHost.getBoundingClientRect();
     if (!rect || rect.width < 12 || rect.height < 12) return;
 
-    const tagName = (targetEl.tagName || '').toUpperCase();
+    const tagName = (glassHost.tagName || '').toUpperCase();
     const isVoidHost = (tagName === 'INPUT' || tagName === 'SELECT' || tagName === 'TEXTAREA');
+    const cs = window.getComputedStyle(glassHost);
 
-    const cs = window.getComputedStyle(targetEl);
-    const rawR = parseFloat(cs.borderTopLeftRadius) || 8;
-    const radius = Math.min(rawR, rect.width / 2, rect.height / 2);
-
-    const pad = 3;
-    const elemW = isVoidHost ? rect.width : (targetEl.offsetWidth || rect.width);
-    const elemH = isVoidHost ? rect.height : (targetEl.offsetHeight || rect.height);
-    const svgW = elemW + pad * 2;
-    const svgH = elemH + pad * 2;
-    const ns = 'http://www.w3.org/2000/svg';
-    const gradId = 'br_fx_g_' + (++brandFxCounter);
-
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', isVoidHost ? 'brand-outline-fx brand-outline-fx-fixed' : 'brand-outline-fx');
-    svg.setAttribute('width', svgW.toFixed(1));
-    svg.setAttribute('height', svgH.toFixed(1));
-    svg.setAttribute('viewBox', '0 0 ' + svgW.toFixed(1) + ' ' + svgH.toFixed(1));
-    svg.style.width = svgW.toFixed(1) + 'px';
-    svg.style.height = svgH.toFixed(1) + 'px';
-    svg.style.filter = newYearActive
-        ? 'drop-shadow(0 0 4px rgba(255, 215, 0, 0.8))'
-        : 'drop-shadow(0 0 3px rgba(251, 150, 59, 0.7))';
-
-    const defs = document.createElementNS(ns, 'defs');
-    const lg = document.createElementNS(ns, 'linearGradient');
-    lg.setAttribute('id', gradId);
-    lg.setAttribute('x1', '0%');
-    lg.setAttribute('y1', '0%');
-    lg.setAttribute('x2', '100%');
-    lg.setAttribute('y2', '100%');
-    const stops = newYearActive
-        ? [['0%', '#FFD700'], ['28%', '#FF4D4D'], ['55%', '#2ECC71'], ['80%', '#56CCF2'], ['100%', '#FFD700']]
-        : [['0%', '#FEC035'], ['28%', '#FB963B'], ['52%', '#EA8225'], ['76%', '#B0DF65'], ['100%', '#6FA551']];
-    stops.forEach(([off, col]) => {
-        const st = document.createElementNS(ns, 'stop');
-        st.setAttribute('offset', off);
-        st.setAttribute('stop-color', col);
-        lg.appendChild(st);
-    });
-    defs.appendChild(lg);
-    svg.appendChild(defs);
-
-    const glowRect = document.createElementNS(ns, 'rect');
-    glowRect.setAttribute('x', pad);
-    glowRect.setAttribute('y', pad);
-    glowRect.setAttribute('width', elemW.toFixed(1));
-    glowRect.setAttribute('height', elemH.toFixed(1));
-    glowRect.setAttribute('rx', radius.toFixed(1));
-    glowRect.setAttribute('ry', radius.toFixed(1));
-    glowRect.setAttribute('fill', 'none');
-    glowRect.setAttribute('stroke', 'url(#' + gradId + ')');
-    glowRect.setAttribute('stroke-width', '2');
-    glowRect.setAttribute('opacity', '0');
-    svg.appendChild(glowRect);
-
-    const runRect = document.createElementNS(ns, 'rect');
-    runRect.setAttribute('x', pad);
-    runRect.setAttribute('y', pad);
-    runRect.setAttribute('width', elemW.toFixed(1));
-    runRect.setAttribute('height', elemH.toFixed(1));
-    runRect.setAttribute('rx', radius.toFixed(1));
-    runRect.setAttribute('ry', radius.toFixed(1));
-    runRect.setAttribute('fill', 'none');
-    runRect.setAttribute('stroke', 'url(#' + gradId + ')');
-    runRect.setAttribute('stroke-width', '3');
-    runRect.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(runRect);
-
-    let addedHostClass = false;
-    let trackRafId = null;
-
+    const fx = document.createElement('div');
+    fx.className = isVoidHost ? 'glass-touch-fx glass-touch-fx-fixed' : 'glass-touch-fx';
+    fx.setAttribute('aria-hidden', 'true');
     if (isVoidHost) {
-        svg.style.left = (rect.left - pad).toFixed(1) + 'px';
-        svg.style.top = (rect.top - pad).toFixed(1) + 'px';
-        document.body.appendChild(svg);
-        const syncPos = () => {
-            if (!svg.parentNode || !targetEl.isConnected) return;
-            const r = targetEl.getBoundingClientRect();
-            svg.style.left = (r.left - pad).toFixed(1) + 'px';
-            svg.style.top = (r.top - pad).toFixed(1) + 'px';
-            trackRafId = requestAnimationFrame(syncPos);
-        };
-        trackRafId = requestAnimationFrame(syncPos);
-    } else {
-        if (cs.position === 'static') {
-            targetEl.classList.add('brand-outline-host');
-            addedHostClass = true;
-        }
-        const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
-        const borderTop = parseFloat(cs.borderTopWidth) || 0;
-        svg.style.left = (-pad - borderLeft).toFixed(1) + 'px';
-        svg.style.top = (-pad - borderTop).toFixed(1) + 'px';
-        targetEl.appendChild(svg);
+        fx.style.left = rect.left.toFixed(1) + 'px';
+        fx.style.top = rect.top.toFixed(1) + 'px';
+        fx.style.width = rect.width.toFixed(1) + 'px';
+        fx.style.height = rect.height.toFixed(1) + 'px';
+        fx.style.borderRadius = cs.borderRadius || '6px';
     }
 
-    activeBrandFxCount++;
+    // 1. Основной и вторичный диагональные блики стекла
+    const sheen = document.createElement('span');
+    sheen.className = 'glass-touch-sheen';
+    const sheenSub = document.createElement('span');
+    sheenSub.className = 'glass-touch-sheen-sub';
 
-    let perim = (elemW + elemH) * 2;
-    try { perim = runRect.getTotalLength() || perim; } catch (e) {}
-    const dashLen = Math.max(46, perim * 0.42);
-    runRect.setAttribute('stroke-dasharray', dashLen.toFixed(1) + ' ' + perim.toFixed(1));
-    runRect.setAttribute('stroke-dashoffset', perim.toFixed(1));
+    // 2. Световой блик преломления в точке касания
+    const glint = document.createElement('span');
+    glint.className = 'glass-touch-glint';
+    const relX = (typeof clientX === 'number' && !isNaN(clientX))
+        ? Math.max(0, Math.min(rect.width, clientX - rect.left))
+        : rect.width * 0.5;
+    const relY = (typeof clientY === 'number' && !isNaN(clientY))
+        ? Math.max(0, Math.min(rect.height, clientY - rect.top))
+        : rect.height * 0.5;
+    const glintSize = Math.max(64, Math.min(240, Math.max(rect.width, rect.height) * 0.85));
+    glint.style.width = glintSize.toFixed(1) + 'px';
+    glint.style.height = glintSize.toFixed(1) + 'px';
+    glint.style.left = (relX - glintSize / 2).toFixed(1) + 'px';
+    glint.style.top = (relY - glintSize / 2).toFixed(1) + 'px';
 
-    const dur = 500;
-    if (typeof runRect.animate === 'function') {
-        runRect.animate([
-            { strokeDashoffset: perim, opacity: 0.95 },
-            { strokeDashoffset: perim * 0.15, opacity: 1, offset: 0.65 },
-            { strokeDashoffset: -dashLen, opacity: 0 }
-        ], { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
-        glowRect.animate([
-            { opacity: 0.48 },
-            { opacity: 0 }
-        ], { duration: dur, easing: 'ease-out', fill: 'forwards' });
+    // 3. Лёгкая вспышка стеклянной кромки по периметру
+    const rim = document.createElement('span');
+    rim.className = 'glass-touch-rim';
+
+    fx.appendChild(glint);
+    fx.appendChild(sheen);
+    fx.appendChild(sheenSub);
+    fx.appendChild(rim);
+
+    let addedHostClass = false;
+    if (isVoidHost) {
+        document.body.appendChild(fx);
     } else {
-        const startT = performance.now();
-        function step(now) {
-            const p = Math.min(1, (now - startT) / dur);
-            const off = perim - (perim + dashLen) * p;
-            runRect.setAttribute('stroke-dashoffset', off.toFixed(1));
-            runRect.setAttribute('opacity', (1 - p).toFixed(2));
-            if (p < 1) requestAnimationFrame(step);
+        if (cs.position === 'static') {
+            glassHost.classList.add('glass-touch-host');
+            addedHostClass = true;
         }
-        requestAnimationFrame(step);
+        glassHost.appendChild(fx);
+    }
+
+    activeGlassFxCount++;
+    const dur = 580;
+
+    if (typeof sheen.animate === 'function') {
+        sheen.animate([
+            { transform: 'translate3d(-125%, 0, 0) skewX(-22deg)', opacity: 0.12 },
+            { transform: 'translate3d(25%, 0, 0) skewX(-22deg)', opacity: 0.95, offset: 0.45 },
+            { transform: 'translate3d(210%, 0, 0) skewX(-22deg)', opacity: 0 }
+        ], { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+        sheenSub.animate([
+            { transform: 'translate3d(-170%, 0, 0) skewX(-22deg)', opacity: 0 },
+            { transform: 'translate3d(90%, 0, 0) skewX(-22deg)', opacity: 0.72, offset: 0.52 },
+            { transform: 'translate3d(440%, 0, 0) skewX(-22deg)', opacity: 0 }
+        ], { duration: dur + 60, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+        glint.animate([
+            { transform: 'scale(0.16)', opacity: 0.92 },
+            { transform: 'scale(0.85)', opacity: 0.56, offset: 0.48 },
+            { transform: 'scale(1.32)', opacity: 0 }
+        ], { duration: 480, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' });
+
+        rim.animate([
+            { opacity: 0.95 },
+            { opacity: 0.55, offset: 0.35 },
+            { opacity: 0 }
+        ], { duration: 460, easing: 'ease-out', fill: 'forwards' });
+    } else {
+        sheen.style.opacity = '0';
+        glint.style.opacity = '0';
+        rim.style.opacity = '0';
     }
 
     setTimeout(() => {
-        if (trackRafId) cancelAnimationFrame(trackRafId);
-        if (svg.parentNode) svg.parentNode.removeChild(svg);
-        if (addedHostClass && !targetEl.querySelector('.brand-outline-fx')) {
-            targetEl.classList.remove('brand-outline-host');
+        if (fx.parentNode) fx.parentNode.removeChild(fx);
+        if (addedHostClass && !glassHost.querySelector('.glass-touch-fx')) {
+            glassHost.classList.remove('glass-touch-host');
         }
-        activeBrandFxCount = Math.max(0, activeBrandFxCount - 1);
-    }, dur + 40);
+        activeGlassFxCount = Math.max(0, activeGlassFxCount - 1);
+    }, dur + 90);
+}
+
+function triggerBrandOutlinePulse(targetEl, clientX, clientY) {
+    triggerGlassTouchEffect(targetEl, clientX, clientY);
 }
 
 function initBrandOutlineFeedback() {
@@ -1116,7 +1084,7 @@ function initBrandOutlineFeedback() {
     document.addEventListener('pointerdown', function(e) {
         const target = e.target && e.target.closest ? e.target.closest(SELECTOR) : null;
         if (target && !target.disabled) {
-            triggerBrandOutlinePulse(target);
+            triggerGlassTouchEffect(target, e.clientX, e.clientY);
         }
     }, { passive: true });
 }

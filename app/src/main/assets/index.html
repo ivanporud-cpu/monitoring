@@ -1036,10 +1036,10 @@
 
                 <div class="settings-section-title">Обновление и расчёты</div>
 
-                <div class="settings-group">
-                    <label for="refreshInterval">Интервал обновления данных с сервера (секунд)</label>
-                    <input type="number" id="refreshInterval" min="30" max="86400" value="600">
-                    <div class="hint">Минимум 30 секунд (по умолчанию 600 сек = 10 минут).</div>
+                <div class="settings-group dev-hidden-setting" id="refreshDevSettingsGroup">
+                    <label for="refreshInterval">🔐 Интервал обновления данных с сервера (минут)</label>
+                    <input type="number" id="refreshInterval" min="1" max="1440" step="1" value="10">
+                    <div class="hint">От 1 до 1440 минут (по умолчанию 10 минут).</div>
                 </div>
 
                 <div class="settings-group">
@@ -1072,40 +1072,39 @@
 
                 <div class="settings-group dev-hidden-setting" id="weightsDevSettingsGroup">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                        <h3 style="font-size: 14px; margin:0;">🔐 Веса условных окон по линиям</h3>
-                        <button class="btn btn-xs" id="resetWeightsTo1CBtn" type="button">Сбросить к 1С</button>
+                        <h3 style="font-size: 14px; margin:0;">🔐 Веса условных окон по линиям (с сервера)</h3>
                     </div>
                     <div class="hint" style="margin-bottom:10.4px;">
-                        Откалибровано по сводной 1С: Рамы (изделия), Створки, Импосты, Заполнения.
+                        Веса настраиваются на сервере и в админ-приложении и автоматически синхронизируются на все устройства.
                     </div>
 
                     <div class="settings-line-card" style="padding:9.6px; margin-bottom:9.6px;">
                         <div style="font-size:12.8px; font-weight:bold; margin-bottom:6.4px;" id="weightsLineTitle0">Линия 1 — Основная линия</div>
                         <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6.4px;">
-                            <div><label for="weightIzd0" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd0" step="0.01" value="0.67"></div>
-                            <div><label for="weightStv0" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv0" step="0.01" value="0.92"></div>
-                            <div><label for="weightImp0" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp0" step="0.01" value="0.44"></div>
-                            <div><label for="weightZap0" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap0" step="0.01" value="0"></div>
+                            <div><label for="weightIzd0" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd0" step="0.01" value="0.67" readonly></div>
+                            <div><label for="weightStv0" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv0" step="0.01" value="0.92" readonly></div>
+                            <div><label for="weightImp0" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp0" step="0.01" value="0.44" readonly></div>
+                            <div><label for="weightZap0" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap0" step="0.01" value="0" readonly></div>
                         </div>
                     </div>
 
                     <div class="settings-line-card" style="padding:9.6px; margin-bottom:9.6px;">
                         <div style="font-size:12.8px; font-weight:bold; margin-bottom:6.4px;" id="weightsLineTitle1">Линия 2 — Не стандарт</div>
                         <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6.4px;">
-                            <div><label for="weightIzd1" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd1" step="0.01" value="0.40"></div>
-                            <div><label for="weightStv1" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv1" step="0.01" value="1.85"></div>
-                            <div><label for="weightImp1" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp1" step="0.01" value="0.50"></div>
-                            <div><label for="weightZap1" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap1" step="0.01" value="0"></div>
+                            <div><label for="weightIzd1" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd1" step="0.01" value="0.40" readonly></div>
+                            <div><label for="weightStv1" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv1" step="0.01" value="1.85" readonly></div>
+                            <div><label for="weightImp1" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp1" step="0.01" value="0.50" readonly></div>
+                            <div><label for="weightZap1" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap1" step="0.01" value="0" readonly></div>
                         </div>
                     </div>
 
                     <div class="settings-line-card" style="padding:9.6px; margin-bottom:0;">
                         <div style="font-size:12.8px; font-weight:bold; margin-bottom:6.4px;" id="weightsLineTitle2">Линия 3 — Ламинация</div>
                         <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6.4px;">
-                            <div><label for="weightIzd2" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd2" step="0.01" value="0.95"></div>
-                            <div><label for="weightStv2" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv2" step="0.01" value="1.17"></div>
-                            <div><label for="weightImp2" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp2" step="0.01" value="0.52"></div>
-                            <div><label for="weightZap2" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap2" step="0.01" value="0"></div>
+                            <div><label for="weightIzd2" style="font-size:11.2px;">Рамы</label><input type="number" id="weightIzd2" step="0.01" value="0.95" readonly></div>
+                            <div><label for="weightStv2" style="font-size:11.2px;">Створки</label><input type="number" id="weightStv2" step="0.01" value="1.17" readonly></div>
+                            <div><label for="weightImp2" style="font-size:11.2px;">Импосты</label><input type="number" id="weightImp2" step="0.01" value="0.52" readonly></div>
+                            <div><label for="weightZap2" style="font-size:11.2px;">Заполн.</label><input type="number" id="weightZap2" step="0.01" value="0" readonly></div>
                         </div>
                     </div>
                 </div>

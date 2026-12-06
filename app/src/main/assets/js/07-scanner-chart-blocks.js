@@ -675,7 +675,7 @@ function displayBlocks(blocks) {
             }
         }
         if (block.error) {
-            html += '<div class="date-block"><div class="error-message">' + block.folder_name + ': ' + block.error + '</div></div>';
+            html += '<div class="date-block"><div class="win-frame-bead"><div class="win-glass-pane"><div class="error-message">' + block.folder_name + ': ' + block.error + '</div></div></div></div>';
         } else if (block.processed) {
             const counts = {
                 Ипостов: getBlockImpostCount(block),
@@ -683,13 +683,18 @@ function displayBlocks(blocks) {
                 Рамы: block.total_counts?.Рамы || 0,
                 Заполнения: block.total_counts?.Заполнения || 0
             };
-            const windowResult = calculateConditionalWindows(counts, resolveLineIndexForBlock(block));
+            const lineIdx = resolveLineIndexForBlock(block);
+            const windowResult = calculateConditionalWindows(counts, lineIdx);
             const folderName = isMobile && block.folder_name.length > 30 ? block.folder_name.substring(0,30)+'...' : block.folder_name;
             const fullWeekday = getFullWeekday(block.weekday || '');
             const lineName = block.lineName || getLineName(activeIndex);
+            const isLaminatedLine = (lineIdx === 2) || /ламинац/i.test(String(lineName || ''));
 
             const blockDate = getBlockDate(block);
-            html += '<div class="date-block" data-folder="' + block.folder_name + '" data-source="' + (block.sourcePath || '') + '" data-ts="' + (blockDate ? blockDate.getTime() : '') + '">';
+            html += '<div class="date-block' + (isLaminatedLine ? ' win-laminated' : '') + '" data-folder="' + block.folder_name + '" data-source="' + (block.sourcePath || '') + '" data-ts="' + (blockDate ? blockDate.getTime() : '') + '">';
+            html += '<div class="win-frame-bead">';
+            html += '<div class="win-glass-pane">';
+            html += '<div class="win-pane-section win-pane-top">';
             html += '<div class="date-header">';
             html += '<div class="date-header-top">';
             html += '<span class="date-title">' + folderName + '</span>';
@@ -697,12 +702,17 @@ function displayBlocks(blocks) {
             html += '</div>';
             if (fullWeekday) html += '<div class="date-weekday">' + fullWeekday + '</div>';
             html += '</div>';
-
+            html += '</div>';
+            html += '<div class="win-impost-bar" aria-hidden="true"></div>';
+            html += '<div class="win-pane-section win-pane-body">';
             html += '<div class="count-item"><span>Импостов:</span><span class="count-value">' + getBlockImpostCount(block) + '</span></div>';
             html += '<div class="count-item"><span>Створки:</span><span class="count-value">' + (block.total_counts?.Створки || 0) + '</span></div>';
             html += '<div class="count-item"><span>Рамы:</span><span class="count-value">' + (block.total_counts?.Рамы || 0) + '</span></div>';
             html += '<div class="count-item"><span>Контуров:</span><span class="count-value">' + windowResult.zap + '</span></div>';
             html += '<div class="count-item"><span>Условные окна:</span><span class="count-value">' + windowResult.windows + '</span></div>';
+            html += '</div>';
+            html += '</div>';
+            html += '</div>';
             html += '</div>';
         }
     });
