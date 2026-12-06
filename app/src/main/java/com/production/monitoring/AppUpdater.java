@@ -144,11 +144,12 @@ public class AppUpdater {
                     return;
                 }
 
-                final String cmdId = cmd.optString("command_id", "").trim();
-                final int targetVc = cmd.optInt("version_code", 0);
+                final JSONObject finalCmd = cmd;
+                final String cmdId = finalCmd.optString("command_id", "").trim();
+                final int targetVc = finalCmd.optInt("version_code", 0);
                 final int currentVc = getCurrentVersionCode();
-                final String tag = cmd.optString("tag", "#" + targetVc);
-                String notes = cmd.optString("changelog", cmd.optString("notes", "")).trim();
+                final String tag = finalCmd.optString("tag", "#" + targetVc);
+                String notes = finalCmd.optString("changelog", finalCmd.optString("notes", "")).trim();
                 if (notes.length() > 1600) notes = notes.substring(0, 1600) + "...";
                 final String changelog = notes.isEmpty()
                         ? "• Обновление отправлено администратором"
@@ -163,7 +164,7 @@ public class AppUpdater {
                     return;
                 }
 
-                pendingCommand = cmd;
+                pendingCommand = finalCmd;
 
                 UpdateBannerListener l = bannerListener;
                 if (l != null) {
@@ -191,14 +192,14 @@ public class AppUpdater {
                         String title = isRollback
                                 ? ("Откат на версию " + tag)
                                 : ("Доступно обновление " + tag);
-                        String body = "Команда от: " + cmd.optString("target_name", "Администратор")
+                        String body = "Команда от: " + finalCmd.optString("target_name", "Администратор")
                                 + "\nТекущая версия: " + getFormattedVersion()
                                 + "\nЦелевая сборка: " + tag + " (#" + targetVc + ")"
                                 + "\n\nИзменения:\n" + changelog;
                         new AlertDialog.Builder(activity)
                                 .setTitle(title)
                                 .setMessage(body)
-                                .setPositiveButton("Установить", (d, w) -> downloadAndInstallCommand(cmd))
+                                .setPositiveButton("Установить", (d, w) -> downloadAndInstallCommand(finalCmd))
                                 .setNegativeButton("Позже", (d, w) -> {
                                     if (!cmdId.isEmpty()) {
                                         prefs.edit().putString(PREF_DISMISSED_CMD_ID, cmdId).apply();
