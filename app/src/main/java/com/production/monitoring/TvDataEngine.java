@@ -1418,6 +1418,10 @@ public class TvDataEngine {
     }
 
     public String buildVisualizerPayloadJson(ShiftBlock block, List<ShiftFileItem> fileItems, String query, String title, boolean dark) throws Exception {
+        return buildVisualizerPayloadJson(block, fileItems, query, title, dark, "");
+    }
+
+    public String buildVisualizerPayloadJson(ShiftBlock block, List<ShiftFileItem> fileItems, String query, String title, boolean dark, String initialExtraFilter) throws Exception {
         JSONArray filesArr = new JSONArray();
         for (ShiftFileItem fi : fileItems) {
             String csv = fetchCsvContentBlocking(block, fi);
@@ -1435,6 +1439,7 @@ public class TvDataEngine {
         payload.put("type", "LOAD_CSV_DATA");
         payload.put("files", filesArr);
         payload.put("initialQuery", query != null ? query : "");
+        payload.put("initialExtraFilter", initialExtraFilter != null ? initialExtraFilter : "");
         payload.put("title", title != null ? title : (block != null ? block.folderName : "Смена"));
         payload.put("embedded", true);
         payload.put("theme", dark ? "dark" : "light");

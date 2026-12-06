@@ -370,10 +370,23 @@ window.loadExternalCsvData = function(payload) {
             searchEl.value = payload.initialQuery ? String(payload.initialQuery) : '';
         }
 
+        const reqExtraFilter = payload.initialExtraFilter ? String(payload.initialExtraFilter).trim() : '';
+        const efEl = document.getElementById('extraFilterSelect');
+        if (efEl) {
+            if (reqExtraFilter && ['all', 'oversize', 'with_mullions', 'no_mullions'].includes(reqExtraFilter)) {
+                efEl.value = reqExtraFilter;
+            } else if (efEl.value === 'oversize') {
+                efEl.value = 'all';
+            }
+        }
+
         const subtitle = document.querySelector('.title-block p');
         if (subtitle) {
             if (payload.initialQuery) {
-                subtitle.textContent = `Заказ: ${payload.initialQuery}`;
+                subtitle.textContent = `Заказ: ${payload.initialQuery}` + (reqExtraFilter === 'oversize' ? ' • Все негабариты' : '');
+                subtitle.style.display = '';
+            } else if (reqExtraFilter === 'oversize') {
+                subtitle.textContent = 'Фильтр: все негабариты смены (большие >3100 мм и малые <400 мм)';
                 subtitle.style.display = '';
             } else {
                 subtitle.textContent = '';

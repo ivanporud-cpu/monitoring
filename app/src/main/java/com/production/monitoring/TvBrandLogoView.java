@@ -330,18 +330,21 @@ public class TvBrandLogoView extends View {
                 new float[]{0f, 0.48f, 1f},
                 Shader.TileMode.CLAMP
         );
-        // Вертикальный и горизонтальный 3D импосты (с тенью)
-        int impostAlpha = Math.round(255f - sashOpenProg * 120f);
-        paint.setShader(orangeShadowGrad);
-        paint.setAlpha(impostAlpha);
-        canvas.drawRect(47.8f * u, 26.2f * u, 53.6f * u, 75.0f * u, paint);
-        canvas.drawRect(26.0f * u, 47.8f * u, 75.0f * u, 53.6f * u, paint);
+        // Вертикальный и горизонтальный 3D импосты (перекрестие полностью исчезает при открытии створок)
+        float crossFade = Math.max(0f, 1f - sashOpenProg * 2.4f);
+        int impostAlpha = Math.round(255f * crossFade);
+        if (impostAlpha > 2) {
+            paint.setShader(orangeShadowGrad);
+            paint.setAlpha(impostAlpha);
+            canvas.drawRect(47.8f * u, 26.2f * u, 53.6f * u, 75.0f * u, paint);
+            canvas.drawRect(26.0f * u, 47.8f * u, 75.0f * u, 53.6f * u, paint);
 
-        paint.setShader(orangeGrad);
-        paint.setAlpha(impostAlpha);
-        canvas.drawRect(47.1f * u, 25.5f * u, 52.7f * u, 74.5f * u, paint);
-        canvas.drawRect(25.5f * u, 47.1f * u, 74.5f * u, 52.7f * u, paint);
-        paint.setAlpha(255);
+            paint.setShader(orangeGrad);
+            paint.setAlpha(impostAlpha);
+            canvas.drawRect(47.1f * u, 25.5f * u, 52.7f * u, 74.5f * u, paint);
+            canvas.drawRect(25.5f * u, 47.1f * u, 74.5f * u, 52.7f * u, paint);
+            paint.setAlpha(255);
+        }
 
         strokePaint.setShader(orangeShadowGrad);
         strokePaint.setStrokeWidth(7.0f * u);

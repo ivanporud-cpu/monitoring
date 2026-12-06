@@ -2147,7 +2147,7 @@ public class TvNativeScreenController {
         metricsCard.addView(chipsScroll);
         root.addView(metricsCard);
 
-        // 2. Поиск по номеру заказа или профилю + кнопка сканера на телефоне
+        // 2. Поиск по номеру заказа или профилю + кнопка фильтрации всех негабаритов смены
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -2165,18 +2165,27 @@ public class TvNativeScreenController {
         searchRow.addView(searchEdit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final Dialog[] dlgRef = new Dialog[1];
-        if (!isTvDevice) {
-            Button camBtn = NativeModalStyler.createActionBtn(activity, dark, "📷 Скан", "blue");
-            camBtn.setOnClickListener(v -> {
-                pendingScanDateBlock = block;
-                if (dlgRef[0] != null) dlgRef[0].dismiss();
-                host.onStartBarcodeScan("date");
-            });
-            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cLp.leftMargin = dp(8);
-            searchRow.addView(camBtn, cLp);
-        }
+        Button oversizeBtn = NativeModalStyler.createActionBtn(activity, dark, "⚠ Все негабариты", "warning");
+        oversizeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        oversizeBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        oversizeBtn.setOnClickListener(v -> {
+            if (block.files.isEmpty()) {
+                showToast("В этой смене нет файлов чертежей");
+                return;
+            }
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            launchWebVisualizerForFiles(
+                    block,
+                    block.files,
+                    searchEdit.getText().toString().trim(),
+                    "Негабариты • " + block.folderName,
+                    "oversize"
+            );
+        });
+        LinearLayout.LayoutParams ovLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ovLp.leftMargin = dp(8);
+        searchRow.addView(oversizeBtn, ovLp);
         root.addView(searchRow, sRowLp);
 
         // 3. Фирменный список файлов раскроя
@@ -2322,6 +2331,16 @@ public class TvNativeScreenController {
             final String query,
             final String title
     ) {
+        launchWebVisualizerForFiles(block, files, query, title, "");
+    }
+
+    private void launchWebVisualizerForFiles(
+            final TvDataEngine.ShiftBlock block,
+            final List<TvDataEngine.ShiftFileItem> files,
+            final String query,
+            final String title,
+            final String initialExtraFilter
+    ) {
         final AlertDialog prog = new AlertDialog.Builder(activity)
                 .setTitle("Загрузка чертежей")
                 .setMessage("Чтение файлов раскроя (" + files.size() + ")...")
@@ -2330,7 +2349,7 @@ public class TvNativeScreenController {
         prog.show();
         ioPool.execute(() -> {
             try {
-                String payload = engine.buildVisualizerPayloadJson(block, files, query, title, isDarkTheme);
+                String payload = engine.buildVisualizerPayloadJson(block, files, query, title, isDarkTheme, initialExtraFilter);
                 mainHandler.post(() -> {
                     try { prog.dismiss(); } catch (Exception ignored) {}
                     host.onOpenWebVisualizer(payload);
