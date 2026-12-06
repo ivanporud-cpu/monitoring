@@ -85,11 +85,12 @@ function runGlobalOrderSearch(rawQuery) {
         openAllBtn.textContent = 'Все (' + matches.length + ')';
     }
 
+    const formatCleanFileName = (raw) => String(raw || '').trim().replace(/\.csv$/i, '').replace(/_/g, ' ').replace(/\s{2,}/g, ' ').trim();
     let resHtml = '';
     matches.forEach((m, idx) => {
         resHtml += '<div class="file-item" data-global-idx="' + idx + '">';
         resHtml += '<div class="file-item-top">';
-        resHtml += '<strong>' + escapeHtmlSimple(m.file.filename) + '</strong>';
+        resHtml += '<strong>' + escapeHtmlSimple(formatCleanFileName(m.file.filename)) + '</strong>';
         resHtml += '<span class="file-open-hint">Чертеж</span>';
         resHtml += '</div>';
         resHtml += '<div class="file-counts">';

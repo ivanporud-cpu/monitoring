@@ -554,13 +554,15 @@ function renderDateModalFiles(blockData, query) {
         return;
     }
 
+    const formatCleanFileName = (raw) => String(raw || '').trim().replace(/\.csv$/i, '').replace(/_/g, ' ').replace(/\s{2,}/g, ' ').trim();
     let fileHtml = '';
     filtered.forEach((file, idx) => {
         const matchedOrders = q ? getMatchingOrdersForFile(file, q) : [];
         const ordersCnt = Array.isArray(file.orders) ? file.orders.length : 0;
+        const cleanName = formatCleanFileName(file.filename);
         fileHtml += '<div class="file-item" data-file-idx="' + idx + '">';
         fileHtml += '<div class="file-item-top">';
-        fileHtml += '<strong>' + escapeHtmlSimple(file.filename) + '</strong>';
+        fileHtml += '<strong>' + escapeHtmlSimple(cleanName) + '</strong>';
         fileHtml += '<span class="file-open-hint">Чертеж</span>';
         fileHtml += '</div>';
         fileHtml += '<div class="file-counts">';
@@ -584,7 +586,7 @@ function renderDateModalFiles(blockData, query) {
             const targetFile = filtered[idx];
             if (targetFile) {
                 const curQuery = (document.getElementById('orderSearchInput')?.value || '').trim();
-                openFilesInVisualizer(blockData, [targetFile], curQuery, targetFile.filename);
+                openFilesInVisualizer(blockData, [targetFile], curQuery, formatCleanFileName(targetFile.filename));
             }
         });
     });

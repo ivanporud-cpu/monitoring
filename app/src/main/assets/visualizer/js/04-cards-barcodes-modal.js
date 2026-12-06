@@ -1,7 +1,20 @@
+let oversizeQuickFilter = null; // null | 'large' | 'small'
+let lastOversizeItemsRef = null;
+
+function toggleOversizeQuickFilter(kind) {
+    oversizeQuickFilter = (oversizeQuickFilter === kind) ? null : kind;
+    renderEntities();
+}
+
 function renderEntities() {
     const grid = document.getElementById('framesGrid');
     const toolbar = document.getElementById('toolbar');
     const statsRow = document.getElementById('statsRow');
+
+    if (allItems !== lastOversizeItemsRef) {
+        lastOversizeItemsRef = allItems;
+        oversizeQuickFilter = null;
+    }
 
     if (allItems.length === 0) {
         toolbar.classList.remove('visible');
@@ -16,7 +29,7 @@ function renderEntities() {
     const extraFilter = document.getElementById('extraFilterSelect').value;
     const sortMode = document.getElementById('sortSelect').value;
 
-    let filtered = allItems.filter(item => {
+    const baseFiltered = allItems.filter(item => {
         if (entityMode === 'frames' && item.entityType !== 'frame') return false;
         if (entityMode === 'sashes' && item.entityType !== 'sash') return false;
         if (entityMode === 'combined' && item.entityType !== 'combined') return false;
@@ -45,6 +58,19 @@ function renderEntities() {
         return hay.includes(query);
     });
 
+    const tooLargeTotal = baseFiltered.filter(x => x.isTooLarge).length;
+    const tooSmallTotal = baseFiltered.filter(x => x.isTooSmall).length;
+
+    if (oversizeQuickFilter === 'large' && tooLargeTotal === 0) oversizeQuickFilter = null;
+    if (oversizeQuickFilter === 'small' && tooSmallTotal === 0) oversizeQuickFilter = null;
+
+    let filtered = baseFiltered;
+    if (oversizeQuickFilter === 'large') {
+        filtered = baseFiltered.filter(x => x.isTooLarge);
+    } else if (oversizeQuickFilter === 'small') {
+        filtered = baseFiltered.filter(x => x.isTooSmall);
+    }
+
     if (sortMode === 'order') {
         filtered = filtered.slice().sort((a, b) => {
             const cmp = a.orderNo.localeCompare(b.orderNo, 'ru', { numeric: true });
@@ -61,17 +87,22 @@ function renderEntities() {
 
     const framesTotal = allItems.filter(x => x.entityType === 'frame').length;
     const sashesTotal = allItems.filter(x => x.entityType === 'sash').length;
-    const tooLargeTotal = filtered.filter(x => x.isTooLarge).length;
-    const tooSmallTotal = filtered.filter(x => !x.isTooLarge && x.isTooSmall).length;
     const uniqueOrders = new Set(allItems.map(f => f.orderNo));
 
     statsRow.innerHTML = `
         <div class="stat-pill">Рам: <strong>${framesTotal}</strong> • Створок: <strong>${sashesTotal}</strong></div>
         <div class="stat-pill">Показано: <strong>${filtered.length}</strong></div>
         <div class="stat-pill">Заказов: <strong>${uniqueOrders.size}</strong></div>
-        ${tooLargeTotal > 0 ? `<div class="stat-pill warn-pill">Большой негабарит (&gt;3100 мм): <strong>${tooLargeTotal}</strong></div>` : ''}
-        ${tooSmallTotal > 0 ? `<div class="stat-pill warn-small-pill">Малый негабарит (&lt;400 мм): <strong>${tooSmallTotal}</strong></div>` : ''}
+        ${tooLargeTotal > 0 ? `<button type="button" class="stat-pill warn-pill clickable-pill${oversizeQuickFilter === 'large' ? ' active-filter' : ''}" data-oversize-filter="large" aria-pressed="${oversizeQuickFilter === 'large'}">Большой негабарит (&gt;3100 мм): <strong>${tooLargeTotal}</strong>${oversizeQuickFilter === 'large' ? ' <span class="pill-clear-x">✕</span>' : ''}</button>` : ''}
+        ${tooSmallTotal > 0 ? `<button type="button" class="stat-pill warn-small-pill clickable-pill${oversizeQuickFilter === 'small' ? ' active-filter' : ''}" data-oversize-filter="small" aria-pressed="${oversizeQuickFilter === 'small'}">Малый негабарит (&lt;400 мм): <strong>${tooSmallTotal}</strong>${oversizeQuickFilter === 'small' ? ' <span class="pill-clear-x">✕</span>' : ''}</button>` : ''}
     `;
+
+    statsRow.querySelectorAll('[data-oversize-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const kind = btn.getAttribute('data-oversize-filter');
+            toggleOversizeQuickFilter(kind);
+        });
+    });
 
     if (filtered.length === 0) {
         grid.innerHTML = '<div class="empty-state">По выбранным параметрам изделий не найдено</div>';

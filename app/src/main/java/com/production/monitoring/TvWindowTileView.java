@@ -627,7 +627,8 @@ public class TvWindowTileView extends LinearLayout {
         boolean isFog = "fog".equals(weatherCond);
         boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);
         boolean isNightClear = "night".equals(weatherTimeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
-        boolean isWindy = weatherWindMs >= 6;
+        boolean isWindy = weatherWindMs >= 5;
+        boolean darkSky = isGlassSkyDark();
 
         float seedShift = phaseOffset * 13.7f;
 
@@ -659,6 +660,18 @@ public class TvWindowTileView extends LinearLayout {
                 canvas.drawCircle(r.left + x, r.top + y, (1.5f + d * 1.6f) * density, weatherPaint);
             }
         } else if (isRain) {
+            // Дождевые/грозовые облака в верхней части окна
+            for (int ci = 0; ci < 2; ci++) {
+                float cw = gw * (0.58f + ci * 0.16f);
+                float ch = cw * 0.42f;
+                float span = gw + cw * 1.2f;
+                float cx = r.left + ((((ci * 53f + seedShift * 17f) % 100f) / 100f * span
+                        + weatherAnimSec * (6f + ci * 3f + Math.min(14, weatherWindMs) * 0.8f) * density) % span) - cw * 0.55f;
+                float cy = r.top + gh * (0.17f + ci * 0.12f);
+                TvWeatherBackdropView.drawRealisticCloud(
+                        canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
+                        darkSky, weatherTimeOfDay, true, 0.72f, ci);
+            }
             float slant = (weatherWindMs >= 5 ? 14f : 6f) * density;
             for (int i = 0; i < 16; i++) {
                 float d = 0.6f + (i % 3) * 0.22f;
@@ -697,16 +710,18 @@ public class TvWindowTileView extends LinearLayout {
                 canvas.drawOval(weatherOval, weatherPaint);
             }
         } else if (isCloudy) {
-            weatherPaint.setStyle(Paint.Style.FILL);
-            weatherPaint.setColor(darkTheme ? Color.argb(22, 170, 206, 244) : Color.argb(56, 255, 255, 255));
-            for (int i = 0; i < 2; i++) {
-                float cw = gw * (0.55f + i * 0.18f);
-                float ch = gh * 0.18f;
-                float x = ((i * 55f + seedShift * 17f) % 100f) / 100f * gw + weatherAnimSec * (8f + i * 4f) * density;
-                x = (x % (gw + cw)) - cw * 0.5f;
-                float cy = r.top + gh * (0.26f + i * 0.42f);
-                weatherOval.set(r.left + x - cw * 0.5f, cy - ch * 0.5f, r.left + x + cw * 0.5f, cy + ch * 0.5f);
-                canvas.drawOval(weatherOval, weatherPaint);
+            int cloudCount = "cloudy".equals(weatherCond) ? 3 : 2;
+            for (int i = 0; i < cloudCount; i++) {
+                float cw = gw * (0.48f + (i % 2) * 0.18f);
+                float ch = cw * 0.44f;
+                float span = gw + cw * 1.3f;
+                float speed = (6.5f + i * 3.2f + Math.min(16, weatherWindMs) * 1.1f) * density;
+                float cx = r.left + ((((i * 47f + seedShift * 19f) % 100f) / 100f * span + weatherAnimSec * speed) % span) - cw * 0.6f;
+                float cy = r.top + gh * (0.22f + i * 0.27f);
+                TvWeatherBackdropView.drawRealisticCloud(
+                        canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
+                        darkSky, weatherTimeOfDay, "cloudy".equals(weatherCond) && i == 0,
+                        "cloudy".equals(weatherCond) ? 0.88f : 0.80f, i);
             }
         } else if (!isNightClear && "night".equals(weatherTimeOfDay)) {
             weatherPaint.setStyle(Paint.Style.FILL);
@@ -719,19 +734,11 @@ public class TvWindowTileView extends LinearLayout {
             }
         }
 
-        // Порывы ветра (полупрозрачные горизонтальные/слегка наклонные линии потока при ветре >= 6 м/с)
+        // Выразительные порывы ветра с завитками на стекле (и на ТВ, и на телефоне)
         if (isWindy) {
-            weatherStrokePaint.setStrokeWidth(1.35f * density);
-            for (int i = 0; i < 4; i++) {
-                float speed = (85f + i * 28f) * density;
-                float len = gw * (0.24f + (i % 2) * 0.14f);
-                float x = (((i * 33f + seedShift * 15f) % 100f) / 100f * gw + weatherAnimSec * speed) % (gw + len) - len;
-                float y = r.top + gh * (0.18f + i * 0.21f) + (float) Math.sin(weatherAnimSec * 1.8f + i) * 4f * density;
-                weatherStrokePaint.setColor(darkTheme
-                        ? Color.argb(38, 203, 228, 255)
-                        : Color.argb(58, 255, 255, 255));
-                canvas.drawLine(r.left + x, y, r.left + x + len, y - 2.5f * density, weatherStrokePaint);
-            }
+            TvWeatherBackdropView.drawExpressiveWind(
+                    canvas, weatherStrokePaint, weatherPaint, moonPath, r,
+                    weatherAnimSec, density, weatherWindMs, darkSky, seedShift, false);
         }
     }
 

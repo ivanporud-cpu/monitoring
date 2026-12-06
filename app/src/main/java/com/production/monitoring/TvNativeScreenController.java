@@ -477,17 +477,25 @@ public class TvNativeScreenController {
             headerActionLeft.addView(btnSettings);
             headerActionLeft.addView(btnSearch);
             headerActionLeft.addView(btnBarcode);
+            headerWrap.addView(headerActionLeft, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
         } else {
             btnSettings = createHeaderActionButton("⚙", () -> openSettingsDialog());
             btnNotifications = createHeaderActionButton("🔔", () -> openNotificationsDialog());
             headerActionLeft.addView(btnSettings);
-            headerActionLeft.addView(btnNotifications);
+            FrameLayout.LayoutParams leftMobLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.TOP);
+            leftMobLp.topMargin = dp(4);
+            headerWrap.addView(headerActionLeft, leftMobLp);
+
+            FrameLayout.LayoutParams notifLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.TOP);
+            notifLp.topMargin = dp(4);
+            headerWrap.addView(btnNotifications, notifLp);
         }
-        headerWrap.addView(headerActionLeft, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
 
         brandLogoView = new TvBrandLogoView(activity);
-        int logoSize = dp(isTvDevice ? 116 : 94);
+        int logoSize = dp(isTvDevice ? 116 : 186);
         brandLogoView.setOnClickListener(v -> {
             brandLogoView.triggerTapAnimation();
             StringBuilder wStr = new StringBuilder("Саратов: ");
@@ -1983,7 +1991,10 @@ public class TvNativeScreenController {
             String q = searchEdit.getText().toString().trim().toLowerCase(Locale.ROOT);
             int shown = 0;
             for (final TvDataEngine.ShiftFileItem fi : block.files) {
-                boolean match = q.isEmpty() || fi.filename.toLowerCase(Locale.ROOT).contains(q);
+                final String displayName = formatDisplayFileName(fi.filename);
+                boolean match = q.isEmpty()
+                        || fi.filename.toLowerCase(Locale.ROOT).contains(q)
+                        || displayName.toLowerCase(Locale.ROOT).contains(q);
                 String hitOrder = "";
                 if (!match) {
                     for (String ord : fi.orders) {
@@ -2004,11 +2015,11 @@ public class TvNativeScreenController {
                     dialog.dismiss();
                     List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
                     one.add(fi);
-                    launchWebVisualizerForFiles(block, one, searchEdit.getText().toString().trim(), fi.filename);
+                    launchWebVisualizerForFiles(block, one, searchEdit.getText().toString().trim(), displayName);
                 });
 
                 TextView nameTv = new TextView(activity);
-                nameTv.setText("📄 " + fi.filename);
+                nameTv.setText(displayName);
                 nameTv.setTextColor(NativeModalStyler.textPrimary(dark));
                 nameTv.setTypeface(Typeface.DEFAULT_BOLD);
                 nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
@@ -2157,7 +2168,9 @@ public class TvNativeScreenController {
             for (int li = 0; li < TvDataEngine.LINE_COUNT; li++) {
                 for (final TvDataEngine.ShiftBlock b : engine.blocksByLine.get(li)) {
                     for (final TvDataEngine.ShiftFileItem fi : b.files) {
-                        boolean hit = fi.filename.toLowerCase(Locale.ROOT).contains(q);
+                        final String displayName = formatDisplayFileName(fi.filename);
+                        boolean hit = fi.filename.toLowerCase(Locale.ROOT).contains(q)
+                                || displayName.toLowerCase(Locale.ROOT).contains(q);
                         String hitOrd = "";
                         for (String o : fi.orders) {
                             if (o.toLowerCase(Locale.ROOT).contains(q)) {
@@ -2175,7 +2188,7 @@ public class TvNativeScreenController {
                             dialog.dismiss();
                             List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
                             one.add(fi);
-                            launchWebVisualizerForFiles(b, one, qEdit.getText().toString().trim(), fi.filename);
+                            launchWebVisualizerForFiles(b, one, qEdit.getText().toString().trim(), displayName);
                         });
 
                         TextView top = new TextView(activity);
@@ -2186,7 +2199,7 @@ public class TvNativeScreenController {
                         card.addView(top);
 
                         TextView fn = new TextView(activity);
-                        fn.setText("📄 " + fi.filename);
+                        fn.setText(displayName);
                         fn.setTextColor(NativeModalStyler.textPrimary(dark));
                         fn.setTypeface(Typeface.DEFAULT_BOLD);
                         fn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
@@ -3298,6 +3311,13 @@ public class TvNativeScreenController {
         e.setSingleLine(true);
         e.setText(String.valueOf(val));
         return e;
+    }
+
+    private static String formatDisplayFileName(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim().replaceAll("(?i)\\.csv$", "");
+        cleaned = cleaned.replace('_', ' ').replaceAll("\\s{2,}", " ").trim();
+        return cleaned.isEmpty() ? raw.trim() : cleaned;
     }
 
     private static int parseIntOr(String raw, int def, int min, int max) {
