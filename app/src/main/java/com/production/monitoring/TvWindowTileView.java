@@ -96,39 +96,41 @@ public class TvWindowTileView extends LinearLayout {
         int outerPad = dp(13);
         setPadding(outerPad, outerPad, outerPad, outerPad);
 
-        // Верхняя фрамуга (дата, линия, день недели)
+        // Верхняя фрамуга (дата сверху; день недели и линия на второй строке слева)
         topSection = new LinearLayout(context);
         topSection.setOrientation(VERTICAL);
         topSection.setPadding(dp(12), dp(10), dp(12), dp(9));
-
-        LinearLayout headerRow = new LinearLayout(context);
-        headerRow.setOrientation(HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
         titleView = new TextView(context);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        LayoutParams titleLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.rightMargin = dp(8);
-        headerRow.addView(titleView, titleLp);
+        topSection.addView(titleView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        lineBadgeView = new TextView(context);
-        lineBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
-        lineBadgeView.setTextColor(Color.WHITE);
-        lineBadgeView.setPadding(dp(10), dp(3), dp(10), dp(3));
-        lineBadgeView.setSingleLine(true);
-        headerRow.addView(lineBadgeView, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-        topSection.addView(headerRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout badgeRow = new LinearLayout(context);
+        badgeRow.setOrientation(HORIZONTAL);
+        badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+        LayoutParams badgeRowLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        badgeRowLp.topMargin = dp(7);
 
         weekdayBadgeView = new TextView(context);
         weekdayBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
         weekdayBadgeView.setTextColor(Color.WHITE);
         weekdayBadgeView.setPadding(dp(10), dp(3), dp(10), dp(3));
         weekdayBadgeView.setSingleLine(true);
-        LayoutParams wdLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        wdLp.topMargin = dp(6);
-        topSection.addView(weekdayBadgeView, wdLp);
+        badgeRow.addView(weekdayBadgeView, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+
+        lineBadgeView = new TextView(context);
+        lineBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
+        lineBadgeView.setTextColor(Color.WHITE);
+        lineBadgeView.setPadding(dp(10), dp(3), dp(10), dp(3));
+        lineBadgeView.setSingleLine(true);
+        lineBadgeView.setEllipsize(TextUtils.TruncateAt.END);
+        LayoutParams lineLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lineLp.leftMargin = dp(10);
+        badgeRow.addView(lineBadgeView, lineLp);
+
+        topSection.addView(badgeRow, badgeRowLp);
 
         addView(topSection, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -258,8 +260,10 @@ public class TvWindowTileView extends LinearLayout {
     public void applyTypography(int dateSp, int weekdaySp, int lineSp, int valueSp, int scalePct) {
         float sc = Math.max(0.55f, Math.min(1.85f, scalePct / 100f));
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(12f, dateSp * sc));
-        weekdayBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(11f, weekdaySp * sc));
-        lineBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(10f, lineSp * sc));
+        float wdSp = Math.max(11f, weekdaySp * sc);
+        float lnSp = Math.max(wdSp, lineSp * sc);
+        weekdayBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, wdSp);
+        lineBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, lnSp);
         float rowLblSp = Math.max(11f, (valueSp - 2f) * sc);
         float rowValSp = Math.max(12f, valueSp * sc);
         for (int i = 0; i < 5; i++) {
@@ -280,11 +284,17 @@ public class TvWindowTileView extends LinearLayout {
         } else {
             lineBadgeView.setVisibility(GONE);
         }
-        if (block.fullWeekday != null && !block.fullWeekday.isEmpty()) {
+        boolean hasWd = block.fullWeekday != null && !block.fullWeekday.isEmpty();
+        if (hasWd) {
             weekdayBadgeView.setText(block.fullWeekday);
             weekdayBadgeView.setVisibility(VISIBLE);
         } else {
             weekdayBadgeView.setVisibility(GONE);
+        }
+        LayoutParams lineLp = (LayoutParams) lineBadgeView.getLayoutParams();
+        if (lineLp != null) {
+            lineLp.leftMargin = hasWd ? dp(10) : 0;
+            lineBadgeView.setLayoutParams(lineLp);
         }
 
         rowValueViews[0].setText(String.valueOf(block.imposts));
