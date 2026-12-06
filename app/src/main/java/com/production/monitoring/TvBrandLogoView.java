@@ -235,48 +235,20 @@ public class TvBrandLogoView extends View {
             canvas.scale(bounceScaleX, bounceScaleY, cx, cy);
         }
 
-        float pad = size * 0.055f;
+        float pad = size * 0.025f;
         float outerR = size * 0.5f - pad;
 
-        // 1. Внешний объёмный 3D-медальон логотипа (многослойная тень + рельефный обод + внутренний откос)
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(isDark ? Color.argb(145, 2, 6, 14) : Color.argb(46, 15, 34, 58));
-        canvas.drawCircle(cx + size * 0.015f, cy + size * 0.036f, outerR * 1.02f, paint);
-        paint.setColor(isDark ? Color.argb(165, 8, 13, 24) : Color.argb(65, 165, 156, 142));
-        canvas.drawCircle(cx, cy + size * 0.022f, outerR, paint);
-
-        paint.setShader(new LinearGradient(
-                cx - outerR, cy - outerR, cx + outerR, cy + outerR,
-                isDark
-                        ? new int[]{Color.parseColor("#2A364B"), Color.parseColor("#1B2435"), Color.parseColor("#111724")}
-                        : new int[]{Color.parseColor("#FFFFFF"), Color.parseColor("#F5F2EC"), Color.parseColor("#E1DBD1")},
-                new float[]{0f, 0.52f, 1f},
-                Shader.TileMode.CLAMP
-        ));
-        canvas.drawCircle(cx, cy, outerR, paint);
-        paint.setShader(null);
-
-        // Внутренняя глянцевая фаска обода
-        strokePaint.setShader(null);
-        strokePaint.setStrokeWidth(Math.max(1.4f, size * 0.012f));
-        strokePaint.setColor(isDark ? Color.argb(80, 186, 224, 255) : Color.argb(220, 255, 255, 255));
-        canvas.drawCircle(cx, cy, outerR - size * 0.024f, strokePaint);
-
-        strokePaint.setStrokeWidth(Math.max(2f, size * (isFocusedVisual ? 0.032f : 0.018f)));
-        if (isFocusedVisual) {
-            strokePaint.setColor(Color.parseColor("#FEC035"));
-        } else if (isLoading) {
-            strokePaint.setColor(Color.parseColor("#F69841"));
-        } else if ("new_year".equals(holidayId)) {
-            strokePaint.setColor(Color.parseColor("#38BDF8"));
-        } else {
-            strokePaint.setColor(isDark ? Color.parseColor("#3B4D68") : Color.parseColor("#D6CFC5"));
+        // Внешнее кольцо/подложка убраны — только открытые 3D-лучи и круглое окно.
+        // При фокусе пульта на ТВ или загрузке рисуем мягкое золотое свечение позади лучей.
+        if (isFocusedVisual || isLoading) {
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(isFocusedVisual ? Color.argb(48, 254, 192, 53) : Color.argb(34, 246, 152, 65));
+            canvas.drawCircle(cx, cy, outerR * 0.94f, paint);
         }
-        canvas.drawCircle(cx, cy, outerR - strokePaint.getStrokeWidth() * 0.5f, strokePaint);
 
         // Коэффициент координат 100x100 SVG -> px
-        float u = (outerR * 1.90f) / 100f;
+        float u = (outerR * 2.0f) / 100f;
         canvas.save();
         canvas.translate(cx - 50f * u, cy - 50f * u);
 
@@ -439,61 +411,101 @@ public class TvBrandLogoView extends View {
     }
 
     /**
-     * Рисует две распашные створки окна (левую и правую), открывающиеся на 138° с 3D-перспективой.
+     * Рисует две ПОЛУКРУГЛЫЕ распашные створки, точно повторяющие форму круглого окна (0° -> 136°).
      */
     private void drawSwingingWindowSashes(Canvas canvas, float u, float winR) {
         float deg = sashOpenProg * 136f;
         double rad = Math.toRadians(deg);
         float cos = (float) Math.cos(rad);
         float sin = (float) Math.sin(rad);
+        float sashR = 22.8f * u;
 
-        // Левая створка (петля на x=27.5, y=50)
-        drawSingleSash(canvas, u, 27.5f, 50f, winR, cos, sin, true);
-        // Правая створка (петля на x=72.5, y=50)
-        drawSingleSash(canvas, u, 72.5f, 50f, winR, cos, sin, false);
+        // Левая полукруглая створка (петля на левом краю круга: x = 50u - sashR)
+        drawSingleSemicircularSash(canvas, u, sashR, winR, cos, sin, true);
+        // Правая полукруглая створка (петля на правом краю круга: x = 50u + sashR)
+        drawSingleSemicircularSash(canvas, u, sashR, winR, cos, sin, false);
     }
 
-    private void drawSingleSash(Canvas canvas, float u, float hx, float hy, float winR, float cos, float sin, boolean isLeft) {
-        float sashW = 22.0f * u;
-        float sashH = 38.0f * u;
-        float topY = (hy - 19f) * u;
-        float botY = (hy + 19f) * u;
-        float x0 = hx * u;
-        float dir = isLeft ? 1f : -1f;
-        float x1 = x0 + dir * sashW * cos;
-        float perspDy = sin * sashH * 0.16f;
+    private void drawSingleSemicircularSash(
+            Canvas canvas,
+            float u,
+            float sashR,
+            float winR,
+            float cos,
+            float sin,
+            boolean isLeft
+    ) {
+        float cxWin = 50f * u;
+        float cyWin = 50f * u;
+        float hingeX = isLeft ? (cxWin - sashR) : (cxWin + sashR);
 
+        // Строим точную полукруглую форму створки (D-форма) по контуру круглого окна
         tmpPath.reset();
-        tmpPath.moveTo(x0, topY);
-        tmpPath.lineTo(x1, topY - perspDy);
-        tmpPath.lineTo(x1, botY + perspDy);
-        tmpPath.lineTo(x0, botY);
+        rect.set(cxWin - sashR, cyWin - sashR, cxWin + sashR, cyWin + sashR);
+        if (isLeft) {
+            tmpPath.moveTo(cxWin, cyWin - sashR);
+            tmpPath.lineTo(cxWin, cyWin + sashR);
+            tmpPath.arcTo(rect, 90f, 180f, false);
+        } else {
+            tmpPath.moveTo(cxWin, cyWin + sashR);
+            tmpPath.lineTo(cxWin, cyWin - sashR);
+            tmpPath.arcTo(rect, -90f, 180f, false);
+        }
         tmpPath.close();
 
-        // Полупрозрачное стекло створки (чуть ярче в закрытом положении, почти прозрачное когда распахнуто)
-        int glassAlpha = Math.round(118f - sashOpenProg * 42f);
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.argb(glassAlpha, 210, 238, 255));
+        // При очень малом scaleX (в момент прохождения 90° перпендикулярно экрану) рисуем узкий торец профиля
+        float effScaleX = (Math.abs(cos) < 0.06f) ? (cos >= 0f ? 0.06f : -0.06f) : cos;
+        float skewY = (isLeft ? -1f : 1f) * sin * 0.14f;
+
         canvas.save();
-        if (sashOpenProg < 0.08f) {
+        if (sashOpenProg < 0.04f) {
             clipCircle.reset();
-            clipCircle.addCircle(50f * u, 50f * u, winR, Path.Direction.CW);
+            clipCircle.addCircle(cxWin, cyWin, winR, Path.Direction.CW);
             canvas.clipPath(clipCircle);
         }
+
+        // Поворот полукруглой створки вокруг петли с 3D-перспективой
+        canvas.translate(hingeX, cyWin);
+        canvas.skew(0f, skewY);
+        canvas.scale(effScaleX, 1f);
+        canvas.translate(-hingeX, -cyWin);
+
+        // Полупрозрачный глянцевый стеклопакет створки
+        int glassAlpha = Math.round(126f - sashOpenProg * 34f);
+        paint.setShader(new LinearGradient(
+                cxWin - sashR, cyWin - sashR, cxWin + sashR, cyWin + sashR,
+                new int[]{Color.argb(glassAlpha + 26, 255, 255, 255), Color.argb(glassAlpha, 194, 232, 255)},
+                null, Shader.TileMode.CLAMP
+        ));
+        paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(tmpPath, paint);
+        paint.setShader(null);
 
-        // Диагональный блик на стекле створки
-        strokePaint.setColor(Color.argb(Math.round(145f - sashOpenProg * 40f), 255, 255, 255));
-        strokePaint.setStrokeWidth(2.2f * u);
-        float mx0 = x0 + (x1 - x0) * 0.25f;
-        float mx1 = x0 + (x1 - x0) * 0.72f;
-        canvas.drawLine(mx0, topY + 6f * u, mx1, botY - 8f * u, strokePaint);
+        // Диагональный блик на стекле полукруглой створки (отсечён её же контуром)
+        canvas.save();
+        canvas.clipPath(tmpPath);
+        strokePaint.setShader(null);
+        strokePaint.setColor(Color.argb(Math.round(150f - sashOpenProg * 35f), 255, 255, 255));
+        strokePaint.setStrokeWidth(2.6f * u);
+        if (isLeft) {
+            canvas.drawLine(cxWin - sashR * 0.72f, cyWin - sashR * 0.45f, cxWin - sashR * 0.18f, cyWin + sashR * 0.55f, strokePaint);
+        } else {
+            canvas.drawLine(cxWin + sashR * 0.18f, cyWin - sashR * 0.52f, cxWin + sashR * 0.72f, cyWin + sashR * 0.48f, strokePaint);
+        }
+        canvas.restore();
 
-        // Тонкий ПВХ-профиль створки
-        strokePaint.setColor(Color.argb(Math.round(205f - sashOpenProg * 30f), 255, 255, 255));
-        strokePaint.setStrokeWidth(1.9f * u);
+        // Оранжевый ПВХ-профиль полукруглой створки + внутренняя светлая фаска
+        strokePaint.setColor(Color.argb(Math.round(235f - sashOpenProg * 20f), 230, 138, 46));
+        strokePaint.setStrokeWidth(2.5f * u);
+        strokePaint.setStrokeJoin(Paint.Join.ROUND);
         canvas.drawPath(tmpPath, strokePaint);
+
+        // Оконная ручка у вертикального стыка створки
+        float handleX = isLeft ? (cxWin - 3.4f * u) : (cxWin + 3.4f * u);
+        paint.setColor(Color.argb(225, 255, 255, 255));
+        rect.set(handleX - 0.9f * u, cyWin - 3.6f * u, handleX + 0.9f * u, cyWin + 3.6f * u);
+        canvas.drawRoundRect(rect, 0.9f * u, 0.9f * u, paint);
+
         canvas.restore();
     }
 

@@ -311,20 +311,20 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
             transparent 100%
         );
     transform: translate3d(-14%, 0, 0);
-    animation: winGlassReflectDrift 42.5s ease-in-out infinite;
+    animation: winGlassReflectDrift 128s ease-in-out infinite;
     will-change: transform;
 }
 .date-block:nth-child(2n) .win-glass-pane::before {
-    animation-duration: 49s;
-    animation-delay: -12s;
+    animation-duration: 145s;
+    animation-delay: -32s;
 }
 .date-block:nth-child(3n) .win-glass-pane::before {
-    animation-duration: 56s;
-    animation-delay: -25.5s;
+    animation-duration: 162s;
+    animation-delay: -68s;
 }
 .date-block:nth-child(4n) .win-glass-pane::before {
-    animation-duration: 45.5s;
-    animation-delay: -36.5s;
+    animation-duration: 136s;
+    animation-delay: -96s;
 }
 @keyframes winGlassReflectDrift {
     0% {

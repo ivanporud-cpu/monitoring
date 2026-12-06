@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -146,6 +147,15 @@ public class TvDataEngine {
         public long verifiedAt = 0L;
     }
 
+    public static final class DailyWeather {
+        public String isoDate = "";
+        public String condition = "clear";
+        public String conditionRu = "Ясно";
+        public Integer tempMaxC = null;
+        public Integer tempMinC = null;
+        public int windMs = 0;
+    }
+
     public static final class WeatherState {
         public String condition = "clear";
         public String conditionRu = "Ясно";
@@ -183,6 +193,7 @@ public class TvDataEngine {
     public final List<List<ShiftBlock>> blocksByLine = new ArrayList<>();
     public final long[] lastScanMs = new long[LINE_COUNT];
     public final WeatherState weather = new WeatherState();
+    public final ConcurrentHashMap<String, DailyWeather> dailyWeatherByDate = new ConcurrentHashMap<>();
     public final AuthState auth = new AuthState();
 
     public volatile String lastDataSource = "yandex";
@@ -277,11 +288,11 @@ public class TvDataEngine {
             settings.blockLimit = clamp(o.optInt("blockLimit", 20), 1, 200);
             settings.showChart = o.optBoolean("showChart", false);
             settings.autoScrollTiles = o.optBoolean("autoScrollTiles", true);
-            settings.scalePercent = clamp(o.optInt("scalePercent", 100), 60, 180);
-            settings.fontDateTitle = clamp(o.optInt("fontDateTitle", 20), 12, 36);
-            settings.fontWeekday = clamp(o.optInt("fontWeekday", 17), 11, 32);
-            settings.fontLineName = clamp(o.optInt("fontLineName", 13), 10, 26);
-            settings.fontCountValue = clamp(o.optInt("fontCountValue", 18), 12, 34);
+            settings.scalePercent = clamp(o.optInt("scalePercent", 100), 50, 200);
+            settings.fontDateTitle = clamp(o.optInt("fontDateTitle", 20), 8, 40);
+            settings.fontWeekday = clamp(o.optInt("fontWeekday", 17), 8, 40);
+            settings.fontLineName = clamp(o.optInt("fontLineName", 13), 8, 40);
+            settings.fontCountValue = clamp(o.optInt("fontCountValue", 18), 8, 40);
         } catch (Exception ignored) {
         }
     }
@@ -783,6 +794,21 @@ public class TvDataEngine {
         return ok;
     }
 
+    public boolean forceLoadFromYandexBlocking(boolean overwriteDirs) {
+        if (overwriteDirs) {
+            for (int i = 0; i < LINE_COUNT; i++) {
+                settings.lineDirs[i] = "";
+            }
+        }
+        boolean ydOk = refreshFromYandexCacheBlocking();
+        if (ydOk) {
+            lastDataSource = "yandex";
+            saveSettings();
+            saveCachedBlocksToDisk();
+        }
+        return ydOk;
+    }
+
     private boolean refreshFromLocalServerBlocking(String baseUrl) {
         // Если локальные пути линий ещё не известны — пробуем подтянуть их из cache.json один раз
         boolean needDirs = true;
@@ -908,9 +934,14 @@ public class TvDataEngine {
      * 0.0 = новолуние, 0.25 = первая четверть (растущий месяц), 0.5 = полнолуние, 0.75 = убывающий месяц.
      */
     public static double computeMoonPhase01() {
+        return computeMoonPhase01(System.currentTimeMillis());
+    }
+
+    public static double computeMoonPhase01(long epochMs) {
         final double synodicMonthDays = 29.53058867;
         final long refNewMoonMs = 947182440000L; // 2000-01-06T18:14:00Z
-        double daysSince = (System.currentTimeMillis() - refNewMoonMs) / 86_400_000.0;
+        long ts = epochMs > 0L ? epochMs : System.currentTimeMillis();
+        double daysSince = (ts - refNewMoonMs) / 86_400_000.0;
         double cycle = ((daysSince % synodicMonthDays) + synodicMonthDays) % synodicMonthDays;
         return cycle / synodicMonthDays;
     }
@@ -985,12 +1016,15 @@ public class TvDataEngine {
         }
     }
 
-    public void fetchSaratovWeatherBlocking() {
+    public boolean fetchSaratovWeatherBlocking() {
         updateTimeOfDayAndSeason();
         try {
             String raw = YandexDiskClient.httpGetString(
-                    "https://api.open-meteo.com/v1/forecast?latitude=51.5336&longitude=46.0343&current=temperature_2m,weather_code,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=Europe%2FSaratov",
-                    null, 4500, 6000
+                    "https://api.open-meteo.com/v1/forecast?latitude=51.5336&longitude=46.0343"
+                            + "&current=temperature_2m,weather_code,wind_speed_10m"
+                            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,sunrise,sunset"
+                            + "&past_days=31&forecast_days=16&timezone=Europe%2FSaratov",
+                    null, 5000, 7500
             );
             JSONObject obj = new JSONObject(raw);
             JSONObject cur = obj.optJSONObject("current");
@@ -1001,32 +1035,114 @@ public class TvDataEngine {
             }
             JSONObject daily = obj.optJSONObject("daily");
             if (daily != null) {
+                String todayIso = formatIsoDate(System.currentTimeMillis());
+                JSONArray timeArr = daily.optJSONArray("time");
+                JSONArray codeArr = daily.optJSONArray("weather_code");
+                JSONArray maxArr = daily.optJSONArray("temperature_2m_max");
+                JSONArray minArr = daily.optJSONArray("temperature_2m_min");
+                JSONArray windArr = daily.optJSONArray("wind_speed_10m_max");
                 JSONArray srArr = daily.optJSONArray("sunrise");
                 JSONArray ssArr = daily.optJSONArray("sunset");
-                if (srArr != null && srArr.length() > 0) {
-                    int sr = parseIsoTimeMinutes(srArr.optString(0, ""));
-                    if (sr >= 0) weather.sunriseMin = sr;
-                }
-                if (ssArr != null && ssArr.length() > 0) {
-                    int ss = parseIsoTimeMinutes(ssArr.optString(0, ""));
-                    if (ss >= 0) weather.sunsetMin = ss;
+                if (timeArr != null) {
+                    int n = timeArr.length();
+                    for (int i = 0; i < n; i++) {
+                        String dStr = timeArr.optString(i, "").trim();
+                        if (dStr.isEmpty()) continue;
+                        DailyWeather dw = new DailyWeather();
+                        dw.isoDate = dStr;
+                        int wc = (codeArr != null && i < codeArr.length() && !codeArr.isNull(i)) ? codeArr.optInt(i, 0) : 0;
+                        String[] mapped = mapWmoCodePair(wc);
+                        dw.condition = mapped[0];
+                        dw.conditionRu = mapped[1];
+                        if (maxArr != null && i < maxArr.length() && !maxArr.isNull(i)) {
+                            dw.tempMaxC = (int) Math.round(maxArr.optDouble(i, 0.0));
+                        }
+                        if (minArr != null && i < minArr.length() && !minArr.isNull(i)) {
+                            dw.tempMinC = (int) Math.round(minArr.optDouble(i, 0.0));
+                        }
+                        if (windArr != null && i < windArr.length() && !windArr.isNull(i)) {
+                            dw.windMs = (int) Math.round(windArr.optDouble(i, 0.0) / 3.6);
+                        }
+                        dailyWeatherByDate.put(dStr, dw);
+
+                        if (todayIso.equals(dStr)) {
+                            if (srArr != null && i < srArr.length()) {
+                                int sr = parseIsoTimeMinutes(srArr.optString(i, ""));
+                                if (sr >= 0) weather.sunriseMin = sr;
+                            }
+                            if (ssArr != null && i < ssArr.length()) {
+                                int ss = parseIsoTimeMinutes(ssArr.optString(i, ""));
+                                if (ss >= 0) weather.sunsetMin = ss;
+                            }
+                        }
+                    }
                 }
             }
             updateTimeOfDayAndSeason();
+            return true;
         } catch (Exception ignored) {
+            return false;
         }
     }
 
+    public static String formatIsoDate(long epochMs) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone("Europe/Saratov"));
+        return sdf.format(new Date(epochMs));
+    }
+
+    public boolean isTodayDateMs(long dateMs) {
+        if (dateMs <= 0L) return true;
+        return formatIsoDate(System.currentTimeMillis()).equals(formatIsoDate(dateMs));
+    }
+
+    public DailyWeather getWeatherForDateMs(long dateMs) {
+        if (dateMs <= 0L) return null;
+        return dailyWeatherByDate.get(formatIsoDate(dateMs));
+    }
+
+    public static boolean isNightShiftBlock(ShiftBlock b) {
+        if (b == null) return false;
+        String dn = b.dayNight != null ? b.dayNight.trim().toLowerCase(Locale.ROOT) : "";
+        String fn = b.folderName != null ? b.folderName.trim().toLowerCase(Locale.ROOT) : "";
+        return dn.contains("ноч") || dn.equals("н") || fn.contains("ноч");
+    }
+
+    public static String[] mapWmoCodePair(int c) {
+        if (c == 0) return new String[]{"clear", "Ясно"};
+        if (c == 1) return new String[]{"clear", "Малооблачно"};
+        if (c == 2) return new String[]{"partly", "Переменная облачность"};
+        if (c == 3) return new String[]{"cloudy", "Пасмурно"};
+        if (c == 45 || c == 48) return new String[]{"fog", "Туман"};
+        if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return new String[]{"rain", "Дождь"};
+        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return new String[]{"snow", "Снег"};
+        if (c == 96 || c == 99) return new String[]{"hail", "Гроза с градом"};
+        if (c >= 95 && c <= 99) return new String[]{"storm", "Гроза"};
+        return new String[]{"cloudy", "Облачно"};
+    }
+
     private void mapWmoCode(int c) {
-        if (c == 0) { weather.condition = "clear"; weather.conditionRu = "Ясно"; }
-        else if (c == 1) { weather.condition = "clear"; weather.conditionRu = "Малооблачно"; }
-        else if (c == 2) { weather.condition = "partly"; weather.conditionRu = "Переменная облачность"; }
-        else if (c == 3) { weather.condition = "cloudy"; weather.conditionRu = "Пасмурно"; }
-        else if (c == 45 || c == 48) { weather.condition = "fog"; weather.conditionRu = "Туман"; }
-        else if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) { weather.condition = "rain"; weather.conditionRu = "Дождь"; }
-        else if ((c >= 71 && c <= 77) || c == 85 || c == 86) { weather.condition = "snow"; weather.conditionRu = "Снег"; }
-        else if (c >= 95 && c <= 99) { weather.condition = "storm"; weather.conditionRu = "Гроза"; }
-        else { weather.condition = "cloudy"; weather.conditionRu = "Облачно"; }
+        String[] mapped = mapWmoCodePair(c);
+        weather.condition = mapped[0];
+        weather.conditionRu = mapped[1];
+    }
+
+    public String sendUserPresenceBlocking(String appVersion) {
+        if (!isYandexEnabled() || getYandexToken().isEmpty()) return "Яндекс Диск отключён";
+        try {
+            String cid = getClientId();
+            JSONObject payload = new JSONObject();
+            payload.put("client_id", cid);
+            payload.put("device_type", isTvDevice ? "tv" : "phone");
+            payload.put("platform", (isTvDevice ? "Android TV " : "Android ") + Build.VERSION.RELEASE);
+            payload.put("app_version", appVersion != null ? appVersion : "");
+            payload.put("employee_name", auth.employeeName);
+            payload.put("last_seen", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
+            YandexDiskClient.uploadStringOrThrow("app:/users/" + cid + ".json", payload.toString(2), getYandexToken());
+            return "";
+        } catch (Exception e) {
+            return e.getMessage() != null ? e.getMessage() : "Ошибка отправки";
+        }
     }
 
     // ==================== ПРАЗДНИКИ И ОПОВЕЩЕНИЯ ====================

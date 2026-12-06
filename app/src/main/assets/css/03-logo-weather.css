@@ -5,40 +5,26 @@
     justify-content: center;
     width: 12.2rem;
     height: 12.2rem;
-    padding: 0.56rem;
+    padding: 0.25rem;
     border-radius: 50%;
-    background: linear-gradient(145deg, #ffffff 0%, #f5f2ec 54%, #dfd8ce 100%);
-    border: 0.14rem solid #d4cdc2;
-    box-shadow:
-        inset 0 2px 3px rgba(255, 255, 255, 0.96),
-        inset 0 -4px 8px rgba(130, 118, 102, 0.24),
-        0 5px 0 #c9c0b2,
-        0 14px 30px rgba(15, 24, 38, 0.22),
-        var(--shadow-card);
+    background: transparent;
+    border: none;
+    box-shadow: none;
     transform-origin: center center;
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
     cursor: pointer;
-    transition: box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease, transform 0.2s ease;
+    transition: transform 0.2s ease, filter 0.25s ease;
     -webkit-tap-highlight-color: transparent;
 }
 html[data-theme="dark"] .brand-logo-wrap {
-    background: linear-gradient(145deg, #27344a 0%, #192233 55%, #0f1623 100%);
-    border-color: #364761;
-    box-shadow:
-        inset 0 2px 3px rgba(186, 220, 255, 0.20),
-        inset 0 -5px 10px rgba(4, 8, 16, 0.72),
-        0 5px 0 #0a0f18,
-        0 16px 34px rgba(0, 0, 0, 0.58);
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
 .brand-logo-wrap:hover {
-    border-color: var(--color-warning);
-    box-shadow:
-        inset 0 2px 3px rgba(255, 255, 255, 0.96),
-        inset 0 -4px 8px rgba(224, 122, 34, 0.20),
-        0 5px 0 #d4893b,
-        0 14px 34px rgba(224, 122, 34, 0.28);
+    filter: drop-shadow(0 6px 14px rgba(224, 122, 34, 0.32));
 }
 @media (max-width: 480px) {
     .brand-logo-wrap {

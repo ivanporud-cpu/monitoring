@@ -126,7 +126,7 @@ public class TvWeatherBackdropView extends View {
         paint.setShader(null);
 
         boolean isSnow = "snow".equals(weatherCond) || "new_year".equals(holidayId);
-        boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond);
+        boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond) || "hail".equals(weatherCond);
         boolean isFog = "fog".equals(weatherCond);
         boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);
         boolean isNightMoon = "night".equals(timeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
@@ -140,7 +140,7 @@ public class TvWeatherBackdropView extends View {
         if (isSnow) {
             drawSnowBackdrop(canvas, w, h);
         } else if (isRain) {
-            drawRainBackdrop(canvas, w, h, "storm".equals(weatherCond));
+            drawRainBackdrop(canvas, w, h, "storm".equals(weatherCond) || "hail".equals(weatherCond));
         } else if (isFog) {
             drawFogBackdrop(canvas, w, h);
         } else if (isCloudy) {

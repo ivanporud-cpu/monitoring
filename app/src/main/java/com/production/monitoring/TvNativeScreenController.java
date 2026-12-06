@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -21,6 +22,8 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -33,6 +36,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
@@ -145,9 +149,14 @@ public class TvNativeScreenController {
     private TextView authCheckBtn;
     private TextView authEditBtn;
 
-    // Подсказка пульта и всплывающий тост
+    // Подсказка пульта, pull-to-refresh и всплывающий тост
     private TextView toastPill;
     private TextView remoteHintPill;
+    private TextView pullRefreshPill;
+    private TextView videoSoundBadge;
+    private float pullStartY = -1f;
+    private boolean pullTracking = false;
+    private boolean pullThresholdReached = false;
 
     // Кнопки шапки (для D-pad навигации и обновления темы)
     private TextView btnSettings;
@@ -157,7 +166,6 @@ public class TvNativeScreenController {
     private TextView btnRefresh;
     private TextView btnNotifications;
     private TextView btnScanCam;
-    private TextView btnFeedback;
     private TvDataEngine.ShiftBlock pendingScanDateBlock;
     private final List<TextView> lineTabButtons = new ArrayList<>();
     private final List<TvWindowTileView> visibleTileViews = new ArrayList<>();
@@ -234,6 +242,7 @@ public class TvNativeScreenController {
         this.engine = new TvDataEngine(activity, prefs);
         this.isTvDevice = this.engine.isTvDevice;
         this.focusIdleHidden = !this.isTvDevice;
+        this.videoMuted = !this.isTvDevice;
         this.isDarkTheme = "dark".equals(prefs.getString("app_theme", "light"));
         this.switchCountdownSec = engine.settings.switchIntervalSec;
         this.refreshCountdownSec = engine.settings.refreshIntervalMin * 60;
@@ -270,6 +279,10 @@ public class TvNativeScreenController {
 
         rootView.addView(mainScrollView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (!isTvDevice) {
+            setupMobilePullToRefresh();
+        }
 
         // 2. Полноэкранный оверлей оповещений ТВ
         buildFullscreenBroadcastOverlay();
@@ -466,16 +479,26 @@ public class TvNativeScreenController {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
 
         brandLogoView = new TvBrandLogoView(activity);
-        int logoSize = dp(isTvDevice ? 116 : 92);
+        int logoSize = dp(isTvDevice ? 116 : 94);
         brandLogoView.setOnClickListener(v -> {
             brandLogoView.triggerTapAnimation();
-            String wStr = engine.weather.tempC != null
-                    ? ("Саратов: " + (engine.weather.tempC > 0 ? "+" : "") + engine.weather.tempC + "°C, " + engine.weather.conditionRu)
-                    : ("Саратов: " + engine.weather.conditionRu);
-            if ("night".equals(engine.weather.timeOfDay) && !engine.weather.moonPhaseRu.isEmpty()) {
-                wStr += " • 🌙 " + engine.weather.moonPhaseRu;
+            StringBuilder wStr = new StringBuilder("Саратов: ");
+            if (engine.weather.tempC != null) {
+                wStr.append(engine.weather.tempC > 0 ? "+" : "").append(engine.weather.tempC).append("°C, ");
             }
-            showToast(wStr + " • Обновление данных...");
+            wStr.append(engine.weather.conditionRu);
+            if ("night".equals(engine.weather.timeOfDay) && !engine.weather.moonPhaseRu.isEmpty()) {
+                wStr.append(" • 🌙 ").append(engine.weather.moonPhaseRu);
+            }
+            TvDataEngine.DailyWeather tom = engine.getWeatherForDateMs(System.currentTimeMillis() + 86_400_000L);
+            if (tom != null && tom.tempMaxC != null) {
+                wStr.append(" | Завтра: ");
+                if (tom.tempMinC != null) {
+                    wStr.append(tom.tempMinC > 0 ? "+" : "").append(tom.tempMinC).append("°..");
+                }
+                wStr.append(tom.tempMaxC > 0 ? "+" : "").append(tom.tempMaxC).append("°C, ").append(tom.conditionRu);
+            }
+            showToast(wStr.toString());
             triggerDataRefresh(true);
         });
         headerWrap.addView(brandLogoView, new FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER));
@@ -514,12 +537,10 @@ public class TvNativeScreenController {
             });
             btnSearch = createHeaderActionButton("🔍 Поиск", () -> openGlobalSearchDialog(""));
             btnBarcode = createHeaderActionButton("🏷 Штрих-код", () -> openBarcodeGeneratorDialog());
-            btnFeedback = createHeaderActionButton("💬 Отзыв", () -> openFeedbackDialog());
 
             quickRow.addView(btnScanCam);
             quickRow.addView(btnSearch);
             quickRow.addView(btnBarcode);
-            quickRow.addView(btnFeedback);
             quickScroll.addView(quickRow, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
@@ -597,23 +618,29 @@ public class TvNativeScreenController {
     private void buildInlineBroadcastSection() {
         inlineBroadcastBox = new LinearLayout(activity);
         inlineBroadcastBox.setOrientation(LinearLayout.VERTICAL);
+        inlineBroadcastBox.setGravity(Gravity.CENTER_HORIZONTAL);
         inlineBroadcastBox.setPadding(dp(16), dp(12), dp(16), dp(12));
         inlineBroadcastBox.setVisibility(View.GONE);
 
         inlineBroadcastText = new TextView(activity);
         inlineBroadcastText.setTypeface(Typeface.DEFAULT_BOLD);
         inlineBroadcastText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-        inlineBroadcastBox.addView(inlineBroadcastText);
+        inlineBroadcastText.setGravity(Gravity.CENTER);
+        inlineBroadcastText.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        inlineBroadcastBox.addView(inlineBroadcastText, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         inlineBroadcastMediaHost = new FrameLayout(activity);
         inlineBroadcastMediaHost.setVisibility(View.GONE);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(isTvDevice ? 360 : 210));
+        mLp.gravity = Gravity.CENTER_HORIZONTAL;
         mLp.topMargin = dp(10);
         inlineBroadcastBox.addView(inlineBroadcastMediaHost, mLp);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
         lp.bottomMargin = dp(10);
         mainColumn.addView(inlineBroadcastBox, lp);
     }
@@ -894,7 +921,7 @@ public class TvNativeScreenController {
     }
 
     private void styleHeaderButtons() {
-        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnTheme, btnRefresh, btnNotifications, btnScanCam, btnFeedback};
+        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnTheme, btnRefresh, btnNotifications, btnScanCam};
         for (TextView b : btns) {
             if (b == null) continue;
             boolean isFoc = (!focusIdleHidden && b == focusedView);
@@ -942,13 +969,7 @@ public class TvNativeScreenController {
             );
         }
         for (TvWindowTileView tile : visibleTileViews) {
-            tile.setWeatherContext(
-                    engine.weather.condition,
-                    engine.weather.timeOfDay,
-                    engine.holidayEffective,
-                    engine.weather.windMs,
-                    engine.weather.moonPhase01
-            );
+            applyTileWeatherForBlock(tile, tile.getBoundBlock());
         }
         if (holidayRibbonView != null) {
             String hLabel = TvDataEngine.getHolidayLabel(engine.holidayEffective);
@@ -1137,13 +1158,7 @@ public class TvNativeScreenController {
             );
             TvDataEngine.WindowCalcResult calc = engine.calculateConditionalWindows(b);
             tile.bind(b, calc, isDarkTheme);
-            tile.setWeatherContext(
-                    engine.weather.condition,
-                    engine.weather.timeOfDay,
-                    engine.holidayEffective,
-                    engine.weather.windMs,
-                    engine.weather.moonPhase01
-            );
+            applyTileWeatherForBlock(tile, b);
             tile.setPhaseOffset((tileSeq * 0.17f) % 1.0f);
             tile.setOnClickListener(v -> openShiftFilesDialog(b));
             tileSeq++;
@@ -1198,7 +1213,7 @@ public class TvNativeScreenController {
         if (glassReflectAnimator != null && glassReflectAnimator.isRunning()) return;
         lastGlassTickMs = System.currentTimeMillis();
         glassReflectAnimator = ValueAnimator.ofFloat(0f, 1f);
-        glassReflectAnimator.setDuration(42500L);
+        glassReflectAnimator.setDuration(130000L);
         glassReflectAnimator.setRepeatCount(ValueAnimator.INFINITE);
         glassReflectAnimator.setInterpolator(new LinearInterpolator());
         glassReflectAnimator.addUpdateListener(anim -> {
@@ -1541,6 +1556,7 @@ public class TvNativeScreenController {
 
     private void startPreparedBroadcastSlides(final List<TvDataEngine.BroadcastMediaItem> items, final FrameLayout hostStage) {
         stopBroadcastPlayback();
+        videoMuted = !isTvDevice;
         final int myGen = ++bcSlideGen;
         hostStage.removeAllViews();
 
@@ -1614,6 +1630,32 @@ public class TvNativeScreenController {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
             stage.addView(vv, lp);
+
+            TextView sndBadge = new TextView(activity);
+            sndBadge.setText(videoMuted ? "🔇 Нажмите на видео для звука" : "🔊 Звук включён");
+            sndBadge.setTextColor(Color.WHITE);
+            sndBadge.setTypeface(Typeface.DEFAULT_BOLD);
+            sndBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            sndBadge.setPadding(dp(12), dp(6), dp(12), dp(6));
+            GradientDrawable sbg = new GradientDrawable();
+            sbg.setCornerRadius(dp(18));
+            sbg.setColor(Color.argb(185, 15, 23, 42));
+            sbg.setStroke(dp(1), Color.argb(140, 255, 255, 255));
+            sndBadge.setBackground(sbg);
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+            blp.rightMargin = dp(10);
+            blp.bottomMargin = dp(10);
+            stage.addView(sndBadge, blp);
+            videoSoundBadge = sndBadge;
+
+            View.OnClickListener soundTap = v -> toggleBroadcastVideoMute();
+            vv.setClickable(true);
+            vv.setOnClickListener(soundTap);
+            sndBadge.setOnClickListener(soundTap);
+            stage.setClickable(true);
+            stage.setOnClickListener(soundTap);
+
             vv.setVideoURI(Uri.fromFile(slide.file));
             vv.setOnPreparedListener(mp -> {
                 if (myGen != bcSlideGen) return;
@@ -1649,7 +1691,7 @@ public class TvNativeScreenController {
                         iv.setImageBitmap(bmp);
                         iv.setAlpha(0f);
                         stage.addView(iv, new FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                         iv.animate().alpha(1f).setDuration(320L).start();
                     }
                     if (bcSlides.size() > 1) {
@@ -1672,8 +1714,115 @@ public class TvNativeScreenController {
         if (activeMediaPlayer != null) {
             float v = videoMuted ? 0f : 1f;
             try { activeMediaPlayer.setVolume(v, v); } catch (Exception ignored) {}
-            showToast(videoMuted ? "🔇 Звук выключен" : "🔊 Звук включён");
         }
+        if (videoSoundBadge != null) {
+            videoSoundBadge.setText(videoMuted ? "🔇 Нажмите на видео для звука" : "🔊 Звук включён");
+        }
+        showToast(videoMuted ? "🔇 Звук выключен" : "🔊 Звук включён");
+    }
+
+    private void applyTileWeatherForBlock(TvWindowTileView tile, TvDataEngine.ShiftBlock b) {
+        if (tile == null) return;
+        if (b != null && b.dateMs > 0L && !engine.isTodayDateMs(b.dateMs)) {
+            TvDataEngine.DailyWeather dw = engine.getWeatherForDateMs(b.dateMs);
+            String cond = (dw != null) ? dw.condition : engine.weather.condition;
+            int wind = (dw != null) ? dw.windMs : engine.weather.windMs;
+            String tod = TvDataEngine.isNightShiftBlock(b) ? "night" : "day";
+            double moon = TvDataEngine.computeMoonPhase01(b.dateMs);
+            tile.setWeatherContext(cond, tod, engine.holidayEffective, wind, moon);
+        } else {
+            tile.setWeatherContext(
+                    engine.weather.condition,
+                    engine.weather.timeOfDay,
+                    engine.holidayEffective,
+                    engine.weather.windMs,
+                    engine.weather.moonPhase01
+            );
+        }
+    }
+
+    private void setupMobilePullToRefresh() {
+        pullRefreshPill = new TextView(activity);
+        pullRefreshPill.setText("↓ Потяните для обновления");
+        pullRefreshPill.setTextColor(Color.WHITE);
+        pullRefreshPill.setTypeface(Typeface.DEFAULT_BOLD);
+        pullRefreshPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        pullRefreshPill.setPadding(dp(16), dp(8), dp(16), dp(8));
+        pullRefreshPill.setAlpha(0f);
+        pullRefreshPill.setTranslationY(-dp(56));
+        GradientDrawable pbg = new GradientDrawable();
+        pbg.setCornerRadius(dp(22));
+        pbg.setColor(Color.argb(235, 224, 122, 34));
+        pbg.setStroke(dp(1), Color.argb(170, 255, 245, 230));
+        pullRefreshPill.setBackground(pbg);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        plp.topMargin = dp(12);
+        rootView.addView(pullRefreshPill, plp);
+
+        final float thresholdPx = dp(76);
+        final float maxPullPx = dp(112);
+
+        mainScrollView.setOnTouchListener((v, ev) -> {
+            if (isRefreshing) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                if (mainScrollView.getScrollY() <= 0) {
+                    pullStartY = ev.getRawY();
+                    pullTracking = true;
+                    pullThresholdReached = false;
+                } else {
+                    pullTracking = false;
+                }
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                if (!pullTracking) {
+                    if (mainScrollView.getScrollY() <= 0) {
+                        pullStartY = ev.getRawY();
+                        pullTracking = true;
+                        pullThresholdReached = false;
+                    }
+                    return false;
+                }
+                float dy = ev.getRawY() - pullStartY;
+                if (dy > dp(10) && mainScrollView.getScrollY() <= 0) {
+                    float eff = Math.min(maxPullPx, (dy - dp(10)) * 0.55f);
+                    float prog = Math.min(1f, eff / thresholdPx);
+                    pullRefreshPill.setAlpha(prog);
+                    pullRefreshPill.setTranslationY(-dp(42) + eff * 0.72f);
+                    boolean nowReady = eff >= thresholdPx;
+                    if (nowReady && !pullThresholdReached) {
+                        pullThresholdReached = true;
+                        pullRefreshPill.setText("↻ Отпустите для обновления");
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    } else if (!nowReady && pullThresholdReached) {
+                        pullThresholdReached = false;
+                        pullRefreshPill.setText("↓ Потяните для обновления");
+                    }
+                } else if (dy <= 0f) {
+                    pullTracking = false;
+                    pullThresholdReached = false;
+                    pullRefreshPill.setAlpha(0f);
+                    pullRefreshPill.setTranslationY(-dp(56));
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                if (pullTracking && pullThresholdReached && act == MotionEvent.ACTION_UP) {
+                    pullRefreshPill.setText("⏳ Обновление данных...");
+                    pullRefreshPill.animate().alpha(1f).translationY(dp(6)).setDuration(140L).start();
+                    triggerDataRefresh(true);
+                    mainHandler.postDelayed(() -> {
+                        if (pullRefreshPill != null) {
+                            pullRefreshPill.animate().alpha(0f).translationY(-dp(56)).setDuration(260L).start();
+                        }
+                    }, 1200L);
+                } else if (pullRefreshPill != null && pullRefreshPill.getAlpha() > 0f) {
+                    pullRefreshPill.animate().alpha(0f).translationY(-dp(56)).setDuration(200L).start();
+                }
+                pullTracking = false;
+                pullThresholdReached = false;
+            }
+            return false;
+        });
     }
 
     private void dismissFullscreenBroadcast() {
@@ -1691,6 +1840,7 @@ public class TvNativeScreenController {
             activeVideoView = null;
         }
         activeMediaPlayer = null;
+        videoSoundBadge = null;
     }
 
     private void stopBroadcastPlayback() {
@@ -1708,37 +1858,78 @@ public class TvNativeScreenController {
 
     private void openShiftFilesDialog(final TvDataEngine.ShiftBlock block, final String initialQuery) {
         if (block == null) return;
+        final boolean dark = isDarkTheme;
+        TvDataEngine.WindowCalcResult calc = engine.calculateConditionalWindows(block);
+        TvDataEngine.DailyWeather dw = engine.getWeatherForDateMs(block.dateMs);
+
+        StringBuilder sub = new StringBuilder();
+        sub.append(block.lineName);
+        if (block.fullWeekday != null && !block.fullWeekday.isEmpty()) {
+            sub.append("  •  ").append(block.fullWeekday);
+        }
+        if (dw != null && dw.conditionRu != null && !dw.conditionRu.isEmpty()) {
+            sub.append("  •  ").append(dw.conditionRu);
+            if (dw.tempMaxC != null) {
+                sub.append(" ").append(dw.tempMaxC > 0 ? ("+" + dw.tempMaxC) : String.valueOf(dw.tempMaxC)).append("°");
+            }
+        }
+
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(14), dp(20), dp(14));
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        TvDataEngine.WindowCalcResult calc = engine.calculateConditionalWindows(block);
-        TextView meta = new TextView(activity);
-        meta.setText(block.lineName + "  •  " + block.fullWeekday
-                + "\nИмпостов: " + block.imposts + "  |  Створки: " + block.sashes
-                + "  |  Рамы: " + block.frames + "  |  Усл. окна: " + calc.windows);
-        meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        meta.setPadding(0, 0, 0, dp(10));
-        root.addView(meta);
+        // 1. Карточка сводки показателей смены с цветными чипами
+        LinearLayout metricsCard = NativeModalStyler.createCard(activity, dark);
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(activity);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipsRow = new LinearLayout(activity);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        int[] chipBgs = dark
+                ? new int[]{Color.parseColor("#1E3A5F"), Color.parseColor("#3B2F14"), Color.parseColor("#1F3A32"), Color.parseColor("#2E234A"), Color.parseColor("#4A2612")}
+                : new int[]{Color.parseColor("#DBEAFE"), Color.parseColor("#FEF3C7"), Color.parseColor("#D1FAE5"), Color.parseColor("#EDE9FE"), Color.parseColor("#FFEDD5")};
+        int[] chipTxts = dark
+                ? new int[]{Color.parseColor("#93C5FD"), Color.parseColor("#FCD34D"), Color.parseColor("#6EE7B7"), Color.parseColor("#C4B5FD"), Color.parseColor("#FDBA74")}
+                : new int[]{Color.parseColor("#1D4ED8"), Color.parseColor("#B45309"), Color.parseColor("#047857"), Color.parseColor("#6D28D9"), Color.parseColor("#C2410C")};
+        String[] chipLabels = {
+                "Усл. окна: " + calc.windows,
+                "Рамы: " + block.frames,
+                "Створки: " + block.sashes,
+                "Импосты: " + block.imposts,
+                "Файлов: " + block.files.size()
+        };
+        for (int i = 0; i < chipLabels.length; i++) {
+            TextView ch = NativeModalStyler.createChip(activity, chipLabels[i], chipBgs[i], chipTxts[i]);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i < chipLabels.length - 1) clp.rightMargin = dp(6);
+            chipsRow.addView(ch, clp);
+        }
+        chipsScroll.addView(chipsRow);
+        metricsCard.addView(chipsScroll);
+        root.addView(metricsCard);
+
+        // 2. Поиск по номеру заказа или профилю + кнопка сканера на телефоне
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sRowLp.bottomMargin = dp(10);
 
-        final EditText searchEdit = new EditText(activity);
-        searchEdit.setHint("Поиск по номеру заказа или профилю...");
-        searchEdit.setSingleLine(true);
+        final EditText searchEdit = NativeModalStyler.createInput(
+                activity, dark, "Поиск по номеру заказа или профилю...",
+                initialQuery != null ? initialQuery : "",
+                InputType.TYPE_CLASS_TEXT);
         if (initialQuery != null && !initialQuery.isEmpty()) {
-            searchEdit.setText(initialQuery);
             searchEdit.setSelection(searchEdit.getText().length());
         }
         searchRow.addView(searchEdit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        final AlertDialog[] dlgRef = new AlertDialog[1];
+        final Dialog[] dlgRef = new Dialog[1];
         if (!isTvDevice) {
-            Button camBtn = new Button(activity);
-            camBtn.setAllCaps(false);
-            camBtn.setText("📷 Скан");
+            Button camBtn = NativeModalStyler.createActionBtn(activity, dark, "📷 Скан", "blue");
             camBtn.setOnClickListener(v -> {
                 pendingScanDateBlock = block;
                 if (dlgRef[0] != null) dlgRef[0].dismiss();
@@ -1749,24 +1940,35 @@ public class TvNativeScreenController {
             cLp.leftMargin = dp(8);
             searchRow.addView(camBtn, cLp);
         }
-        root.addView(searchRow);
+        root.addView(searchRow, sRowLp);
 
-        ScrollView sc = new ScrollView(activity);
+        // 3. Фирменный список файлов раскроя
         final LinearLayout listBox = new LinearLayout(activity);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(0, dp(8), 0, 0);
-        sc.addView(listBox);
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(340));
-        scLp.topMargin = dp(6);
-        root.addView(sc, scLp);
+        root.addView(listBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Смена: " + block.folderName)
-                .setView(root)
-                .setPositiveButton("Открыть все чертежи", null)
-                .setNegativeButton("Закрыть", null)
-                .create();
+        final Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity,
+                dark,
+                isTvDevice,
+                "Смена: " + block.folderName,
+                sub.toString(),
+                root,
+                "📐 Все чертежи",
+                v -> {
+                    if (block.files.isEmpty()) {
+                        showToast("В этой смене нет файлов чертежей");
+                        return;
+                    }
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    launchWebVisualizerForFiles(block, block.files, searchEdit.getText().toString().trim(), "Смена " + block.folderName);
+                },
+                "Закрыть",
+                null,
+                null,
+                null
+        );
         dlgRef[0] = dialog;
 
         Runnable rebuildList = () -> {
@@ -1775,33 +1977,90 @@ public class TvNativeScreenController {
             int shown = 0;
             for (final TvDataEngine.ShiftFileItem fi : block.files) {
                 boolean match = q.isEmpty() || fi.filename.toLowerCase(Locale.ROOT).contains(q);
+                String hitOrder = "";
                 if (!match) {
                     for (String ord : fi.orders) {
-                        if (ord.toLowerCase(Locale.ROOT).contains(q)) { match = true; break; }
+                        if (ord.toLowerCase(Locale.ROOT).contains(q)) {
+                            match = true;
+                            hitOrder = ord;
+                            break;
+                        }
                     }
                 }
                 if (!match) continue;
                 shown++;
-                Button rowBtn = new Button(activity);
-                rowBtn.setAllCaps(false);
-                rowBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                String txt = fi.filename + "\nИ: " + fi.imposts + "   С: " + (fi.sashes / 4)
-                        + "   Р: " + (fi.frames / 4)
-                        + (fi.orders.isEmpty() ? "" : ("   •   Заказов: " + fi.orders.size()));
-                rowBtn.setText(txt);
-                rowBtn.setOnClickListener(v -> {
+
+                LinearLayout card = NativeModalStyler.createCard(activity, dark);
+                card.setClickable(true);
+                card.setFocusable(true);
+                card.setOnClickListener(v -> {
                     dialog.dismiss();
                     List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
                     one.add(fi);
                     launchWebVisualizerForFiles(block, one, searchEdit.getText().toString().trim(), fi.filename);
                 });
-                listBox.addView(rowBtn, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                TextView nameTv = new TextView(activity);
+                nameTv.setText("📄 " + fi.filename);
+                nameTv.setTextColor(NativeModalStyler.textPrimary(dark));
+                nameTv.setTypeface(Typeface.DEFAULT_BOLD);
+                nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                card.addView(nameTv);
+
+                LinearLayout statsRow = new LinearLayout(activity);
+                statsRow.setOrientation(LinearLayout.HORIZONTAL);
+                statsRow.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                srLp.topMargin = dp(6);
+
+                TextView cIm = NativeModalStyler.createChip(activity, "И: " + fi.imposts,
+                        dark ? Color.parseColor("#2E234A") : Color.parseColor("#EDE9FE"),
+                        dark ? Color.parseColor("#C4B5FD") : Color.parseColor("#6D28D9"));
+                TextView cSa = NativeModalStyler.createChip(activity, "С: " + (fi.sashes / 4),
+                        dark ? Color.parseColor("#1F3A32") : Color.parseColor("#D1FAE5"),
+                        dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#047857"));
+                TextView cFr = NativeModalStyler.createChip(activity, "Р: " + (fi.frames / 4),
+                        dark ? Color.parseColor("#3B2F14") : Color.parseColor("#FEF3C7"),
+                        dark ? Color.parseColor("#FCD34D") : Color.parseColor("#B45309"));
+
+                LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                mLp.rightMargin = dp(6);
+                statsRow.addView(cIm, mLp);
+                statsRow.addView(cSa, mLp);
+                statsRow.addView(cFr, mLp);
+
+                if (!fi.orders.isEmpty()) {
+                    TextView ordChip = NativeModalStyler.createChip(activity,
+                            hitOrder.isEmpty() ? ("Заказов: " + fi.orders.size()) : ("Заказ: " + hitOrder),
+                            dark ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE"),
+                            dark ? Color.parseColor("#93C5FD") : Color.parseColor("#1D4ED8"));
+                    statsRow.addView(ordChip);
+                }
+                card.addView(statsRow, srLp);
+
+                if (!fi.orders.isEmpty()) {
+                    StringBuilder preview = new StringBuilder("Заказы: ");
+                    int maxShow = Math.min(fi.orders.size(), 6);
+                    for (int oi = 0; oi < maxShow; oi++) {
+                        if (oi > 0) preview.append(", ");
+                        preview.append(fi.orders.get(oi));
+                    }
+                    if (fi.orders.size() > maxShow) {
+                        preview.append(" … (+").append(fi.orders.size() - maxShow).append(")");
+                    }
+                    TextView ordHint = NativeModalStyler.createHint(activity, dark, preview.toString());
+                    ordHint.setMaxLines(2);
+                    ordHint.setEllipsize(TextUtils.TruncateAt.END);
+                    card.addView(ordHint);
+                }
+                listBox.addView(card);
             }
             if (shown == 0) {
-                TextView empty = new TextView(activity);
-                empty.setText("Файлов не найдено");
-                empty.setPadding(dp(8), dp(16), dp(8), dp(16));
+                TextView empty = NativeModalStyler.createHint(activity, dark, "Файлов по вашему запросу не найдено.");
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(8), dp(22), dp(8), dp(22));
                 listBox.addView(empty);
             }
         };
@@ -1812,20 +2071,7 @@ public class TvNativeScreenController {
             @Override public void afterTextChanged(Editable s) { rebuildList.run(); }
         });
 
-        dialog.setOnShowListener(d -> {
-            rebuildList.run();
-            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (pos != null) {
-                pos.setOnClickListener(v -> {
-                    if (block.files.isEmpty()) {
-                        showToast("В этой смене нет файлов чертежей");
-                        return;
-                    }
-                    dialog.dismiss();
-                    launchWebVisualizerForFiles(block, block.files, searchEdit.getText().toString().trim(), "Смена " + block.folderName);
-                });
-            }
-        });
+        rebuildList.run();
         dialog.show();
     }
 
@@ -1858,41 +2104,45 @@ public class TvNativeScreenController {
     }
 
     private void openGlobalSearchDialog(final String initialQuery) {
+        final boolean dark = isDarkTheme;
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(14), dp(20), dp(14));
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        final EditText qEdit = new EditText(activity);
-        qEdit.setHint("Введите номер заказа (по всем линиям)...");
-        qEdit.setSingleLine(true);
+        final EditText qEdit = NativeModalStyler.createInput(
+                activity, dark, "Введите номер заказа или профиль...",
+                initialQuery != null ? initialQuery : "",
+                InputType.TYPE_CLASS_TEXT);
         if (initialQuery != null && !initialQuery.isEmpty()) {
-            qEdit.setText(initialQuery);
             qEdit.setSelection(qEdit.getText().length());
         }
-        root.addView(qEdit);
+        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qLp.bottomMargin = dp(10);
+        root.addView(qEdit, qLp);
 
-        ScrollView sc = new ScrollView(activity);
         final LinearLayout resBox = new LinearLayout(activity);
         resBox.setOrientation(LinearLayout.VERTICAL);
-        sc.addView(resBox);
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(340));
-        scLp.topMargin = dp(8);
-        root.addView(sc, scLp);
+        root.addView(resBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Глобальный поиск заказа")
-                .setView(root)
-                .setNegativeButton("Закрыть", null)
-                .create();
+        final Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "🔍 Глобальный поиск",
+                "Поиск по заказам и профилям на всех линиях",
+                root,
+                null, null,
+                "Закрыть", null,
+                null, null
+        );
 
         Runnable doSearch = () -> {
             resBox.removeAllViews();
             String q = qEdit.getText().toString().trim().toLowerCase(Locale.ROOT);
             if (q.length() < 2) {
-                TextView h = new TextView(activity);
-                h.setText("Введите минимум 2 символа номера заказа или профиля");
-                h.setPadding(dp(4), dp(12), dp(4), dp(12));
+                TextView h = NativeModalStyler.createHint(activity, dark, "Введите минимум 2 символа номера заказа или профиля.");
+                h.setGravity(Gravity.CENTER);
+                h.setPadding(dp(6), dp(18), dp(6), dp(18));
                 resBox.addView(h);
                 return;
             }
@@ -1911,19 +2161,41 @@ public class TvNativeScreenController {
                         }
                         if (!hit) continue;
                         found++;
-                        Button btn = new Button(activity);
-                        btn.setAllCaps(false);
-                        btn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                        btn.setText(b.lineName + " • " + b.folderName + "\n" + fi.filename
-                                + (hitOrd.isEmpty() ? "" : ("  [Заказ: " + hitOrd + "]")));
-                        btn.setOnClickListener(v -> {
+                        LinearLayout card = NativeModalStyler.createCard(activity, dark);
+                        card.setClickable(true);
+                        card.setFocusable(true);
+                        card.setOnClickListener(v -> {
                             dialog.dismiss();
                             List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
                             one.add(fi);
                             launchWebVisualizerForFiles(b, one, qEdit.getText().toString().trim(), fi.filename);
                         });
-                        resBox.addView(btn, new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                        TextView top = new TextView(activity);
+                        top.setText(b.lineName + "  •  " + b.folderName);
+                        top.setTextColor(dark ? Color.parseColor("#F59E0B") : Color.parseColor("#C25E0A"));
+                        top.setTypeface(Typeface.DEFAULT_BOLD);
+                        top.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        card.addView(top);
+
+                        TextView fn = new TextView(activity);
+                        fn.setText("📄 " + fi.filename);
+                        fn.setTextColor(NativeModalStyler.textPrimary(dark));
+                        fn.setTypeface(Typeface.DEFAULT_BOLD);
+                        fn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                        fn.setPadding(0, dp(3), 0, 0);
+                        card.addView(fn);
+
+                        if (!hitOrd.isEmpty()) {
+                            TextView oc = NativeModalStyler.createChip(activity, "Заказ: " + hitOrd,
+                                    dark ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE"),
+                                    dark ? Color.parseColor("#93C5FD") : Color.parseColor("#1D4ED8"));
+                            LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                            oLp.topMargin = dp(6);
+                            card.addView(oc, oLp);
+                        }
+                        resBox.addView(card);
                         if (found >= 40) break;
                     }
                     if (found >= 40) break;
@@ -1931,9 +2203,9 @@ public class TvNativeScreenController {
                 if (found >= 40) break;
             }
             if (found == 0) {
-                TextView empty = new TextView(activity);
-                empty.setText("Совпадений не найдено");
-                empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+                TextView empty = NativeModalStyler.createHint(activity, dark, "Совпадений не найдено.");
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(6), dp(18), dp(6), dp(18));
                 resBox.addView(empty);
             }
         };
@@ -1943,37 +2215,42 @@ public class TvNativeScreenController {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) { doSearch.run(); }
         });
-        dialog.setOnShowListener(d -> doSearch.run());
+        doSearch.run();
         dialog.show();
     }
 
     private void openBarcodeGeneratorDialog() {
+        final boolean dark = isDarkTheme;
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(14), dp(20), dp(14));
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        final EditText codeEdit = new EditText(activity);
-        codeEdit.setHint("Например: C1/18467/1");
-        codeEdit.setText("C1/");
+        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Значение штрих-кода (Code 128)"));
+        final EditText codeEdit = NativeModalStyler.createInput(
+                activity, dark, "Например: C1/18467/1", "C1/", InputType.TYPE_CLASS_TEXT);
         codeEdit.setSelection(codeEdit.getText().length());
-        codeEdit.setSingleLine(true);
         root.addView(codeEdit);
+
+        LinearLayout previewCard = NativeModalStyler.createCard(activity, dark);
+        LinearLayout.LayoutParams pLp = (LinearLayout.LayoutParams) previewCard.getLayoutParams();
+        pLp.topMargin = dp(12);
+        previewCard.setLayoutParams(pLp);
 
         final ImageView imgView = new ImageView(activity);
         imgView.setBackgroundColor(Color.WHITE);
         imgView.setPadding(dp(14), dp(14), dp(14), dp(14));
         imgView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams imgLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(160));
-        imgLp.topMargin = dp(12);
-        root.addView(imgView, imgLp);
+        previewCard.addView(imgView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(164)));
 
         final TextView codeText = new TextView(activity);
         codeText.setGravity(Gravity.CENTER);
         codeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        codeText.setTextColor(NativeModalStyler.textPrimary(dark));
         codeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-        codeText.setPadding(0, dp(8), 0, 0);
-        root.addView(codeText);
+        codeText.setPadding(0, dp(10), 0, dp(2));
+        previewCard.addView(codeText);
+        root.addView(previewCard);
 
         Runnable renderBarcode = () -> {
             String val = codeEdit.getText().toString().trim();
@@ -2007,21 +2284,24 @@ public class TvNativeScreenController {
             @Override public void afterTextChanged(Editable s) { renderBarcode.run(); }
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Генератор штрих-кода (Code 128)")
-                .setView(root)
-                .setNegativeButton("Закрыть", null)
-                .create();
-        dialog.setOnShowListener(d -> renderBarcode.run());
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "🏷 Генератор штрих-кода",
+                "Формат Code 128 для быстрого сканирования",
+                root,
+                null, null,
+                "Закрыть", null,
+                null, null
+        );
+        renderBarcode.run();
         dialog.show();
     }
 
     private void openNotificationsDialog() {
-        ScrollView sc = new ScrollView(activity);
+        final boolean dark = isDarkTheme;
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(12), dp(18), dp(12));
-        sc.addView(box);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         String raw = prefs.getString(MainActivity.KEY_NOTIF_HISTORY, "[]");
         JSONArray arr;
@@ -2031,9 +2311,9 @@ public class TvNativeScreenController {
             arr = new JSONArray();
         }
         if (arr.length() == 0) {
-            TextView empty = new TextView(activity);
-            empty.setText("История уведомлений пока пуста.");
-            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+            TextView empty = NativeModalStyler.createHint(activity, dark, "История уведомлений пока пуста.");
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(6), dp(22), dp(6), dp(22));
             box.addView(empty);
         } else {
             SimpleDateFormat tf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
@@ -2042,60 +2322,89 @@ public class TvNativeScreenController {
                 if (it == null) continue;
                 long ts = it.optLong("ts", 0L);
                 String tStr = ts > 0 ? tf.format(new Date(ts)) : "";
-                TextView row = new TextView(activity);
-                row.setText((tStr.isEmpty() ? "" : (tStr + "  •  "))
-                        + it.optString("title", "Уведомление")
-                        + "\n" + it.optString("body", ""));
-                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                row.setPadding(dp(4), dp(8), dp(4), dp(8));
-                box.addView(row);
+                LinearLayout card = NativeModalStyler.createCard(activity, dark);
+
+                TextView title = new TextView(activity);
+                title.setText((tStr.isEmpty() ? "" : (tStr + "  •  ")) + it.optString("title", "Уведомление"));
+                title.setTextColor(NativeModalStyler.textPrimary(dark));
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                card.addView(title);
+
+                String bodyTxt = it.optString("body", "");
+                if (!bodyTxt.isEmpty()) {
+                    TextView bTv = NativeModalStyler.createHint(activity, dark, bodyTxt);
+                    bTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    card.addView(bTv);
+                }
+                box.addView(card);
             }
         }
 
-        new AlertDialog.Builder(activity)
-                .setTitle("Уведомления")
-                .setView(sc)
-                .setNeutralButton("Очистить", (d, w) -> {
+        final Dialog[] dlgRef = new Dialog[1];
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "🔔 Уведомления",
+                "Последние события и новые смены",
+                box,
+                "Закрыть", null,
+                null, null,
+                "Очистить",
+                v -> {
                     prefs.edit().putString(MainActivity.KEY_NOTIF_HISTORY, "[]").apply();
                     showToast("История уведомлений очищена");
-                })
-                .setPositiveButton("Закрыть", null)
-                .show();
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                }
+        );
+        dlgRef[0] = dialog;
+        dialog.show();
     }
 
     private void openFeedbackDialog() {
+        final boolean dark = isDarkTheme;
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(12), dp(18), dp(12));
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         final String[] types = {"idea", "bug", "question"};
         final String[] typeLabels = {"💡 Идея / Пожелание", "🐛 Ошибка / Сбой", "💬 Вопрос"};
         final int[] selIdx = {0};
 
-        final Button typeBtn = new Button(activity);
-        typeBtn.setAllCaps(false);
-        typeBtn.setText("Тип: " + typeLabels[0] + " (нажмите для смены)");
+        LinearLayout card = NativeModalStyler.createCard(activity, dark);
+        card.addView(NativeModalStyler.createFieldLabel(activity, dark, "Категория обращения"));
+        final Button typeBtn = NativeModalStyler.createActionBtn(activity, dark, typeLabels[0] + "  ↻", "neutral");
         typeBtn.setOnClickListener(v -> {
             selIdx[0] = (selIdx[0] + 1) % types.length;
-            typeBtn.setText("Тип: " + typeLabels[selIdx[0]] + " (нажмите для смены)");
+            typeBtn.setText(typeLabels[selIdx[0]] + "  ↻");
         });
-        root.addView(typeBtn);
+        card.addView(typeBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final EditText authorEd = new EditText(activity);
-        authorEd.setHint("Ваше имя (необязательно)");
-        authorEd.setText(prefs.getString("feedback_author_name", ""));
-        authorEd.setSingleLine(true);
-        root.addView(authorEd);
+        card.addView(NativeModalStyler.createFieldLabel(activity, dark, "Ваше имя (необязательно)"));
+        final EditText authorEd = NativeModalStyler.createInput(
+                activity, dark, "Например: Алексей (линия 1)",
+                prefs.getString("feedback_author_name", ""),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        card.addView(authorEd);
 
-        final EditText msgEd = new EditText(activity);
-        msgEd.setHint("Опишите предложение или проблему...");
-        msgEd.setMinLines(3);
-        root.addView(msgEd);
+        card.addView(NativeModalStyler.createFieldLabel(activity, dark, "Сообщение"));
+        final EditText msgEd = NativeModalStyler.createInput(
+                activity, dark, "Опишите предложение или проблему...", "",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        msgEd.setSingleLine(false);
+        msgEd.setMinLines(4);
+        msgEd.setGravity(Gravity.TOP | Gravity.START);
+        card.addView(msgEd);
+        root.addView(card);
 
-        new AlertDialog.Builder(activity)
-                .setTitle("Обратная связь")
-                .setView(root)
-                .setPositiveButton("Отправить", (d, w) -> {
+        final Dialog[] dlgRef = new Dialog[1];
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "💬 Предложения и отзывы",
+                "Сообщение отправляется разработчикам МСК-Технологии",
+                root,
+                "Отправить",
+                v -> {
                     String txt = msgEd.getText().toString().trim();
                     if (txt.isEmpty()) {
                         showToast("Введите текст сообщения");
@@ -2103,127 +2412,468 @@ public class TvNativeScreenController {
                     }
                     String authName = authorEd.getText().toString().trim();
                     prefs.edit().putString("feedback_author_name", authName).apply();
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
                     showToast("Отправка отзыва...");
                     ioPool.execute(() -> {
                         String err = engine.sendFeedbackBlocking(
                                 types[selIdx[0]], authName, txt, host.getFormattedAppVersion());
                         mainHandler.post(() -> showToast(err.isEmpty() ? "✅ Спасибо! Отзыв отправлен." : ("⚠ " + err)));
                     });
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+                },
+                "Отмена", null,
+                null, null
+        );
+        dlgRef[0] = dialog;
+        dialog.show();
+    }
+
+    private void openOnboardingDialog() {
+        final boolean dark = isDarkTheme;
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        String[][] items = {
+                {"🪟 Плитки-окна смен", "Каждая плитка показывает объём смены (условные окна, рамы, створки, импосты) и живую погоду именно на дату этой смены. Нажмите на плитку, чтобы открыть список файлов и чертежи."},
+                {"🔄 Обновление данных", isTvDevice
+                        ? "Нажмите на логотип в центре шапки или кнопку обновления, чтобы перечитать смены с локального сервера и Яндекс.Диска."
+                        : "Потяните главный экран вниз (Pull-to-Refresh) или нажмите на логотип в шапке, чтобы мгновенно обновить данные смен."},
+                {"📷 Поиск и штрих-коды", "На телефоне доступны сканер штрих-кода, глобальный поиск заказа по всем линиям и встроенный генератор штрих-кодов Code 128."},
+                {"📺 Оповещения и звук", isTvDevice
+                        ? "Во время видео-оповещений на ТВ кнопка ОК включает или выключает звук, а стрелки Влево/Вправо переключают слайды."
+                        : "Видео-оповещения на телефоне запускаются без звука — нажмите на видео, чтобы включить или выключить звук."},
+                {"⚙ Настройки и масштаб", "В настройках можно выбрать тему, масштаб, размеры шрифтов карточек, график загрузки, уведомления о новых сменах и автопереключение линий."}
+        };
+
+        for (String[] it : items) {
+            LinearLayout c = NativeModalStyler.createCard(activity, dark);
+            TextView t = new TextView(activity);
+            t.setText(it[0]);
+            t.setTextColor(NativeModalStyler.textPrimary(dark));
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            c.addView(t);
+
+            TextView d = NativeModalStyler.createHint(activity, dark, it[1]);
+            d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            d.setPadding(0, dp(4), 0, 0);
+            c.addView(d);
+            root.addView(c);
+        }
+
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "🎓 Обучение МСК-Технологии",
+                "Краткая памятка по работе с мониторингом",
+                root,
+                "Понятно", null,
+                null, null,
+                null, null
+        );
+        dialog.show();
     }
 
     private void openSettingsDialog() {
-        ScrollView sc = new ScrollView(activity);
+        final boolean dark = isDarkTheme;
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(14), dp(20), dp(14));
-        sc.addView(box);
+        box.setPadding(dp(16), dp(10), dp(16), dp(16));
 
-        // 1. Тема, график, автоскролл, автопереключение
-        final CheckBox cbDark = new CheckBox(activity);
-        cbDark.setText("Тёмная тема оформления");
-        cbDark.setChecked(isDarkTheme);
-        box.addView(cbDark);
+        // ======================== 1. ПОДКЛЮЧЕНИЕ И КЭШ ========================
+        box.addView(NativeModalStyler.createSectionTitle(activity, dark, "Подключение и кэш"));
+        LinearLayout connCard = NativeModalStyler.createCard(activity, dark);
 
-        final CheckBox cbChart = new CheckBox(activity);
-        cbChart.setText("Показать график загрузки линии");
-        cbChart.setChecked(engine.settings.showChart);
-        box.addView(cbChart);
+        TextView srvInfo = NativeModalStyler.createHint(activity, dark,
+                "Локальный сервер: " + ServerDiscovery.displayUrl(engine.getServerBaseUrl()));
+        srvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        connCard.addView(srvInfo);
 
-        final CheckBox cbAutoScroll = new CheckBox(activity);
-        cbAutoScroll.setText("Автопрокрутка к актуальной дате смены");
-        cbAutoScroll.setChecked(engine.settings.autoScrollTiles);
-        box.addView(cbAutoScroll);
+        Button srvBtn = NativeModalStyler.createActionBtn(activity, dark, "📡 Настроить адрес сервера", "blue");
+        srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
+        LinearLayout.LayoutParams fullBtnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fullBtnLp.topMargin = dp(6);
+        fullBtnLp.bottomMargin = dp(8);
+        connCard.addView(srvBtn, fullBtnLp);
 
-        final CheckBox cbAutoSwitch = new CheckBox(activity);
-        cbAutoSwitch.setText("Автопереключение линий");
-        cbAutoSwitch.setChecked(engine.settings.autoSwitchEnabled);
-        box.addView(cbAutoSwitch);
+        connCard.addView(NativeModalStyler.createDivider(activity, dark));
 
-        box.addView(makeLabel("Интервал переключения линий (сек):"));
-        final EditText edSwitchSec = makeNumberInput(engine.settings.switchIntervalSec);
-        box.addView(edSwitchSec);
+        final TextView authInfoTv = new TextView(activity);
+        authInfoTv.setTextColor(NativeModalStyler.textPrimary(dark));
+        authInfoTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        Runnable updateAuthText = () -> {
+            String st = engine.auth.status != null ? engine.auth.status : "unregistered";
+            String stRu = "approved".equals(st) ? "✅ Одобрен"
+                    : "pending".equals(st) ? "⏳ На проверке"
+                    : "blocked".equals(st) ? "⛔ Заблокирован"
+                    : "rejected".equals(st) ? "❌ Отклонён" : "⚪ Не зарегистрирован";
+            String emp = (engine.auth.employeeName != null && !engine.auth.employeeName.isEmpty())
+                    ? (" • " + engine.auth.employeeName) : "";
+            String dep = (engine.auth.department != null && !engine.auth.department.isEmpty())
+                    ? (" (" + engine.auth.department + ")") : "";
+            authInfoTv.setText("Доступ сотрудника: " + stRu + emp + dep);
+        };
+        updateAuthText.run();
+        connCard.addView(authInfoTv);
 
-        box.addView(makeLabel("Количество показываемых смен (1–200):"));
-        final EditText edLimit = makeNumberInput(engine.settings.blockLimit);
-        box.addView(edLimit);
+        LinearLayout connRow2 = new LinearLayout(activity);
+        connRow2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams cr2Lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cr2Lp.topMargin = dp(8);
 
-        box.addView(makeLabel("Масштаб интерфейса (60–180%):"));
-        final EditText edScale = makeNumberInput(engine.settings.scalePercent);
-        box.addView(edScale);
+        Button checkAuthBtn = NativeModalStyler.createActionBtn(activity, dark, "🔐 Проверить доступ", "neutral");
+        checkAuthBtn.setOnClickListener(v -> {
+            showToast("Проверка доступа...");
+            ioPool.execute(() -> {
+                engine.verifyAccessBlocking();
+                mainHandler.post(() -> {
+                    updateAuthText.run();
+                    updateAuthOverlayState();
+                    showToast("Статус доступа обновлён");
+                });
+            });
+        });
+        LinearLayout.LayoutParams halfLeftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        halfLeftLp.rightMargin = dp(6);
+        connRow2.addView(checkAuthBtn, halfLeftLp);
 
-        // 2. Названия линий
-        final EditText[] edLineNames = new EditText[TvDataEngine.LINE_COUNT];
-        for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
-            box.addView(makeLabel("Название линии " + (i + 1) + ":"));
-            edLineNames[i] = new EditText(activity);
-            edLineNames[i].setSingleLine(true);
-            edLineNames[i].setText(engine.settings.lineNames[i]);
-            box.addView(edLineNames[i]);
-        }
+        Button clearCacheBtn = NativeModalStyler.createActionBtn(activity, dark, "🗑 Сбросить кэш", "warning");
+        clearCacheBtn.setOnClickListener(v -> {
+            engine.clearBlocksDiskCache();
+            triggerDataRefresh(true);
+            showToast("Кэш смен очищен, идёт загрузка...");
+        });
+        connRow2.addView(clearCacheBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        connCard.addView(connRow2, cr2Lp);
+        box.addView(connCard);
 
-        // 3. Поворот экрана ТВ (только для Android TV)
-        final CheckBox cbPhysDpad;
+        // ======================== 2. ОТОБРАЖЕНИЕ ========================
+        box.addView(NativeModalStyler.createSectionTitle(activity, dark, "Отображение"));
+        LinearLayout dispCard = NativeModalStyler.createCard(activity, dark);
+
+        final Switch swDark = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
+                "Тёмная тема оформления", "Ночная палитра для комфортной работы", isDarkTheme);
+        dispCard.addView(NativeModalStyler.createDivider(activity, dark));
+        final Switch swChart = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
+                "График загрузки линии", "Отображать кривую условных окон над плитками", engine.settings.showChart);
+        dispCard.addView(NativeModalStyler.createDivider(activity, dark));
+        final Switch swAutoScroll = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
+                "Автопрокрутка к актуальной смене", "Автоматически подводить экран к сегодняшнему дню", engine.settings.autoScrollTiles);
+        dispCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        dispCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "Масштаб интерфейса (50–200%)"));
+        LinearLayout scaleRow = new LinearLayout(activity);
+        scaleRow.setOrientation(LinearLayout.HORIZONTAL);
+        scaleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText edScale = NativeModalStyler.createInput(activity, dark, "100",
+                String.valueOf(engine.settings.scalePercent), InputType.TYPE_CLASS_NUMBER);
+        edScale.setGravity(Gravity.CENTER);
+
+        Button btnScaleMinus = NativeModalStyler.createActionBtn(activity, dark, " − ", "neutral");
+        btnScaleMinus.setOnClickListener(v -> {
+            int cur = parseIntOr(edScale.getText().toString(), 100, 50, 200);
+            edScale.setText(String.valueOf(Math.max(50, cur - 10)));
+        });
+        Button btnScalePlus = NativeModalStyler.createActionBtn(activity, dark, " + ", "neutral");
+        btnScalePlus.setOnClickListener(v -> {
+            int cur = parseIntOr(edScale.getText().toString(), 100, 50, 200);
+            edScale.setText(String.valueOf(Math.min(200, cur + 10)));
+        });
+
+        scaleRow.addView(btnScaleMinus, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams scMidLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        scMidLp.leftMargin = dp(8);
+        scMidLp.rightMargin = dp(8);
+        scaleRow.addView(edScale, scMidLp);
+        scaleRow.addView(btnScalePlus, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        dispCard.addView(scaleRow);
+
+        // Все 4 размера шрифтов карточек (8–40)
+        dispCard.addView(NativeModalStyler.createDivider(activity, dark));
+        dispCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "Размеры шрифтов карточек (8–40)"));
+
+        final EditText edFontDate = NativeModalStyler.createInput(activity, dark, "20",
+                String.valueOf(engine.settings.fontDateTitle), InputType.TYPE_CLASS_NUMBER);
+        final EditText edFontWeekday = NativeModalStyler.createInput(activity, dark, "17",
+                String.valueOf(engine.settings.fontWeekday), InputType.TYPE_CLASS_NUMBER);
+        final EditText edFontLine = NativeModalStyler.createInput(activity, dark, "13",
+                String.valueOf(engine.settings.fontLineName), InputType.TYPE_CLASS_NUMBER);
+        final EditText edFontCount = NativeModalStyler.createInput(activity, dark, "18",
+                String.valueOf(engine.settings.fontCountValue), InputType.TYPE_CLASS_NUMBER);
+
+        dispCard.addView(makeTwoColFieldRow(dark, "Дата смены", edFontDate, "День недели", edFontWeekday));
+        dispCard.addView(makeTwoColFieldRow(dark, "Линия", edFontLine, "Счётчики / окна", edFontCount));
+
+        // Поворот экрана Android TV (только для ТВ)
+        final Switch swPhysDpad;
         if (isTvDevice) {
-            box.addView(makeLabel("Поворот экрана Android TV:"));
+            dispCard.addView(NativeModalStyler.createDivider(activity, dark));
+            dispCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "Поворот экрана Android TV"));
             LinearLayout rotRow = new LinearLayout(activity);
             rotRow.setOrientation(LinearLayout.HORIZONTAL);
             int curRot = host.getTvRotationDegrees();
             int[] rots = {0, 90, 180, 270};
-            for (final int deg : rots) {
-                Button rb = new Button(activity);
-                rb.setText(deg + "°" + (deg == curRot ? " ✓" : ""));
+            for (int rIdx = 0; rIdx < rots.length; rIdx++) {
+                final int deg = rots[rIdx];
+                Button rb = NativeModalStyler.createActionBtn(activity, dark,
+                        deg + "°" + (deg == curRot ? " ✓" : ""),
+                        deg == curRot ? "primary" : "neutral");
                 rb.setOnClickListener(v -> host.onTvRotationRequested(deg));
-                rotRow.addView(rb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (rIdx < rots.length - 1) rlp.rightMargin = dp(6);
+                rotRow.addView(rb, rlp);
             }
-            box.addView(rotRow);
-
-            cbPhysDpad = new CheckBox(activity);
-            cbPhysDpad.setText("Поворачивать стрелки пульта вместе с экраном");
-            cbPhysDpad.setChecked(host.isTvDpadPhysical());
-            box.addView(cbPhysDpad);
+            dispCard.addView(rotRow);
+            swPhysDpad = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
+                    "Физический D-pad при повороте", "Поворачивать стрелки пульта вместе с экраном",
+                    host.isTvDpadPhysical());
         } else {
-            cbPhysDpad = null;
+            swPhysDpad = null;
         }
+        box.addView(dispCard);
 
-        // 4. Подключение, обновления с GitHub и обратная связь
-        Button srvBtn = new Button(activity);
-        srvBtn.setAllCaps(false);
-        srvBtn.setText("📡 Адрес локального сервера (" + ServerDiscovery.displayUrl(engine.getServerBaseUrl()) + ")");
-        srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
-        box.addView(srvBtn);
+        // ======================== 3. ЛИНИИ И УВЕДОМЛЕНИЯ ========================
+        box.addView(NativeModalStyler.createSectionTitle(activity, dark, "Линии и уведомления"));
+        LinearLayout linesCard = NativeModalStyler.createCard(activity, dark);
 
-        Button updBtn = new Button(activity);
-        updBtn.setAllCaps(false);
-        updBtn.setText("⬇ Проверить обновления приложения");
+        final Switch swAutoSwitch = NativeModalStyler.addSwitchRow(linesCard, activity, dark,
+                "Автопереключение линий", "Циклический показ всех настроенных линий", engine.settings.autoSwitchEnabled);
+        linesCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        final EditText edSwitchSec = NativeModalStyler.createInput(activity, dark, "30",
+                String.valueOf(engine.settings.switchIntervalSec), InputType.TYPE_CLASS_NUMBER);
+        final EditText edLimit = NativeModalStyler.createInput(activity, dark, "20",
+                String.valueOf(engine.settings.blockLimit), InputType.TYPE_CLASS_NUMBER);
+        linesCard.addView(makeTwoColFieldRow(dark, "Интервал линий (5–3600с)", edSwitchSec, "Лимит смен (1–200)", edLimit));
+
+        linesCard.addView(NativeModalStyler.createDivider(activity, dark));
+        final Switch swNotifyNewDay = NativeModalStyler.addSwitchRow(linesCard, activity, dark,
+                "Уведомления о новых сменах", "Фоновая проверка появления свежих смен",
+                prefs.getBoolean(NewDayWorker.KEY_NOTIFY_ENABLED, true));
+
+        final EditText[] edLineNames = new EditText[TvDataEngine.LINE_COUNT];
+        final EditText[] edLineDirs = new EditText[TvDataEngine.LINE_COUNT];
+
+        Button autoFindBtn = NativeModalStyler.createActionBtn(activity, dark, "🔍 Автопоиск папок линий", "neutral");
+        autoFindBtn.setOnClickListener(v -> {
+            showToast("Автопоиск папок линий...");
+            ioPool.execute(() -> {
+                boolean ok = engine.forceLoadFromYandexBlocking(true);
+                mainHandler.post(() -> {
+                    for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
+                        if (edLineDirs[i] != null) edLineDirs[i].setText(engine.settings.lineDirs[i]);
+                    }
+                    if (ok) {
+                        renderLineTabs();
+                        renderActiveLineContent(true);
+                        showToast("✅ Папки линий найдены и обновлены");
+                    } else {
+                        showToast("⚠ Не удалось автоматически найти папки");
+                    }
+                });
+            });
+        });
+        LinearLayout.LayoutParams afLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        afLp.topMargin = dp(8);
+        linesCard.addView(autoFindBtn, afLp);
+        box.addView(linesCard);
+
+        // ======================== 4. О ПРИЛОЖЕНИИ МСК-ТЕХНОЛОГИИ ========================
+        box.addView(NativeModalStyler.createSectionTitle(activity, dark, "О приложении МСК-Технологии"));
+        LinearLayout aboutCard = NativeModalStyler.createCard(activity, dark);
+
+        LinearLayout aboutBtns = new LinearLayout(activity);
+        aboutBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button fbBtn = NativeModalStyler.createActionBtn(activity, dark, "💬 Предложения", "primary");
+        fbBtn.setOnClickListener(v -> openFeedbackDialog());
+        LinearLayout.LayoutParams abLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        abLeft.rightMargin = dp(8);
+        aboutBtns.addView(fbBtn, abLeft);
+
+        Button eduBtn = NativeModalStyler.createActionBtn(activity, dark, "🎓 Обучение", "blue");
+        eduBtn.setOnClickListener(v -> openOnboardingDialog());
+        aboutBtns.addView(eduBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        aboutCard.addView(aboutBtns);
+
+        Button updBtn = NativeModalStyler.createActionBtn(activity, dark, "⬇ Проверить обновления (GitHub)", "success");
         updBtn.setOnClickListener(v -> host.onCheckUpdateManual());
-        box.addView(updBtn);
+        LinearLayout.LayoutParams updLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        updLp.topMargin = dp(8);
+        aboutCard.addView(updBtn, updLp);
 
-        if (!isTvDevice) {
-            Button fbBtn = new Button(activity);
-            fbBtn.setAllCaps(false);
-            fbBtn.setText("💬 Написать отзыв / Сообщить об ошибке");
-            fbBtn.setOnClickListener(v -> openFeedbackDialog());
-            box.addView(fbBtn);
+        aboutCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        final LinearLayout devSection = new LinearLayout(activity);
+        devSection.setOrientation(LinearLayout.VERTICAL);
+        devSection.setVisibility(View.GONE);
+
+        TextView verView = new TextView(activity);
+        verView.setText("Версия: " + host.getFormattedAppVersion()
+                + (isTvDevice ? "  •  Нативный Android TV" : "  •  Нативный мобильный"));
+        verView.setTextColor(NativeModalStyler.textMuted(dark));
+        verView.setTypeface(Typeface.DEFAULT_BOLD);
+        verView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        verView.setPadding(dp(4), dp(6), dp(4), dp(4));
+        verView.setClickable(true);
+        verView.setFocusable(true);
+        verView.setOnClickListener(v -> {
+            if (devSection.getVisibility() == View.VISIBLE) return;
+            long now = System.currentTimeMillis();
+            if (now - lastDevTapMs > 2500L) devVersionTapCount = 0;
+            lastDevTapMs = now;
+            devVersionTapCount++;
+            if (devVersionTapCount >= 6) {
+                devVersionTapCount = 0;
+                promptDevPin(() -> devSection.setVisibility(View.VISIBLE));
+            } else if (devVersionTapCount >= 3) {
+                showToast("Скрытые настройки: ещё " + (6 - devVersionTapCount));
+            }
+        });
+        aboutCard.addView(verView);
+        box.addView(aboutCard);
+
+        // ======================== 5. СКРЫТЫЕ НАСТРОЙКИ (ПИН 1502) ========================
+        devSection.addView(NativeModalStyler.createSectionTitle(activity, dark, "🔐 Скрытые инженерные настройки"));
+        LinearLayout devCard = NativeModalStyler.createCard(activity, dark);
+        GradientDrawable devBg = new GradientDrawable();
+        devBg.setCornerRadius(dp(13));
+        devBg.setColor(NativeModalStyler.cardBg(dark));
+        devBg.setStroke(dp(1), Color.parseColor("#F59E0B"));
+        devCard.setBackground(devBg);
+
+        // 5.1 Яндекс.Диск
+        final Switch swYandex = NativeModalStyler.addSwitchRow(devCard, activity, dark,
+                "Яндекс.Диск синхронизация", "Загрузка app:/cache.json и архивов чертежей",
+                engine.isYandexEnabled());
+        devCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "OAuth-токен Яндекс.Диска"));
+        final EditText edYandexToken = NativeModalStyler.createInput(activity, dark, "OAuth-токен...",
+                engine.getYandexToken(),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        devCard.addView(edYandexToken);
+
+        LinearLayout ydBtns = new LinearLayout(activity);
+        ydBtns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams ydRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ydRowLp.topMargin = dp(6);
+
+        final boolean[] tokenVisible = {false};
+        final Button btnToggleToken = NativeModalStyler.createActionBtn(activity, dark, "👁 Показать", "neutral");
+        btnToggleToken.setOnClickListener(v -> {
+            tokenVisible[0] = !tokenVisible[0];
+            edYandexToken.setInputType(tokenVisible[0]
+                    ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+                    : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            edYandexToken.setSelection(edYandexToken.getText().length());
+            btnToggleToken.setText(tokenVisible[0] ? "🙈 Скрыть" : "👁 Показать");
+        });
+        LinearLayout.LayoutParams ydLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        ydLeft.rightMargin = dp(6);
+        ydBtns.addView(btnToggleToken, ydLeft);
+
+        Button btnYdNow = NativeModalStyler.createActionBtn(activity, dark, "☁ Загрузить сейчас", "blue");
+        btnYdNow.setOnClickListener(v -> {
+            prefs.edit()
+                    .putBoolean(NewDayWorker.KEY_YANDEX_ENABLED, swYandex.isChecked())
+                    .putString(NewDayWorker.KEY_YANDEX_TOKEN, edYandexToken.getText().toString().trim())
+                    .apply();
+            showToast("Загрузка с Яндекс.Диска...");
+            ioPool.execute(() -> {
+                boolean ok = engine.forceLoadFromYandexBlocking(false);
+                mainHandler.post(() -> {
+                    if (ok) {
+                        renderLineTabs();
+                        renderActiveLineContent(true);
+                        showToast("✅ Данные с Яндекс.Диска загружены");
+                    } else {
+                        showToast("⚠ Ошибка загрузки с Яндекс.Диска");
+                    }
+                });
+            });
+        });
+        ydBtns.addView(btnYdNow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        devCard.addView(ydBtns, ydRowLp);
+
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        // 5.2 Open-Meteo статус и проверка
+        final TextView weatherInfoTv = NativeModalStyler.createHint(activity, dark,
+                "Open-Meteo (Саратов): " + engine.weather.conditionRu
+                        + (engine.weather.tempC != null ? (", " + engine.weather.tempC + "°C") : "")
+                        + "  •  Дней в прогнозе: " + engine.dailyWeatherByDate.size());
+        weatherInfoTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        devCard.addView(weatherInfoTv);
+
+        Button btnCheckWeather = NativeModalStyler.createActionBtn(activity, dark, "🌤 Проверить связь Open-Meteo", "neutral");
+        btnCheckWeather.setOnClickListener(v -> {
+            showToast("Запрос погоды Open-Meteo...");
+            ioPool.execute(() -> {
+                boolean ok = engine.fetchSaratovWeatherBlocking();
+                mainHandler.post(() -> {
+                    weatherInfoTv.setText("Open-Meteo (Саратов): " + engine.weather.conditionRu
+                            + (engine.weather.tempC != null ? (", " + engine.weather.tempC + "°C") : "")
+                            + "  •  Дней в прогнозе: " + engine.dailyWeatherByDate.size());
+                    if (ok) {
+                        updateWeatherAndHolidayUi();
+                        showToast("✅ Open-Meteo доступен (" + engine.dailyWeatherByDate.size() + " дн.)");
+                    } else {
+                        showToast("⚠ Нет ответа от Open-Meteo");
+                    }
+                });
+            });
+        });
+        devCard.addView(btnCheckWeather, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        // 5.3 Идентификатор устройства + отправка метки
+        TextView cidTv = NativeModalStyler.createHint(activity, dark, "ID устройства: " + engine.getClientId());
+        cidTv.setTypeface(Typeface.MONOSPACE);
+        devCard.addView(cidTv);
+
+        Button btnPresence = NativeModalStyler.createActionBtn(activity, dark, "📡 Отправить метку на сервер", "neutral");
+        btnPresence.setOnClickListener(v -> {
+            showToast("Отправка метки...");
+            ioPool.execute(() -> {
+                String err = engine.sendUserPresenceBlocking(host.getFormattedAppVersion());
+                mainHandler.post(() -> showToast(err.isEmpty() ? "✅ Метка устройства отправлена" : ("⚠ " + err)));
+            });
+        });
+        devCard.addView(btnPresence, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        // 5.4 Интервал обновления с сервера
+        devCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "Интервал обновления с сервера (мин, 1–1440)"));
+        final EditText edRefreshMin = NativeModalStyler.createInput(activity, dark, "10",
+                String.valueOf(engine.settings.refreshIntervalMin), InputType.TYPE_CLASS_NUMBER);
+        devCard.addView(edRefreshMin);
+
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
+
+        // 5.5 Ручная настройка имён и директорий/шаблонов линий 1–3
+        devCard.addView(NativeModalStyler.createFieldLabel(activity, dark, "Названия и пути папок линий (1–3)"));
+        for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
+            devCard.addView(NativeModalStyler.createHint(activity, dark, "Линия " + (i + 1) + " — название:"));
+            edLineNames[i] = NativeModalStyler.createInput(activity, dark,
+                    TvDataEngine.DEFAULT_LINE_NAMES[i], engine.settings.lineNames[i], InputType.TYPE_CLASS_TEXT);
+            devCard.addView(edLineNames[i]);
+
+            devCard.addView(NativeModalStyler.createHint(activity, dark, "Линия " + (i + 1) + " — папка/шаблон:"));
+            edLineDirs[i] = NativeModalStyler.createInput(activity, dark,
+                    "Автопоиск (или путь папки)", engine.settings.lineDirs[i], InputType.TYPE_CLASS_TEXT);
+            devCard.addView(edLineDirs[i]);
         }
 
-        // 5. Скрытые инженерные настройки (открываются 6 нажатиями по версии + ПИН 1502)
-        final LinearLayout devBox = new LinearLayout(activity);
-        devBox.setOrientation(LinearLayout.VERTICAL);
-        devBox.setVisibility(View.GONE);
-        devBox.setPadding(dp(10), dp(10), dp(10), dp(10));
-        GradientDrawable devBg = new GradientDrawable();
-        devBg.setCornerRadius(dp(10));
-        devBg.setStroke(dp(1), Color.parseColor("#F59E0B"));
-        devBox.setBackground(devBg);
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
 
-        devBox.addView(makeLabel("🔐 Скрытые настройки — интервал обновления с сервера (мин, по умолч. 10):"));
-        final EditText edRefreshMin = makeNumberInput(engine.settings.refreshIntervalMin);
-        devBox.addView(edRefreshMin);
-
-        TextView wInfo = new TextView(activity);
+        // 5.6 Веса калькулятора
         StringBuilder wsb = new StringBuilder("Веса калькулятора (синхронизируются с сервера):\n");
         for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
             wsb.append(engine.getLineName(i)).append(": ")
@@ -2231,71 +2881,58 @@ public class TvNativeScreenController {
                             engine.weights[i][0], engine.weights[i][1], engine.weights[i][2], engine.weights[i][3]))
                     .append('\n');
         }
-        wInfo.setText(wsb.toString().trim());
-        wInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        wInfo.setPadding(0, dp(6), 0, dp(8));
-        devBox.addView(wInfo);
+        TextView wInfo = NativeModalStyler.createHint(activity, dark, wsb.toString().trim());
+        wInfo.setTypeface(Typeface.MONOSPACE);
+        devCard.addView(wInfo);
 
-        Button clearCacheBtn = new Button(activity);
-        clearCacheBtn.setAllCaps(false);
-        clearCacheBtn.setText("🗑 Сбросить кэш смен и перечитать");
-        clearCacheBtn.setOnClickListener(v -> {
-            engine.clearBlocksDiskCache();
-            triggerDataRefresh(true);
-            showToast("Кэш очищен, идёт загрузка...");
-        });
-        devBox.addView(clearCacheBtn);
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
 
-        Button webFallbackBtn = new Button(activity);
-        webFallbackBtn.setAllCaps(false);
-        webFallbackBtn.setText("🌐 Переключиться на старый WebView-режим");
+        // 5.7 WebView fallback
+        Button webFallbackBtn = NativeModalStyler.createActionBtn(activity, dark, "🌐 Переключиться на WebView-режим", "danger");
         webFallbackBtn.setOnClickListener(v -> host.onSwitchToWebViewMode());
-        devBox.addView(webFallbackBtn);
+        devCard.addView(webFallbackBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        box.addView(devBox);
+        devSection.addView(devCard);
+        box.addView(devSection);
 
-        TextView verView = new TextView(activity);
-        verView.setText("Версия приложения: " + host.getFormattedAppVersion()
-                + (isTvDevice ? "  (нативный ТВ-экран)" : "  (нативный мобильный экран)"));
-        verView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        verView.setPadding(dp(4), dp(14), dp(4), dp(6));
-        verView.setClickable(true);
-        verView.setFocusable(true);
-        verView.setOnClickListener(v -> {
-            if (devBox.getVisibility() == View.VISIBLE) return;
-            long now = System.currentTimeMillis();
-            if (now - lastDevTapMs > 2500L) devVersionTapCount = 0;
-            lastDevTapMs = now;
-            devVersionTapCount++;
-            if (devVersionTapCount >= 6) {
-                devVersionTapCount = 0;
-                promptDevPin(() -> devBox.setVisibility(View.VISIBLE));
-            } else if (devVersionTapCount >= 3) {
-                showToast("Скрытые настройки: ещё " + (6 - devVersionTapCount));
-            }
-        });
-        box.addView(verView);
-
-        new AlertDialog.Builder(activity)
-                .setTitle(isTvDevice ? "Настройки Android TV" : "Настройки")
-                .setView(sc)
-                .setPositiveButton("Сохранить", (d, w) -> {
-                    boolean newDark = cbDark.isChecked();
-                    engine.settings.showChart = cbChart.isChecked();
-                    engine.settings.autoScrollTiles = cbAutoScroll.isChecked();
-                    engine.settings.autoSwitchEnabled = cbAutoSwitch.isChecked();
+        final Dialog[] dlgRef = new Dialog[1];
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                isTvDevice ? "⚙ Настройки Android TV" : "⚙ Настройки",
+                "МСК-Технологии • Мониторинг производства",
+                box,
+                "Сохранить",
+                v -> {
+                    boolean newDark = swDark.isChecked();
+                    engine.settings.showChart = swChart.isChecked();
+                    engine.settings.autoScrollTiles = swAutoScroll.isChecked();
+                    engine.settings.autoSwitchEnabled = swAutoSwitch.isChecked();
                     engine.settings.switchIntervalSec = parseIntOr(edSwitchSec.getText().toString(), 30, 5, 3600);
                     engine.settings.blockLimit = parseIntOr(edLimit.getText().toString(), 20, 1, 200);
-                    engine.settings.scalePercent = parseIntOr(edScale.getText().toString(), 100, 60, 180);
-                    if (devBox.getVisibility() == View.VISIBLE) {
+                    engine.settings.scalePercent = parseIntOr(edScale.getText().toString(), 100, 50, 200);
+                    engine.settings.fontDateTitle = parseIntOr(edFontDate.getText().toString(), 20, 8, 40);
+                    engine.settings.fontWeekday = parseIntOr(edFontWeekday.getText().toString(), 17, 8, 40);
+                    engine.settings.fontLineName = parseIntOr(edFontLine.getText().toString(), 13, 8, 40);
+                    engine.settings.fontCountValue = parseIntOr(edFontCount.getText().toString(), 18, 8, 40);
+
+                    SharedPreferences.Editor pe = prefs.edit()
+                            .putBoolean(NewDayWorker.KEY_NOTIFY_ENABLED, swNotifyNewDay.isChecked());
+
+                    if (devSection.getVisibility() == View.VISIBLE) {
                         engine.settings.refreshIntervalMin = parseIntOr(edRefreshMin.getText().toString(), 10, 1, 1440);
+                        for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
+                            if (edLineNames[i] != null) engine.settings.lineNames[i] = edLineNames[i].getText().toString().trim();
+                            if (edLineDirs[i] != null) engine.settings.lineDirs[i] = edLineDirs[i].getText().toString().trim();
+                        }
+                        pe.putBoolean(NewDayWorker.KEY_YANDEX_ENABLED, swYandex.isChecked());
+                        String tok = edYandexToken.getText().toString().trim();
+                        if (!tok.isEmpty()) pe.putString(NewDayWorker.KEY_YANDEX_TOKEN, tok);
                     }
-                    for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
-                        engine.settings.lineNames[i] = edLineNames[i].getText().toString().trim();
-                    }
+                    pe.apply();
                     engine.saveSettings();
-                    if (cbPhysDpad != null) {
-                        host.setTvDpadPhysical(cbPhysDpad.isChecked());
+                    if (swPhysDpad != null) {
+                        host.setTvDpadPhysical(swPhysDpad.isChecked());
                     }
 
                     switchCountdownSec = engine.settings.switchIntervalSec;
@@ -2308,29 +2945,73 @@ public class TvNativeScreenController {
                     applyThemeVisuals();
                     renderLineTabs();
                     renderActiveLineContent(true);
-                    showToast("Настройки сохранены");
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+                    if (dlgRef[0] != null) dlgRef[0].dismiss();
+                    showToast("✅ Настройки сохранены");
+                },
+                "Отмена", null,
+                null, null
+        );
+        dlgRef[0] = dialog;
+        dialog.show();
+    }
+
+    private LinearLayout makeTwoColFieldRow(boolean dark, String label1, EditText ed1, String label2, EditText ed2) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(6);
+        row.setLayoutParams(rlp);
+
+        LinearLayout c1 = new LinearLayout(activity);
+        c1.setOrientation(LinearLayout.VERTICAL);
+        c1.addView(NativeModalStyler.createHint(activity, dark, label1));
+        c1.addView(ed1);
+        LinearLayout.LayoutParams c1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        c1Lp.rightMargin = dp(8);
+        row.addView(c1, c1Lp);
+
+        LinearLayout c2 = new LinearLayout(activity);
+        c2.setOrientation(LinearLayout.VERTICAL);
+        c2.addView(NativeModalStyler.createHint(activity, dark, label2));
+        c2.addView(ed2);
+        row.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
     }
 
     private void promptDevPin(final Runnable onUnlocked) {
-        final EditText pin = new EditText(activity);
-        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        pin.setHint("Введите ПИН");
-        new AlertDialog.Builder(activity)
-                .setTitle("Скрытые настройки")
-                .setView(pin)
-                .setPositiveButton("Открыть", (d, w) -> {
+        final boolean dark = isDarkTheme;
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Введите ПИН-код администратора"));
+        final EditText pin = NativeModalStyler.createInput(activity, dark, "••••", "",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        pin.setGravity(Gravity.CENTER);
+        root.addView(pin);
+
+        final Dialog[] dlgRef = new Dialog[1];
+        Dialog dialog = NativeModalStyler.createBrandedModal(
+                activity, dark, isTvDevice,
+                "🔐 Скрытые настройки",
+                "Доступ только для инженеров и администраторов",
+                root,
+                "Открыть",
+                v -> {
                     if (DEV_PIN.equals(pin.getText().toString().trim())) {
+                        if (dlgRef[0] != null) dlgRef[0].dismiss();
                         onUnlocked.run();
                         showToast("🔐 Скрытые настройки открыты");
                     } else {
                         showToast("Неверный пароль");
                     }
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+                },
+                "Отмена", null,
+                null, null
+        );
+        dlgRef[0] = dialog;
+        dialog.show();
     }
 
     // ==================== НАВИГАЦИЯ ПУЛЬТОМ ANDROID TV (D-PAD) ====================
