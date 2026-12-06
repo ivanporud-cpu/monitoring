@@ -337,6 +337,14 @@ public class TvNativeScreenController {
             }
         });
 
+        if (engine.settings.autoThemeByTime) {
+            engine.updateTimeOfDayAndSeason();
+            boolean shouldDark = "night".equals(engine.weather.timeOfDay);
+            if (shouldDark != isDarkTheme) {
+                isDarkTheme = shouldDark;
+                host.onThemeChanged(isDarkTheme);
+            }
+        }
         applyThemeVisuals();
         renderLineTabs();
         renderActiveLineContent(false);
@@ -503,23 +511,12 @@ public class TvNativeScreenController {
         });
         headerWrap.addView(brandLogoView, new FrameLayout.LayoutParams(logoSize, logoSize, Gravity.CENTER));
 
-        headerActionRight = new LinearLayout(activity);
-        headerActionRight.setOrientation(LinearLayout.HORIZONTAL);
-        headerActionRight.setGravity(Gravity.CENTER_VERTICAL);
-        btnTheme = createHeaderActionButton(
-                isTvDevice ? (isDarkTheme ? "☀ Светлая" : "🌙 Тёмная") : (isDarkTheme ? "☀" : "🌙"),
-                () -> {
-                    isDarkTheme = !isDarkTheme;
-                    host.onThemeChanged(isDarkTheme);
-                    applyThemeVisuals();
-                    renderLineTabs();
-                    renderActiveLineContent(false);
-                });
-        btnRefresh = createHeaderActionButton(isTvDevice ? "🔄 Обновить" : "🔄", () -> triggerDataRefresh(true));
-        headerActionRight.addView(btnTheme);
-        headerActionRight.addView(btnRefresh);
-        headerWrap.addView(headerActionRight, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
+        // Кнопки переключения темы и обновления убраны с главного экрана:
+        // тема переключается автоматически по времени суток (утро/день/вечер — светлая, ночь — тёмная),
+        // а обновление выполняется потягиванием вниз (Pull-to-Refresh) или нажатием на логотип.
+        headerActionRight = null;
+        btnTheme = null;
+        btnRefresh = null;
 
         mainColumn.addView(headerWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -898,9 +895,6 @@ public class TvNativeScreenController {
         if (rootView != null) rootView.setBackgroundColor(bgColor);
         if (mainScrollView != null) mainScrollView.setBackgroundColor(Color.TRANSPARENT);
         if (brandLogoView != null) brandLogoView.setDarkTheme(isDarkTheme);
-        if (btnTheme != null) {
-            btnTheme.setText(isTvDevice ? (isDarkTheme ? "☀ Светлая" : "🌙 Тёмная") : (isDarkTheme ? "☀" : "🌙"));
-        }
         if (statusBarView != null) {
             statusBarView.setTextColor(isDarkTheme ? Color.parseColor("#A8B3C4") : Color.parseColor("#57534E"));
         }
@@ -921,7 +915,7 @@ public class TvNativeScreenController {
     }
 
     private void styleHeaderButtons() {
-        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnTheme, btnRefresh, btnNotifications, btnScanCam};
+        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnNotifications, btnScanCam};
         for (TextView b : btns) {
             if (b == null) continue;
             boolean isFoc = (!focusIdleHidden && b == focusedView);
@@ -943,6 +937,17 @@ public class TvNativeScreenController {
 
     private void updateWeatherAndHolidayUi() {
         engine.updateTimeOfDayAndSeason();
+        if (engine.settings.autoThemeByTime) {
+            boolean shouldBeDark = "night".equals(engine.weather.timeOfDay);
+            if (shouldBeDark != isDarkTheme) {
+                isDarkTheme = shouldBeDark;
+                host.onThemeChanged(isDarkTheme);
+                applyThemeVisuals();
+                renderLineTabs();
+                renderActiveLineContent(false);
+                return;
+            }
+        }
         if (statusBarView != null) {
             boolean darkBg = isBackdropDark();
             statusBarView.setTextColor(darkBg ? Color.parseColor("#DCE6F5") : Color.parseColor("#57534E"));
@@ -1723,22 +1728,24 @@ public class TvNativeScreenController {
 
     private void applyTileWeatherForBlock(TvWindowTileView tile, TvDataEngine.ShiftBlock b) {
         if (tile == null) return;
+        String cond = engine.weather.condition;
+        int wind = engine.weather.windMs;
         if (b != null && b.dateMs > 0L && !engine.isTodayDateMs(b.dateMs)) {
             TvDataEngine.DailyWeather dw = engine.getWeatherForDateMs(b.dateMs);
-            String cond = (dw != null) ? dw.condition : engine.weather.condition;
-            int wind = (dw != null) ? dw.windMs : engine.weather.windMs;
-            String tod = TvDataEngine.isNightShiftBlock(b) ? "night" : "day";
-            double moon = TvDataEngine.computeMoonPhase01(b.dateMs);
-            tile.setWeatherContext(cond, tod, engine.holidayEffective, wind, moon);
-        } else {
-            tile.setWeatherContext(
-                    engine.weather.condition,
-                    engine.weather.timeOfDay,
-                    engine.holidayEffective,
-                    engine.weather.windMs,
-                    engine.weather.moonPhase01
-            );
+            if (dw != null) {
+                cond = dw.condition;
+                wind = dw.windMs;
+            }
         }
+        // Время суток (утро / день / вечер / ночь) в плитках всегда соответствует реальному текущему времени,
+        // а погодные явления (дождь, снег, град, туман, ветер, облака) берутся по дате каждой смены
+        tile.setWeatherContext(
+                cond,
+                engine.weather.timeOfDay,
+                engine.holidayEffective,
+                wind,
+                engine.weather.moonPhase01
+        );
     }
 
     private void setupMobilePullToRefresh() {
@@ -2552,8 +2559,14 @@ public class TvNativeScreenController {
         box.addView(NativeModalStyler.createSectionTitle(activity, dark, "Отображение"));
         LinearLayout dispCard = NativeModalStyler.createCard(activity, dark);
 
+        final Switch swAutoTheme = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
+                "Автотема по времени суток", "Утром, днём и вечером — светлая, ночью — тёмная", engine.settings.autoThemeByTime);
+        dispCard.addView(NativeModalStyler.createDivider(activity, dark));
         final Switch swDark = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
-                "Тёмная тема оформления", "Ночная палитра для комфортной работы", isDarkTheme);
+                "Тёмная тема оформления", "Ручной выбор (отключает автотему)", isDarkTheme);
+        swDark.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (swAutoTheme.isChecked()) swAutoTheme.setChecked(false);
+        });
         dispCard.addView(NativeModalStyler.createDivider(activity, dark));
         final Switch swChart = NativeModalStyler.addSwitchRow(dispCard, activity, dark,
                 "График загрузки линии", "Отображать кривую условных окон над плитками", engine.settings.showChart);
@@ -2904,7 +2917,11 @@ public class TvNativeScreenController {
                 box,
                 "Сохранить",
                 v -> {
-                    boolean newDark = swDark.isChecked();
+                    engine.settings.autoThemeByTime = swAutoTheme.isChecked();
+                    engine.updateTimeOfDayAndSeason();
+                    boolean newDark = engine.settings.autoThemeByTime
+                            ? "night".equals(engine.weather.timeOfDay)
+                            : swDark.isChecked();
                     engine.settings.showChart = swChart.isChecked();
                     engine.settings.autoScrollTiles = swAutoScroll.isChecked();
                     engine.settings.autoSwitchEnabled = swAutoSwitch.isChecked();
@@ -3097,8 +3114,6 @@ public class TvNativeScreenController {
         if (btnSearch != null) list.add(btnSearch);
         if (btnBarcode != null) list.add(btnBarcode);
         if (brandLogoView != null) list.add(brandLogoView);
-        if (btnTheme != null) list.add(btnTheme);
-        if (btnRefresh != null) list.add(btnRefresh);
         if (updateBannerBox != null && updateBannerBox.getVisibility() == View.VISIBLE && updateInstallBtn != null) {
             list.add(updateInstallBtn);
         }

@@ -178,6 +178,7 @@ public class TvDataEngine {
         public int blockLimit = 20;
         public boolean showChart = false;
         public boolean autoScrollTiles = true;
+        public boolean autoThemeByTime = true;
         public int scalePercent = 100;
         public int fontDateTitle = 20;
         public int fontWeekday = 17;
@@ -288,6 +289,7 @@ public class TvDataEngine {
             settings.blockLimit = clamp(o.optInt("blockLimit", 20), 1, 200);
             settings.showChart = o.optBoolean("showChart", false);
             settings.autoScrollTiles = o.optBoolean("autoScrollTiles", true);
+            settings.autoThemeByTime = o.optBoolean("autoThemeByTime", true);
             settings.scalePercent = clamp(o.optInt("scalePercent", 100), 50, 200);
             settings.fontDateTitle = clamp(o.optInt("fontDateTitle", 20), 8, 40);
             settings.fontWeekday = clamp(o.optInt("fontWeekday", 17), 8, 40);
@@ -314,6 +316,7 @@ public class TvDataEngine {
             o.put("blockLimit", settings.blockLimit);
             o.put("showChart", settings.showChart);
             o.put("autoScrollTiles", settings.autoScrollTiles);
+            o.put("autoThemeByTime", settings.autoThemeByTime);
             o.put("scalePercent", settings.scalePercent);
             o.put("fontDateTitle", settings.fontDateTitle);
             o.put("fontWeekday", settings.fontWeekday);

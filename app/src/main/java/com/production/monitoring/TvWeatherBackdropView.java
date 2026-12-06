@@ -125,7 +125,7 @@ public class TvWeatherBackdropView extends View {
         canvas.drawRect(0, 0, w, h, paint);
         paint.setShader(null);
 
-        boolean isSnow = "snow".equals(weatherCond) || "new_year".equals(holidayId);
+        boolean isSnow = "snow".equals(weatherCond);
         boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond) || "hail".equals(weatherCond);
         boolean isFog = "fog".equals(weatherCond);
         boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);

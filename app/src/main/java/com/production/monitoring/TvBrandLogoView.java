@@ -602,7 +602,7 @@ public class TvBrandLogoView extends View {
                 canvas.drawLine(47f * u, 54f * u, 53f * u, 54f * u, strokePaint);
                 canvas.drawLine(53f * u, 54f * u, 48f * u, 65f * u, strokePaint);
             }
-        } else if ("snow".equals(weatherCond) || "new_year".equals(holidayId)) {
+        } else if ("snow".equals(weatherCond)) {
             paint.setColor(Color.argb(235, 255, 255, 255));
             float fall = (animSec * 10f) % 28f;
             for (int i = 0; i < 7; i++) {

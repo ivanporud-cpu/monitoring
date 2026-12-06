@@ -313,7 +313,7 @@ public class TvWindowTileView extends LinearLayout {
                 || "night".equals(weatherTimeOfDay)
                 || "evening".equals(weatherTimeOfDay)
                 || "storm".equals(weatherCond)
-                || "new_year".equals(weatherHoliday);
+                || "hail".equals(weatherCond);
     }
 
     private void applyStyleColors() {
@@ -427,14 +427,14 @@ public class TvWindowTileView extends LinearLayout {
         // Небо за стеклом по реальному времени суток (утро / день / вечер / ночь) и погоде
         int[] glassCols;
         boolean darkSky = isGlassSkyDark();
-        if ("new_year".equals(weatherHoliday) || "night".equals(weatherTimeOfDay)) {
+        if ("night".equals(weatherTimeOfDay)) {
             glassCols = new int[]{
                     Color.parseColor("#11213C"),
                     Color.parseColor("#172C4E"),
                     Color.parseColor("#1D365C"),
                     Color.parseColor("#0C172B")
             };
-        } else if ("storm".equals(weatherCond)) {
+        } else if ("storm".equals(weatherCond) || "hail".equals(weatherCond)) {
             glassCols = new int[]{
                     Color.parseColor("#243044"),
                     Color.parseColor("#2E3E56"),
@@ -621,7 +621,7 @@ public class TvWindowTileView extends LinearLayout {
         float gh = r.height();
         if (gw < 20f || gh < 20f) return;
 
-        boolean isSnow = "snow".equals(weatherCond) || "new_year".equals(weatherHoliday);
+        boolean isSnow = "snow".equals(weatherCond);
         boolean isHail = "hail".equals(weatherCond);
         boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond) || isHail;
         boolean isFog = "fog".equals(weatherCond);
