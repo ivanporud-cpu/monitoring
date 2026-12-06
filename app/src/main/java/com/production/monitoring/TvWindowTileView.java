@@ -62,7 +62,6 @@ public class TvWindowTileView extends LinearLayout {
     private double weatherMoonPhase = 0.5;
     private final Paint weatherPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint weatherStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private android.graphics.BlurMaskFilter tileCloudBlur;
     private final RectF weatherOval = new RectF();
     private final Path moonPath = new Path();
 
@@ -669,13 +668,9 @@ public class TvWindowTileView extends LinearLayout {
                 float cx = r.left + ((((ci * 53f + seedShift * 17f) % 100f) / 100f * span
                         + weatherAnimSec * (6f + ci * 3f + Math.min(14, weatherWindMs) * 0.8f) * density) % span) - cw * 0.55f;
                 float cy = r.top + gh * (0.17f + ci * 0.12f);
-                if (tileCloudBlur == null) {
-                    tileCloudBlur = new android.graphics.BlurMaskFilter(
-                            Math.max(4f, 5.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
-                }
                 TvWeatherBackdropView.drawRealisticCloud(
                         canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
-                        darkSky, weatherTimeOfDay, true, 0.92f, ci, tileCloudBlur, true);
+                        darkSky, weatherTimeOfDay, true, 0.92f, ci, null, true);
             }
             float slant = (weatherWindMs >= 5 ? 14f : 6f) * density;
             for (int i = 0; i < 16; i++) {
@@ -715,22 +710,18 @@ public class TvWindowTileView extends LinearLayout {
                 canvas.drawOval(weatherOval, weatherPaint);
             }
         } else if (isCloudy) {
-            int cloudCount = "cloudy".equals(weatherCond) ? 3 : 2;
+            int cloudCount = 2;
             for (int i = 0; i < cloudCount; i++) {
-                float cw = gw * (0.48f + (i % 2) * 0.18f);
+                float cw = gw * (0.52f + (i % 2) * 0.18f);
                 float ch = cw * 0.44f;
                 float span = gw + cw * 1.3f;
                 float speed = (6.5f + i * 3.2f + Math.min(16, weatherWindMs) * 1.1f) * density;
                 float cx = r.left + ((((i * 47f + seedShift * 19f) % 100f) / 100f * span + weatherAnimSec * speed) % span) - cw * 0.6f;
-                float cy = r.top + gh * (0.22f + i * 0.27f);
-                if (tileCloudBlur == null) {
-                    tileCloudBlur = new android.graphics.BlurMaskFilter(
-                            Math.max(4f, 5.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
-                }
+                float cy = r.top + gh * (0.24f + i * 0.30f);
                 TvWeatherBackdropView.drawRealisticCloud(
                         canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
                         darkSky, weatherTimeOfDay, "cloudy".equals(weatherCond) && i == 0,
-                        "cloudy".equals(weatherCond) ? 0.98f : 0.90f, i, tileCloudBlur, true);
+                        "cloudy".equals(weatherCond) ? 0.98f : 0.90f, i, null, true);
             }
         } else if (!isNightClear && "night".equals(weatherTimeOfDay)) {
             weatherPaint.setStyle(Paint.Style.FILL);
