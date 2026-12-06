@@ -363,16 +363,52 @@ html.tv-mode[data-theme="dark"] body {
 html.tv-mode[data-theme="light"] body {
     background: #F2F2F2 !important;
 }
+html.tv-mode .line-swipe-stage {
+    will-change: auto !important;
+    transform: none !important;
+    transition: none !important;
+}
 html.tv-mode .blocks-grid {
     contain: layout style;
 }
 html.tv-mode .date-block {
     contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: 320px 260px;
     box-shadow: none !important;
     transition: none !important;
 }
+html.tv-mode .win-frame-bead,
+html.tv-mode .win-impost-bar,
+html.tv-mode .line-name-tag,
+html.tv-mode .date-weekday {
+    box-shadow: none !important;
+}
+html.tv-mode .win-glass-pane {
+    box-shadow: inset 0 0 0 1.5px rgba(234, 241, 247, 0.55) !important;
+}
+html.tv-mode[data-theme="dark"] .win-glass-pane {
+    box-shadow: inset 0 0 0 1.5px rgba(148, 197, 245, 0.16) !important;
+}
+html.tv-mode .date-title {
+    text-shadow: none !important;
+}
+/* На ТВ сохраняем чёткий диагональный блик стекла без постоянного GPU-перемещения на 20 плитках */
+html.tv-mode .win-glass-pane::before {
+    inset: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+    opacity: 0.92 !important;
+}
 html.tv-mode .win-glass-pane::after {
     display: none !important;
+}
+html.tv-mode * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 html.tv-mode .date-block:hover {
     transform: none !important;

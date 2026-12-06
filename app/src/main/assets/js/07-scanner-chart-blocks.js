@@ -437,6 +437,40 @@ function updateChart() {
     }
 
     const theme = getChartTheme();
+    const tvNow = (typeof isTvMode === 'function') && isTvMode();
+
+    // На Android TV обновляем существующий график на месте без пересоздания и без долгой анимации
+    if (tvNow && productionChart && productionChart.data && productionChart.data.datasets && productionChart.data.datasets.length === 5) {
+        productionChart.data.labels = labels;
+        productionChart.data.datasets[0].data = ipostovData;
+        productionChart.data.datasets[1].data = stvorkiData;
+        productionChart.data.datasets[2].data = ramyData;
+        productionChart.data.datasets[3].data = windowsData;
+        productionChart.data.datasets[4].data = percentageChangeData;
+        if (productionChart.options && productionChart.options.plugins && productionChart.options.plugins.legend && productionChart.options.plugins.legend.labels) {
+            productionChart.options.plugins.legend.labels.color = theme.legend;
+        }
+        if (productionChart.options && productionChart.options.scales) {
+            if (productionChart.options.scales.x) {
+                productionChart.options.scales.x.grid.color = theme.grid;
+                productionChart.options.scales.x.ticks.color = theme.text;
+            }
+            if (productionChart.options.scales.y) {
+                productionChart.options.scales.y.grid.color = theme.grid;
+                productionChart.options.scales.y.ticks.color = theme.text;
+                productionChart.options.scales.y.title.color = theme.text;
+            }
+            if (productionChart.options.scales.y1) {
+                productionChart.options.scales.y1.ticks.color = theme.text;
+                productionChart.options.scales.y1.title.color = theme.text;
+            }
+        }
+        productionChart.update('none');
+        updateChartSummaryWithAverage(avg);
+        const wrapper = document.getElementById('chartScrollWrapper');
+        if (wrapper && chartWidth > 800) wrapper.scrollLeft = wrapper.scrollWidth;
+        return;
+    }
 
     const ctx = document.getElementById('productionChart').getContext('2d');
     if (productionChart) productionChart.destroy();
@@ -456,6 +490,8 @@ function updateChart() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: tvNow ? false : undefined,
+            devicePixelRatio: tvNow ? Math.min(window.devicePixelRatio || 1, 1.5) : undefined,
             plugins: {
                 legend: { position:'top', labels: { padding:20, usePointStyle:true, color: theme.legend, font: { size: window.innerWidth<768?12:14 } } },
                 tooltip: {
@@ -642,6 +678,7 @@ async function loadDirectoryContents(path) {
 function displayBlocks(blocks) {
     const grid = document.getElementById('blocksGrid');
     const isMobile = window.innerWidth < 768;
+    const tvFast = (typeof isTvMode === 'function' && isTvMode());
     if (!blocks || blocks.length === 0) {
         const emptyHtml = '<div class="status-message">Нет данных</div>';
         if (grid.__lastBlocksHtml !== emptyHtml) {
@@ -650,6 +687,21 @@ function displayBlocks(blocks) {
         }
         return;
     }
+
+    // На ТВ кэшируем готовую разметку по ссылке на массив блоков и сигнатуре весов — переключение линий становится мгновенным
+    const weightsSig = JSON.stringify(LINE_WINDOW_COEFFS);
+    if (tvFast && blocks.__tvHtmlCache && blocks.__tvHtmlCache.weightsSig === weightsSig && blocks.__tvHtmlCache.lineName === getLineName(activeIndex)) {
+        const cachedHtml = blocks.__tvHtmlCache.html;
+        if (grid.__lastBlocksHtml !== cachedHtml) {
+            grid.__lastBlocksHtml = cachedHtml;
+            grid.innerHTML = cachedHtml;
+        }
+        if (autoScrollTiles && !isAnyModalOpen()) {
+            scheduleAutoScrollToPriorityBlock(120);
+        }
+        return;
+    }
+
     const sortedBlocks = deduplicateBlocks(blocks).sort(compareBlocksAsc);
 
     // Разделители месяцев показываем, только если на экране больше одного месяца
@@ -730,10 +782,12 @@ function displayBlocks(blocks) {
         });
     }
 
-    const tvFast = (typeof isTvMode === 'function' && isTvMode());
+    if (tvFast) {
+        blocks.__tvHtmlCache = { weightsSig: weightsSig, lineName: getLineName(activeIndex), html: html };
+    }
     if (tvFast && grid.__lastBlocksHtml === html) {
         if (autoScrollTiles && !isAnyModalOpen()) {
-            scheduleAutoScrollToPriorityBlock(300);
+            scheduleAutoScrollToPriorityBlock(120);
         }
         return;
     }
@@ -741,7 +795,7 @@ function displayBlocks(blocks) {
     grid.innerHTML = html;
 
     if (autoScrollTiles && !isAnyModalOpen()) {
-        scheduleAutoScrollToPriorityBlock(300);
+        scheduleAutoScrollToPriorityBlock(tvFast ? 120 : 300);
     }
 }
 

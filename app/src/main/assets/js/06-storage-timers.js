@@ -1081,6 +1081,11 @@ function animateLineSwitch(step, isManualSwipe) {
         switchToFolderByOffset(step, isManualSwipe);
         return;
     }
+    // На Android TV переключаем линии мгновенно без тяжёлого полноэкранного сдвига GPU-слоя
+    if (typeof isTvMode === 'function' && isTvMode()) {
+        switchToFolderByOffset(step, isManualSwipe);
+        return;
+    }
     const stage = document.getElementById('lineSwipeStage');
     if (!stage) {
         switchToFolderByOffset(step, isManualSwipe);

@@ -523,7 +523,8 @@ function showCurrentBroadcastSlide(myGen) {
             if (myGen === broadcastSessionGen && box) {
                 box.style.minHeight = '';
                 fitBroadcastBannerMediaToViewport();
-                if (broadcastPendingCenterOnMediaLoad && box.id === 'broadcastBannerMedia' && !isAnyModalOpen()) {
+                const isMobNow = (typeof isMobileVersion === 'function') && isMobileVersion();
+                if (!isMobNow && broadcastPendingCenterOnMediaLoad && box.id === 'broadcastBannerMedia' && !isAnyModalOpen()) {
                     broadcastPendingCenterOnMediaLoad = false;
                     const inlineElNow = document.getElementById('broadcastBanner');
                     if (inlineElNow && inlineElNow.classList.contains('visible')) {
@@ -764,13 +765,16 @@ function dismissActiveTvBroadcastOverlay() {
 
 function scrollToInlineBroadcastBanner(inlineEl, smooth = true) {
     if (!inlineEl) return;
+    // На мобильной версии не перехватываем фокус и не автоскроллим к блоку оповещения
+    if (typeof isMobileVersion === 'function' && isMobileVersion()) return;
+    const tvNow = (typeof isTvMode === 'function') && isTvMode();
     try {
         const r = inlineEl.getBoundingClientRect();
         const vh = window.innerHeight || document.documentElement.clientHeight || 800;
         const curY = window.pageYOffset || document.documentElement.scrollTop || 0;
         const centerDocY = curY + r.top + (r.height / 2);
         const targetY = Math.max(0, Math.round(centerDocY - (vh / 2)));
-        window.scrollTo({ top: targetY, behavior: smooth ? 'smooth' : 'auto' });
+        window.scrollTo({ top: targetY, behavior: (smooth && !tvNow) ? 'smooth' : 'auto' });
     } catch (e) {
         try { window.scrollTo(0, 0); } catch (e2) {}
     }
@@ -826,8 +830,11 @@ function renderBroadcastBanner() {
         return;
     }
 
-    // На время показа оповещения отключаем отложенную автопрокрутку плиток
-    if (autoScrollTimerId) {
+    const isMobNow = (typeof isMobileVersion === 'function') && isMobileVersion();
+
+    // На ТВ/ПК на время показа оповещения отключаем отложенную автопрокрутку плиток;
+    // на мобильной версии не мешаем обычной прокрутке пользователя
+    if (!isMobNow && autoScrollTimerId) {
         clearTimeout(autoScrollTimerId);
         autoScrollTimerId = null;
     }
@@ -903,9 +910,8 @@ function renderBroadcastBanner() {
 
         fitBroadcastBannerMediaToViewport();
 
-        // Концентрация на баннере по центру экрана в момент появления;
-        // при переключении линий скролл не дёргается, пока баннер активен
-        if (justActivated) {
+        // Концентрация на баннере по центру экрана только для ТВ/ПК (на мобильном автоскролл отключён)
+        if (justActivated && !isMobNow) {
             broadcastLastScrolledWindowId = win.windowId || 'always';
             broadcastPendingCenterOnMediaLoad = media.length > 0;
             if (!isAnyModalOpen()) {
@@ -916,6 +922,9 @@ function renderBroadcastBanner() {
                     }
                 }, 90);
             }
+        } else if (justActivated && isMobNow) {
+            broadcastLastScrolledWindowId = win.windowId || 'always';
+            broadcastPendingCenterOnMediaLoad = false;
         }
 
         const newRunKey = 'inline|' + broadcastPlaylistKeyOf(media);

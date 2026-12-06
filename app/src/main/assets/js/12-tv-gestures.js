@@ -195,7 +195,9 @@ const tvNav = {
 
 function tvShowFocusRingTemporarily() {
     if (!isTvMode()) return;
-    document.documentElement.classList.remove('tv-focus-idle');
+    if (document.documentElement.classList.contains('tv-focus-idle')) {
+        document.documentElement.classList.remove('tv-focus-idle');
+    }
     clearTimeout(tvNav.focusHideTimer);
     tvNav.focusHideTimer = setTimeout(() => {
         document.documentElement.classList.add('tv-focus-idle');
@@ -207,7 +209,9 @@ function showTvRemoteHintTemporarily() {
     tvShowFocusRingTemporarily();
     const hint = document.getElementById('tvRemoteHint');
     if (!hint) return;
-    hint.classList.add('is-visible');
+    if (!hint.classList.contains('is-visible')) {
+        hint.classList.add('is-visible');
+    }
     clearTimeout(tvNav.hintTimer);
     tvNav.hintTimer = setTimeout(() => {
         hint.classList.remove('is-visible');

@@ -417,14 +417,17 @@ function scheduleAutoScrollToPriorityBlock(delayMs = 300) {
     }
     autoScrollTimerId = setTimeout(() => {
         autoScrollTimerId = null;
-        if (autoScrollTiles && !isAnyModalOpen() && !(typeof isBroadcastBannerVisibleNow === 'function' && isBroadcastBannerVisibleNow())) {
+        const bcBlocksScroll = (typeof isBroadcastBannerVisibleNow === 'function' && isBroadcastBannerVisibleNow()) &&
+            !(typeof isMobileVersion === 'function' && isMobileVersion());
+        if (autoScrollTiles && !isAnyModalOpen() && !bcBlocksScroll) {
             scrollToTodayOrTomorrowBlock();
         }
     }, delayMs);
 }
 
 function scrollToTodayOrTomorrowBlock() {
-    if (typeof isBroadcastBannerVisibleNow === 'function' && isBroadcastBannerVisibleNow()) return;
+    const isMobNow = (typeof isMobileVersion === 'function') && isMobileVersion();
+    if (!isMobNow && typeof isBroadcastBannerVisibleNow === 'function' && isBroadcastBannerVisibleNow()) return;
     const blocks = document.querySelectorAll('.date-block[data-folder]');
     if (blocks.length === 0) return;
 
@@ -479,7 +482,8 @@ function scrollToTodayOrTomorrowBlock() {
     const rect = targetBlock.getBoundingClientRect();
     const bottomMargin = 20;
     const scrollToY = rect.bottom + window.pageYOffset - window.innerHeight + bottomMargin;
-    window.scrollTo({ top: Math.max(0, scrollToY), behavior: 'smooth' });
+    const tvNow = (typeof isTvMode === 'function') && isTvMode();
+    window.scrollTo({ top: Math.max(0, scrollToY), behavior: tvNow ? 'auto' : 'smooth' });
 }
 
 // Ручное обновление активной линии (сразу, без ожидания таймера)

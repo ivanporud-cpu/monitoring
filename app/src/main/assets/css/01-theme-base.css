@@ -276,27 +276,64 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
         inset 0 0 0 2.5px rgba(138, 151, 166, 0.48),
         inset 2px 3px 7px rgba(14, 34, 56, 0.16);
 }
-/* Постоянные диагональные блики на стекле (как в чертежах) */
+/* Живые движущиеся диагональные блики на стекле (имитация отражения света) */
 .win-glass-pane::before {
     content: "";
     position: absolute;
-    inset: 0;
+    top: -15%;
+    bottom: -15%;
+    left: -120%;
+    width: 340%;
     pointer-events: none;
     z-index: 1;
     background:
         linear-gradient(
-            122deg,
+            118deg,
             transparent 0%,
-            transparent 16%,
-            rgba(255, 255, 255, 0.56) 16%,
-            rgba(255, 255, 255, 0.18) 33%,
-            transparent 33%,
+            transparent 26%,
+            rgba(255, 255, 255, 0.14) 29%,
+            rgba(255, 255, 255, 0.54) 34%,
+            rgba(255, 255, 255, 0.20) 41%,
+            transparent 44%,
             transparent 49%,
-            rgba(255, 255, 255, 0.30) 49%,
-            rgba(255, 255, 255, 0.08) 57%,
-            transparent 57%,
+            rgba(255, 255, 255, 0.40) 51.5%,
+            rgba(255, 255, 255, 0.10) 55.5%,
+            transparent 58%,
+            transparent 66%,
+            rgba(255, 255, 255, 0.22) 69%,
+            rgba(255, 255, 255, 0.06) 73%,
+            transparent 76%,
             transparent 100%
         );
+    transform: translate3d(-14%, 0, 0);
+    animation: winGlassReflectDrift 8.5s ease-in-out infinite;
+    will-change: transform;
+}
+.date-block:nth-child(2n) .win-glass-pane::before {
+    animation-duration: 9.8s;
+    animation-delay: -2.4s;
+}
+.date-block:nth-child(3n) .win-glass-pane::before {
+    animation-duration: 11.2s;
+    animation-delay: -5.1s;
+}
+.date-block:nth-child(4n) .win-glass-pane::before {
+    animation-duration: 9.1s;
+    animation-delay: -7.3s;
+}
+@keyframes winGlassReflectDrift {
+    0% {
+        transform: translate3d(-16%, 0, 0);
+        opacity: 0.84;
+    }
+    50% {
+        transform: translate3d(16%, 0, 0);
+        opacity: 1;
+    }
+    100% {
+        transform: translate3d(-16%, 0, 0);
+        opacity: 0.84;
+    }
 }
 /* Пробегающий стеклянный блик при наведении мыши */
 .win-glass-pane::after {
@@ -424,16 +461,21 @@ html[data-theme="dark"] .win-glass-pane {
 html[data-theme="dark"] .win-glass-pane::before {
     background:
         linear-gradient(
-            122deg,
+            118deg,
             transparent 0%,
-            transparent 16%,
-            rgba(196, 232, 255, 0.12) 16%,
-            rgba(196, 232, 255, 0.03) 33%,
-            transparent 33%,
+            transparent 26%,
+            rgba(186, 228, 255, 0.05) 29%,
+            rgba(204, 236, 255, 0.17) 34%,
+            rgba(186, 228, 255, 0.06) 41%,
+            transparent 44%,
             transparent 49%,
-            rgba(255, 255, 255, 0.07) 49%,
-            rgba(255, 255, 255, 0.02) 57%,
-            transparent 57%,
+            rgba(255, 255, 255, 0.12) 51.5%,
+            rgba(204, 236, 255, 0.04) 55.5%,
+            transparent 58%,
+            transparent 66%,
+            rgba(186, 228, 255, 0.08) 69%,
+            rgba(255, 255, 255, 0.02) 73%,
+            transparent 76%,
             transparent 100%
         );
 }
