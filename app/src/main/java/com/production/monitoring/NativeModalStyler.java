@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -12,8 +13,10 @@ import android.os.Build;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -154,9 +157,10 @@ public final class NativeModalStyler {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Прокручиваемое тело модального окна
-        ScrollView bodyScroll = new ScrollView(activity);
+        final ScrollView bodyScroll = new ScrollView(activity);
         bodyScroll.setFillViewport(false);
         bodyScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        bodyScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         bodyScroll.addView(bodyContent, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
@@ -164,6 +168,8 @@ public final class NativeModalStyler {
         shell.addView(bodyScroll, bodyLp);
 
         // Нижняя панель кнопок (если заданы)
+        Button primaryBtnRef = null;
+        Button secondaryBtnRef = null;
         boolean hasFooter = (primaryBtnText != null || secondaryBtnText != null || neutralBtnText != null);
         if (hasFooter) {
             View sep = new View(activity);
@@ -190,6 +196,7 @@ public final class NativeModalStyler {
 
             if (secondaryBtnText != null) {
                 Button sb = createActionBtn(activity, dark, secondaryBtnText, "neutral");
+                secondaryBtnRef = sb;
                 sb.setOnClickListener(v -> {
                     if (onSecondary != null) onSecondary.onClick(v);
                     else dialog.dismiss();
@@ -202,6 +209,7 @@ public final class NativeModalStyler {
 
             if (primaryBtnText != null) {
                 Button pb = createActionBtn(activity, dark, primaryBtnText, "primary");
+                primaryBtnRef = pb;
                 pb.setOnClickListener(v -> {
                     if (onPrimary != null) onPrimary.onClick(v);
                     else dialog.dismiss();
@@ -212,6 +220,29 @@ public final class NativeModalStyler {
 
             shell.addView(footer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        if (isTv) {
+            final Button fallbackBtn = primaryBtnRef != null ? primaryBtnRef : secondaryBtnRef;
+            dialog.setOnKeyListener((dlg, keyCode, event) -> {
+                if (event != null && event.getAction() == KeyEvent.ACTION_DOWN
+                        && (keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                        || keyCode == KeyEvent.KEYCODE_DPAD_UP
+                        || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                        || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    View cur = dialog.getCurrentFocus();
+                    if (cur == null) {
+                        View target = findFirstTvFocusable(bodyContent, fallbackBtn, closeBtn);
+                        forceTvFocus(target);
+                        return true;
+                    }
+                }
+                return false;
+            });
+            dialog.setOnShowListener(d -> shell.post(() -> {
+                View target = findFirstTvFocusable(bodyContent, fallbackBtn, closeBtn);
+                forceTvFocus(target);
+            }));
         }
 
         FrameLayout outer = new FrameLayout(activity);
@@ -274,6 +305,94 @@ public final class NativeModalStyler {
         return card;
     }
 
+    /**
+     * Кликабельная карточка (файл в списке, результат поиска и т.д.) с ярким золотым
+     * курсором-рамкой на фокусе пульта Android TV и плавной прокруткой в видимую область.
+     */
+    public static LinearLayout createInteractiveCard(final Context ctx, final boolean dark, final boolean isTv) {
+        final LinearLayout card = createCard(ctx, dark);
+        card.setClickable(true);
+        card.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            card.setDefaultFocusHighlightEnabled(false);
+        }
+
+        final GradientDrawable norm = new GradientDrawable();
+        norm.setCornerRadius(dp(ctx, 13));
+        norm.setColor(cardBg(dark));
+        norm.setStroke(dp(ctx, 1), cardStroke(dark));
+
+        final GradientDrawable foc = new GradientDrawable();
+        foc.setCornerRadius(dp(ctx, 13));
+        foc.setColor(dark ? Color.parseColor("#213250") : Color.parseColor("#FFF5E6"));
+        foc.setStroke(dp(ctx, 3), Color.parseColor("#FEC035"));
+
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_focused}, foc);
+        sld.addState(new int[]{android.R.attr.state_pressed}, foc);
+        sld.addState(new int[]{android.R.attr.state_selected}, foc);
+        sld.addState(new int[]{}, norm);
+        card.setBackground(sld);
+
+        card.setOnFocusChangeListener((v, hasFocus) -> {
+            v.setSelected(hasFocus);
+            v.setBackground(hasFocus ? foc : sld);
+            if (isTv) {
+                v.setScaleX(hasFocus ? 1.015f : 1f);
+                v.setScaleY(hasFocus ? 1.015f : 1f);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    v.setElevation(hasFocus ? dp(ctx, 6) : 0f);
+                }
+            }
+            if (hasFocus) {
+                ensureVisibleInParentScroll(v);
+            }
+        });
+        return card;
+    }
+
+    public static void forceTvFocus(final View v) {
+        if (v == null) return;
+        v.setFocusable(true);
+        if (!v.requestFocus()) {
+            v.setFocusableInTouchMode(true);
+            v.requestFocusFromTouch();
+        }
+        ensureVisibleInParentScroll(v);
+    }
+
+    private static View findFirstTvFocusable(View root, View fallbackBtn, View closeBtn) {
+        if (root instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) root;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View ch = vg.getChildAt(i);
+                if (ch.getVisibility() != View.VISIBLE) continue;
+                if (ch.isFocusable() && ch.isClickable() && !(ch instanceof EditText)) {
+                    return ch;
+                }
+                View nested = findFirstTvFocusable(ch, null, null);
+                if (nested != null) return nested;
+            }
+        }
+        if (fallbackBtn != null && fallbackBtn.getVisibility() == View.VISIBLE) return fallbackBtn;
+        if (closeBtn != null) return closeBtn;
+        return null;
+    }
+
+    private static void ensureVisibleInParentScroll(View child) {
+        if (child == null) return;
+        ViewParent p = child.getParent();
+        while (p instanceof View) {
+            if (p instanceof ScrollView) {
+                ScrollView sv = (ScrollView) p;
+                Rect r = new Rect(0, 0, child.getWidth(), Math.max(1, child.getHeight()));
+                sv.requestChildRectangleOnScreen(child, r, false);
+                return;
+            }
+            p = p.getParent();
+        }
+    }
+
     public static Switch addSwitchRow(LinearLayout parent, Context ctx, boolean dark, String title, String hint, boolean checked) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -305,6 +424,18 @@ public final class NativeModalStyler {
         Switch sw = new Switch(ctx);
         sw.setChecked(checked);
         sw.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            sw.setDefaultFocusHighlightEnabled(false);
+        }
+        final GradientDrawable rowFocusBg = new GradientDrawable();
+        rowFocusBg.setCornerRadius(dp(ctx, 10));
+        rowFocusBg.setColor(dark ? Color.parseColor("#213250") : Color.parseColor("#FFF5E6"));
+        rowFocusBg.setStroke(dp(ctx, 2), Color.parseColor("#FEC035"));
+        row.setPadding(dp(ctx, 6), dp(ctx, 6), dp(ctx, 6), dp(ctx, 6));
+        sw.setOnFocusChangeListener((v, hasFocus) -> {
+            row.setBackground(hasFocus ? rowFocusBg : null);
+            if (hasFocus) ensureVisibleInParentScroll(row);
+        });
         row.addView(sw, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.setOnClickListener(v -> sw.toggle());

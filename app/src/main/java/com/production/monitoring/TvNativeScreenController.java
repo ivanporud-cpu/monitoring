@@ -9,11 +9,13 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -89,7 +91,7 @@ public class TvNativeScreenController {
         void onStartBarcodeScan(String target);
     }
 
-    private static final long TV_FOCUS_IDLE_MS = 3200L;
+    private static final long TV_FOCUS_IDLE_MS = 5000L;
     private static final String DEV_PIN = "1502";
 
     private final Activity activity;
@@ -230,6 +232,7 @@ public class TvNativeScreenController {
     private final Runnable nextSlideRunnable = () -> stepBroadcastSlide(1);
 
     private int lastGridColumns = 0;
+    private int lastRootWidthPx = 0;
     private int devVersionTapCount = 0;
     private long lastDevTapMs = 0L;
 
@@ -415,10 +418,15 @@ public class TvNativeScreenController {
         rootView.addView(remoteHintPill, hintLp);
 
         rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int newCols = computeGridColumns(r - l);
-            if (newCols != lastGridColumns && r - l > 0) {
+            int curW = r - l;
+            int newCols = computeGridColumns(curW);
+            if (newCols != lastGridColumns && curW > 0) {
                 lastGridColumns = newCols;
                 renderActiveLineContent(false);
+            }
+            if (!isTvDevice && curW > 0 && curW != lastRootWidthPx) {
+                lastRootWidthPx = curW;
+                rootView.post(this::renderLineTabs);
             }
         });
 
@@ -471,6 +479,9 @@ public class TvNativeScreenController {
         isPaused = false;
         startGlassReflectAnimator();
         if (brandLogoView != null) brandLogoView.setAnimationActive(true);
+        if (isTvDevice) {
+            showRemoteHintTemporarily();
+        }
         ioPool.execute(() -> {
             boolean changed = engine.fetchUiConfigBlocking();
             boolean accessOk = engine.verifyAccessBlocking();
@@ -578,6 +589,9 @@ public class TvNativeScreenController {
         }
 
         brandLogoView = new TvBrandLogoView(activity);
+        if (Build.VERSION.SDK_INT >= 26) {
+            brandLogoView.setDefaultFocusHighlightEnabled(false);
+        }
         int logoSize = dp(isTvDevice ? 116 : 186);
         brandLogoView.setOnClickListener(v -> {
             brandLogoView.triggerTapAnimation();
@@ -659,6 +673,7 @@ public class TvNativeScreenController {
         tv.setPadding(dp(14), dp(9), dp(14), dp(9));
         tv.setClickable(true);
         tv.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 26) tv.setDefaultFocusHighlightEnabled(false);
         tv.setOnClickListener(v -> onClick.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -755,14 +770,11 @@ public class TvNativeScreenController {
             lp.bottomMargin = dp(12);
             mainColumn.addView(bar, lp);
         } else {
-            HorizontalScrollView tabScroll = new HorizontalScrollView(activity);
-            tabScroll.setHorizontalScrollBarEnabled(false);
-            tabScroll.addView(lineTabsRow, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            lineTabsRow.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tLp.bottomMargin = dp(6);
-            mainColumn.addView(tabScroll, tLp);
+            mainColumn.addView(lineTabsRow, tLp);
 
             statusBarView.setGravity(Gravity.START);
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
@@ -1091,14 +1103,101 @@ public class TvNativeScreenController {
 
         List<Integer> cfg = engine.getConfiguredLineIndexes();
         if (!cfg.contains(activeLineIndex)) activeLineIndex = cfg.get(0);
+        int n = cfg.size();
 
-        for (final int idx : cfg) {
+        if (isTvDevice) {
+            for (final int idx : cfg) {
+                TextView tab = new TextView(activity);
+                tab.setText(engine.getLineName(idx));
+                tab.setTag(idx);
+                tab.setTypeface(Typeface.DEFAULT_BOLD);
+                tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                tab.setPadding(dp(18), dp(9), dp(18), dp(9));
+                tab.setClickable(true);
+                tab.setFocusable(true);
+                if (Build.VERSION.SDK_INT >= 26) tab.setDefaultFocusHighlightEnabled(false);
+                tab.setOnClickListener(v -> {
+                    if (idx != activeLineIndex) {
+                        int dir = idx > activeLineIndex ? 1 : -1;
+                        switchLineAnimated(idx, dir, false);
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = dp(8);
+                lineTabsRow.addView(tab, lp);
+                lineTabButtons.add(tab);
+            }
+            styleLineTabs();
+            return;
+        }
+
+        // Мобильный режим: компактный 1 ряд с динамической шириной и размером шрифта под длину названия каждой линии
+        int screenW = (rootView != null && rootView.getWidth() > 0)
+                ? rootView.getWidth()
+                : activity.getResources().getDisplayMetrics().widthPixels;
+        int availRowW = Math.max(dp(240), screenW - dp(24));
+        int gapPx = dp(n >= 3 ? 5 : 8);
+        int hPad = dp(n >= 3 ? 6 : 12);
+        int vPad = dp(7);
+
+        String[] labels = new String[n];
+        float[] textWidths = new float[n];
+        float baseSp = (n <= 1 || availRowW >= dp(540)) ? 13.0f : 12.2f;
+        Paint mp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        mp.setTypeface(Typeface.DEFAULT_BOLD);
+        mp.setTextSize(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, baseSp, activity.getResources().getDisplayMetrics()));
+        float sumTextW = 0f;
+        for (int i = 0; i < n; i++) {
+            labels[i] = engine.getLineName(cfg.get(i));
+            textWidths[i] = Math.max(dp(22), mp.measureText(labels[i]));
+            sumTextW += textWidths[i];
+        }
+
+        float totalGapW = Math.max(0, n - 1) * (float) gapPx;
+        float maxTextBudget = Math.max(dp(80), availRowW - totalGapW - n * (hPad * 2f) - dp(4));
+        float targetSp = baseSp;
+        if (sumTextW > maxTextBudget) {
+            targetSp = Math.max(8.5f, baseSp * (maxTextBudget / sumTextW));
+            mp.setTextSize(TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, targetSp, activity.getResources().getDisplayMetrics()));
+            sumTextW = 0f;
+            for (int i = 0; i < n; i++) {
+                textWidths[i] = Math.max(dp(18), mp.measureText(labels[i]));
+                sumTextW += textWidths[i];
+            }
+        }
+
+        boolean fillFullRow = (n >= 2) && (availRowW < dp(560) || (sumTextW + n * (hPad * 2f) + totalGapW) > availRowW * 0.85f);
+        float totalWeights = 0f;
+        float[] weights = new float[n];
+        for (int i = 0; i < n; i++) {
+            weights[i] = Math.max(dp(38), textWidths[i] + hPad * 2f);
+            totalWeights += weights[i];
+        }
+
+        for (int i = 0; i < n; i++) {
+            final int idx = cfg.get(i);
             TextView tab = new TextView(activity);
-            tab.setText(engine.getLineName(idx));
+            tab.setText(labels[i]);
             tab.setTag(idx);
             tab.setTypeface(Typeface.DEFAULT_BOLD);
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            tab.setPadding(dp(18), dp(9), dp(18), dp(9));
+            tab.setGravity(Gravity.CENTER);
+            tab.setSingleLine(true);
+            tab.setMaxLines(1);
+            tab.setEllipsize(TextUtils.TruncateAt.END);
+            if (Build.VERSION.SDK_INT >= 26) tab.setDefaultFocusHighlightEnabled(false);
+
+            float btnSp = targetSp;
+            if (fillFullRow && totalWeights > 0f) {
+                float slotTextMax = Math.max(dp(20), (availRowW - totalGapW) * (weights[i] / totalWeights) - hPad * 2f);
+                if (textWidths[i] > slotTextMax) {
+                    btnSp = Math.max(8.0f, targetSp * (slotTextMax / textWidths[i]));
+                }
+            }
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, btnSp);
+            tab.setPadding(hPad, vPad, hPad, vPad);
             tab.setClickable(true);
             tab.setFocusable(true);
             tab.setOnClickListener(v -> {
@@ -1107,9 +1206,11 @@ public class TvNativeScreenController {
                     switchLineAnimated(idx, dir, false);
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
+
+            LinearLayout.LayoutParams lp = fillFullRow
+                    ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weights[i])
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = (i < n - 1) ? gapPx : 0;
             lineTabsRow.addView(tab, lp);
             lineTabButtons.add(tab);
         }
@@ -1122,7 +1223,7 @@ public class TvNativeScreenController {
             boolean active = (idx == activeLineIndex);
             boolean isFoc = (!focusIdleHidden && tab == focusedView);
             GradientDrawable gd = new GradientDrawable();
-            gd.setCornerRadius(dp(20));
+            gd.setCornerRadius(dp(isTvDevice ? 20 : 15));
             if (active) {
                 gd.setColor(isDarkTheme ? Color.parseColor("#2563EB") : Color.parseColor("#E07A22"));
                 tab.setTextColor(Color.WHITE);
@@ -1244,6 +1345,7 @@ public class TvNativeScreenController {
             }
 
             TvWindowTileView tile = new TvWindowTileView(activity);
+            if (Build.VERSION.SDK_INT >= 26) tile.setDefaultFocusHighlightEnabled(false);
             tile.setCompactMode(compactTwoRows);
             tile.applyTypography(
                     engine.settings.fontDateTitle,
@@ -2128,9 +2230,7 @@ public class TvNativeScreenController {
                 if (!match) continue;
                 shown++;
 
-                LinearLayout card = NativeModalStyler.createCard(activity, dark);
-                card.setClickable(true);
-                card.setFocusable(true);
+                LinearLayout card = NativeModalStyler.createInteractiveCard(activity, dark, isTvDevice);
                 card.setOnClickListener(v -> {
                     dialog.dismiss();
                     List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
@@ -2209,6 +2309,9 @@ public class TvNativeScreenController {
             @Override public void afterTextChanged(Editable s) { rebuildList.run(); }
         });
 
+        if (isTvDevice) {
+            dialog.setOnDismissListener(d -> showRemoteHintTemporarily());
+        }
         rebuildList.run();
         dialog.show();
     }
@@ -2301,9 +2404,7 @@ public class TvNativeScreenController {
                         }
                         if (!hit) continue;
                         found++;
-                        LinearLayout card = NativeModalStyler.createCard(activity, dark);
-                        card.setClickable(true);
-                        card.setFocusable(true);
+                        LinearLayout card = NativeModalStyler.createInteractiveCard(activity, dark, isTvDevice);
                         card.setOnClickListener(v -> {
                             dialog.dismiss();
                             List<TvDataEngine.ShiftFileItem> one = new ArrayList<>();
@@ -3269,21 +3370,32 @@ public class TvNativeScreenController {
             return;
         }
         if (focusedView == null || !items.contains(focusedView)) {
-            setFocusTarget(pickDefaultFocus(items), scroll);
+            setFocusTarget(pickDefaultFocus(items), scroll, scroll);
         } else {
             refreshFocusVisuals();
         }
     }
 
     private void setFocusTarget(View target, boolean scroll) {
+        setFocusTarget(target, scroll, true);
+    }
+
+    private void setFocusTarget(View target, boolean scroll, boolean wakeCursor) {
         focusedView = target;
-        if (isTvDevice) {
+        if (isTvDevice && wakeCursor) {
             focusIdleHidden = false;
+            scheduleFocusIdleHide();
         }
         refreshFocusVisuals();
         if (scroll && target != null) {
             smoothScrollToView(target);
         }
+    }
+
+    private void scheduleFocusIdleHide() {
+        if (!isTvDevice) return;
+        mainHandler.removeCallbacks(hideFocusIdleRunnable);
+        mainHandler.postDelayed(hideFocusIdleRunnable, TV_FOCUS_IDLE_MS);
     }
 
     private void refreshFocusVisuals() {
@@ -3358,8 +3470,7 @@ public class TvNativeScreenController {
         if (remoteHintPill != null) {
             remoteHintPill.animate().alpha(1f).setDuration(180L).start();
         }
-        mainHandler.removeCallbacks(hideFocusIdleRunnable);
-        mainHandler.postDelayed(hideFocusIdleRunnable, TV_FOCUS_IDLE_MS);
+        scheduleFocusIdleHide();
     }
 
     private void showToast(String msg) {
