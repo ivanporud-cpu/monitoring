@@ -280,6 +280,10 @@ public class TvNativeScreenController {
                                     pullRefreshPill.setAlpha(0f);
                                     pullRefreshPill.setTranslationY(-dp(56));
                                 }
+                                if (lineStageContent != null) {
+                                    lineStageContent.animate().cancel();
+                                    lineStageContent.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                                }
                                 return true;
                             } else if (Math.abs(dy) > dp(16)) {
                                 swipeAxis = 2;
@@ -299,10 +303,13 @@ public class TvNativeScreenController {
                 if (!isTvDevice && swipeAxis == 1) {
                     int act = ev.getActionMasked();
                     float dx = ev.getRawX() - swipeDownX;
+                    float stageW = Math.max(dp(300), lineStageContainer != null ? lineStageContainer.getWidth() : dp(360));
                     if (act == MotionEvent.ACTION_MOVE) {
                         if (lineStageContent != null) {
-                            float clamped = Math.max(-dp(110), Math.min(dp(110), dx * 0.38f));
+                            float maxDrag = stageW * 0.42f;
+                            float clamped = Math.max(-maxDrag, Math.min(maxDrag, dx * 0.60f));
                             lineStageContent.setTranslationX(clamped);
+                            lineStageContent.setAlpha(Math.max(0.50f, 1f - (Math.abs(clamped) / stageW) * 0.95f));
                         }
                         return true;
                     } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
@@ -310,11 +317,17 @@ public class TvNativeScreenController {
                         float vx = Math.abs(dx) / (float) dt;
                         swipeAxis = 0;
                         if (act == MotionEvent.ACTION_UP
-                                && (Math.abs(dx) >= dp(48) || (Math.abs(dx) >= dp(26) && vx > 0.30f))) {
-                            if (lineStageContent != null) lineStageContent.setTranslationX(0f);
+                                && (Math.abs(dx) >= dp(46) || (Math.abs(dx) >= dp(24) && vx > 0.28f))) {
+                            // Не сбрасываем translationX в 0 — плавно продолжаем движение с текущей позиции пальца
                             switchLineByOffset(dx < 0 ? 1 : -1, true);
                         } else if (lineStageContent != null) {
-                            lineStageContent.animate().translationX(0f).setDuration(140L).start();
+                            lineStageContent.animate()
+                                    .translationX(0f)
+                                    .alpha(1f)
+                                    .setDuration(160L)
+                                    .setInterpolator(new DecelerateInterpolator(1.5f))
+                                    .withEndAction(() -> lineStageContent.setLayerType(View.LAYER_TYPE_NONE, null))
+                                    .start();
                         }
                         return true;
                     }
@@ -1300,7 +1313,9 @@ public class TvNativeScreenController {
         glassReflectAnimator.setRepeatCount(ValueAnimator.INFINITE);
         glassReflectAnimator.setInterpolator(new LinearInterpolator());
         glassReflectAnimator.addUpdateListener(anim -> {
-            if (isPaused || tvBroadcastOverlay.getVisibility() == View.VISIBLE || authOverlay.getVisibility() == View.VISIBLE) {
+            if (isPaused || isLineAnimating || swipeAxis == 1
+                    || tvBroadcastOverlay.getVisibility() == View.VISIBLE
+                    || authOverlay.getVisibility() == View.VISIBLE) {
                 lastGlassTickMs = System.currentTimeMillis();
                 return;
             }
@@ -1343,29 +1358,47 @@ public class TvNativeScreenController {
     private void switchLineAnimated(final int targetLineIdx, final int dir, final boolean showLineToast) {
         if (isLineAnimating || targetLineIdx == activeLineIndex) return;
         isLineAnimating = true;
-        final float shiftPx = Math.max(dp(240), (lineStageContainer != null ? lineStageContainer.getWidth() : dp(600)) * 0.35f);
+        final float stageW = Math.max(dp(280), lineStageContainer != null ? lineStageContainer.getWidth() : dp(600));
+        final float outShiftPx = stageW * 0.45f;
+        final float inShiftPx = stageW * 0.28f;
+        final float curTx = lineStageContent.getTranslationX();
+        final float remainFrac = Math.max(0.25f, Math.min(1f, Math.abs((-dir * outShiftPx) - curTx) / Math.max(1f, outShiftPx)));
+        final long outDur = Math.max(70L, Math.round(135L * remainFrac));
 
         lineStageContent.animate().cancel();
+        lineStageContent.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         lineStageContent.animate()
-                .translationX(-dir * shiftPx)
-                .alpha(0.15f)
-                .setDuration(140L)
-                .setInterpolator(new DecelerateInterpolator())
+                .translationX(-dir * outShiftPx)
+                .alpha(0f)
+                .setDuration(outDur)
+                .setInterpolator(new DecelerateInterpolator(1.2f))
                 .withEndAction(() -> {
                     activeLineIndex = targetLineIdx;
                     switchCountdownSec = engine.settings.switchIntervalSec;
                     styleLineTabs();
-                    renderActiveLineContent(true);
+                    // Перестраиваем содержимое без параллельного вертикального скролла во время свайпа
+                    renderActiveLineContent(false);
 
-                    lineStageContent.setTranslationX(dir * shiftPx);
-                    lineStageContent.setAlpha(0.15f);
-                    lineStageContent.animate()
-                            .translationX(0f)
-                            .alpha(1f)
-                            .setDuration(220L)
-                            .setInterpolator(new DecelerateInterpolator())
-                            .withEndAction(() -> isLineAnimating = false)
-                            .start();
+                    lineStageContent.setTranslationX(dir * inShiftPx);
+                    lineStageContent.setAlpha(0f);
+
+                    // Ждём завершения layout новых плиток, чтобы первый кадр выезда был без рывка
+                    lineStageContent.post(() -> {
+                        if (engine.settings.autoScrollTiles && !isBroadcastVisibleNow()) {
+                            scrollToPriorityTileInstant();
+                        }
+                        lineStageContent.animate().cancel();
+                        lineStageContent.animate()
+                                .translationX(0f)
+                                .alpha(1f)
+                                .setDuration(210L)
+                                .setInterpolator(new DecelerateInterpolator(1.6f))
+                                .withEndAction(() -> {
+                                    lineStageContent.setLayerType(View.LAYER_TYPE_NONE, null);
+                                    isLineAnimating = false;
+                                })
+                                .start();
+                    });
 
                     if (showLineToast) {
                         List<Integer> cfg = engine.getConfiguredLineIndexes();
@@ -1376,8 +1409,8 @@ public class TvNativeScreenController {
                 .start();
     }
 
-    private void scrollToPriorityTileSmooth() {
-        if (visibleTileViews.isEmpty() || mainScrollView == null) return;
+    private TvWindowTileView findPriorityTileView() {
+        if (visibleTileViews.isEmpty()) return null;
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, 0);
         cal.set(Calendar.MINUTE, 0);
@@ -1407,7 +1440,32 @@ public class TvNativeScreenController {
                 pastCand = tile;
             }
         }
-        if (target == null) target = pastCand != null ? pastCand : visibleTileViews.get(visibleTileViews.size() - 1);
+        return target != null ? target : (pastCand != null ? pastCand : visibleTileViews.get(visibleTileViews.size() - 1));
+    }
+
+    private int computeBottomAlignScrollY(View view) {
+        if (view == null || mainScrollView == null) return 0;
+        int top = 0;
+        View cur = view;
+        while (cur != null && cur != mainScrollView) {
+            top += cur.getTop();
+            cur = (cur.getParent() instanceof View) ? (View) cur.getParent() : null;
+        }
+        int bottom = top + view.getHeight();
+        int vh = mainScrollView.getHeight();
+        if (vh <= 0) return 0;
+        return Math.max(0, bottom - vh + dp(16));
+    }
+
+    private void scrollToPriorityTileInstant() {
+        TvWindowTileView target = findPriorityTileView();
+        if (target == null || mainScrollView == null) return;
+        mainScrollView.scrollTo(0, computeBottomAlignScrollY(target));
+    }
+
+    private void scrollToPriorityTileSmooth() {
+        TvWindowTileView target = findPriorityTileView();
+        if (target == null || mainScrollView == null) return;
         smoothScrollBottomAlignView(target);
     }
 
@@ -1417,17 +1475,7 @@ public class TvNativeScreenController {
      */
     private void smoothScrollBottomAlignView(View view) {
         if (view == null || mainScrollView == null) return;
-        int top = 0;
-        View cur = view;
-        while (cur != null && cur != mainScrollView) {
-            top += cur.getTop();
-            cur = (cur.getParent() instanceof View) ? (View) cur.getParent() : null;
-        }
-        int bottom = top + view.getHeight();
-        int vh = mainScrollView.getHeight();
-        if (vh <= 0) return;
-        int bottomMargin = dp(16);
-        int targetY = Math.max(0, bottom - vh + bottomMargin);
+        int targetY = computeBottomAlignScrollY(view);
         ObjectAnimator anim = ObjectAnimator.ofInt(mainScrollView, "scrollY", mainScrollView.getScrollY(), targetY);
         anim.setDuration(320L);
         anim.setInterpolator(new DecelerateInterpolator());
