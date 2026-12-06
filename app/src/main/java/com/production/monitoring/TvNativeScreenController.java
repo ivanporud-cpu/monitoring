@@ -612,9 +612,6 @@ public class TvNativeScreenController {
                 wStr.append(engine.weather.tempC > 0 ? "+" : "").append(engine.weather.tempC).append("°C, ");
             }
             wStr.append(engine.weather.conditionRu);
-            if ("night".equals(engine.weather.timeOfDay) && !engine.weather.moonPhaseRu.isEmpty()) {
-                wStr.append(" • 🌙 ").append(engine.weather.moonPhaseRu);
-            }
             TvDataEngine.DailyWeather tom = engine.getWeatherForDateMs(System.currentTimeMillis() + 86_400_000L);
             if (tom != null && tom.tempMaxC != null) {
                 wStr.append(" | Завтра: ");
