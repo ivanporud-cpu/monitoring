@@ -1,5 +1,14 @@
 let oversizeQuickFilter = null; // null | 'large' | 'small'
 let lastOversizeItemsRef = null;
+let isShiftOversizeMode = false;
+
+function formatSourceFileLabel(rawFileName) {
+    const raw = String(rawFileName || '');
+    if (!raw) return '';
+    return typeof formatDisplayTitle === 'function'
+        ? formatDisplayTitle(raw)
+        : raw.replace(/\.csv\b/gi, '').replace(/_/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
 
 function toggleOversizeQuickFilter(kind) {
     oversizeQuickFilter = (oversizeQuickFilter === kind) ? null : kind;
@@ -28,6 +37,9 @@ function renderEntities() {
     const viewMode = document.getElementById('viewModeSelect').value;
     const extraFilter = document.getElementById('extraFilterSelect').value;
     const sortMode = document.getElementById('sortSelect').value;
+    const uniqueLoadedFiles = new Set(allItems.map(x => x.fileName).filter(Boolean));
+    const showSourceFileInSearch = (extraFilter === 'oversize' || oversizeQuickFilter !== null)
+        && (isShiftOversizeMode || uniqueLoadedFiles.size > 1);
 
     const baseFiltered = allItems.filter(item => {
         if (entityMode === 'frames' && item.entityType !== 'frame') return false;
@@ -54,7 +66,8 @@ function renderEntities() {
         const stulpStr = (item.stulps && item.stulps.length > 0) ? 'штульп ш1' : '';
         const manualStr = item.hasManualCut ? 'ручная резка' : '';
         const lamStr = item.isLaminated ? 'ламинация ламинированный коричневый дерево' : 'белый';
-        const hay = `${item.orderNo} ${item.itemNo} ${kindStr} ${item.article} ${dimStr} ${mulStr} ${handleStr} ${aluStr} ${stulpStr} ${manualStr} ${lamStr}`.toLowerCase();
+        const fileStr = showSourceFileInSearch ? formatSourceFileLabel(item.fileName) : '';
+        const hay = `${item.orderNo} ${item.itemNo} ${kindStr} ${item.article} ${dimStr} ${mulStr} ${handleStr} ${aluStr} ${stulpStr} ${manualStr} ${lamStr} ${fileStr}`.toLowerCase();
         return hay.includes(query);
     });
 
@@ -63,6 +76,9 @@ function renderEntities() {
 
     if (oversizeQuickFilter === 'large' && tooLargeTotal === 0) oversizeQuickFilter = null;
     if (oversizeQuickFilter === 'small' && tooSmallTotal === 0) oversizeQuickFilter = null;
+
+    const showSourceFileOnCard = (extraFilter === 'oversize' || oversizeQuickFilter !== null)
+        && (isShiftOversizeMode || uniqueLoadedFiles.size > 1);
 
     let filtered = baseFiltered;
     if (oversizeQuickFilter === 'large') {
@@ -173,6 +189,11 @@ function renderEntities() {
             ? `<span class="tag ${tagWarnClass}">Негабарит: ${escapeHtml(item.oversizeReasons.join(', '))}</span>`
             : '';
 
+        const displayFileName = showSourceFileOnCard ? formatSourceFileLabel(item.fileName) : '';
+        const sourceFileHtml = displayFileName
+            ? `<div class="card-source-file" title="${escapeHtml(displayFileName)}"><span class="card-source-file-label">Файл:</span><span class="card-source-file-name">${escapeHtml(displayFileName)}</span></div>`
+            : '';
+
         html += `
             <div class="frame-card ${cardWarnClass}" data-item-idx="${idx}" tabindex="0">
                 <div class="frame-card-header">
@@ -182,6 +203,7 @@ function renderEntities() {
                     </div>
                     <span class="frame-index">#${idx + 1}</span>
                 </div>
+                ${sourceFileHtml}
                 <div class="svg-stage">${createEntitySvg(item)}</div>
                 <div class="frame-card-footer">
                     <div class="dim-summary-line">
@@ -723,8 +745,9 @@ function openItemModal(item, triggerEl) {
     }
 }
 
-function applyLoadedItems(parsedAll, names, sourceLabel) {
+function applyLoadedItems(parsedAll, names, sourceLabel, options) {
     allItems = parsedAll;
+    isShiftOversizeMode = Boolean(options && options.isShiftOversizeMode);
     const framesCnt = allItems.filter(x => x.entityType === 'frame').length;
     const sashesCnt = allItems.filter(x => x.entityType === 'sash').length;
 

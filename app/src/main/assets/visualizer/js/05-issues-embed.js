@@ -394,7 +394,9 @@ window.loadExternalCsvData = function(payload) {
             }
         }
 
-        applyLoadedItems(parsedAll, names, 'из мониторинга');
+        applyLoadedItems(parsedAll, names, 'из мониторинга', {
+            isShiftOversizeMode: reqExtraFilter === 'oversize'
+        });
         window.scrollTo(0, 0);
         if (isTvModeActive()) {
             setTimeout(() => ensureInitialTvFocus(), 60);
