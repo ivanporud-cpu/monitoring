@@ -264,6 +264,11 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onScanServerInNetwork() {
+                    manualScanNetworkForServer(false, false);
+                }
+
+                @Override
                 public void onSwitchToWebViewMode() {
                     markUiBootHealthy();
                     prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, true).apply();
@@ -880,9 +885,15 @@ public class MainActivity extends Activity {
     }
 
     private void manualScanNetworkForServer(final boolean isFirstRun) {
+        manualScanNetworkForServer(isFirstRun, true);
+    }
+
+    private void manualScanNetworkForServer(final boolean isFirstRun, final boolean allowManualFallback) {
         if (!ServerDiscovery.isWifiOrLanConnected(this)) {
             Toast.makeText(this, "Wi-Fi отключён — подключение к локальному серверу невозможно", Toast.LENGTH_LONG).show();
-            showServerUrlDialog(isFirstRun);
+            if (allowManualFallback) {
+                showServerUrlDialog(isFirstRun);
+            }
             return;
         }
         final String localPrefix = ServerDiscovery.getLocalSubnetPrefix();
@@ -915,27 +926,35 @@ public class MainActivity extends Activity {
                 if (result.size() == 1) {
                     applyAndConnect(result.get(0));
                 } else if (result.size() > 1) {
-                    showServerSelectionDialog(result, isFirstRun);
+                    showServerSelectionDialog(result, isFirstRun, allowManualFallback);
                 } else {
                     Toast.makeText(MainActivity.this,
                             "Сервер мониторинга на порту " + ServerDiscovery.SCAN_PORT + " не найден", Toast.LENGTH_LONG).show();
-                    showServerUrlDialog(isFirstRun);
+                    if (allowManualFallback) {
+                        showServerUrlDialog(isFirstRun);
+                    }
                 }
             });
         }).start();
     }
 
     private void showServerSelectionDialog(final List<String> urls, final boolean isFirstRun) {
+        showServerSelectionDialog(urls, isFirstRun, true);
+    }
+
+    private void showServerSelectionDialog(final List<String> urls, final boolean isFirstRun, final boolean allowManualFallback) {
         final String[] items = new String[urls.size()];
         for (int i = 0; i < urls.size(); i++) {
             items[i] = ServerDiscovery.displayUrl(urls.get(i));
         }
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Выберите сервер (порт " + ServerDiscovery.SCAN_PORT + ")")
                 .setItems(items, (dialog, which) -> applyAndConnect(urls.get(which)))
-                .setNeutralButton("Ввести вручную", (dialog, which) -> showServerUrlDialog(isFirstRun))
-                .setNegativeButton("Отмена", null)
-                .show();
+                .setNegativeButton("Отмена", null);
+        if (allowManualFallback) {
+            builder.setNeutralButton("Ввести вручную", (dialog, which) -> showServerUrlDialog(isFirstRun));
+        }
+        builder.show();
     }
 
     private void showServerUrlDialog(boolean isFirstRun) {

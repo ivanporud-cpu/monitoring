@@ -87,6 +87,7 @@ public class TvNativeScreenController {
         void onInstallPendingUpdate();
         String getFormattedAppVersion();
         void onOpenServerDialog();
+        void onScanServerInNetwork();
         void onSwitchToWebViewMode();
         void onStartBarcodeScan(String target);
     }
@@ -174,6 +175,7 @@ public class TvNativeScreenController {
     private TextView btnNotifications;
     private TextView btnScanCam;
     private TvDataEngine.ShiftBlock pendingScanDateBlock;
+    private TextView activeSettingsServerInfoTv;
     private final List<TextView> lineTabButtons = new ArrayList<>();
     private final List<TvWindowTileView> visibleTileViews = new ArrayList<>();
 
@@ -513,7 +515,17 @@ public class TvNativeScreenController {
         try { ioPool.shutdownNow(); } catch (Exception ignored) {}
     }
 
+    private String formatServerStatusLabel() {
+        String url = ServerDiscovery.displayUrl(engine.getServerBaseUrl());
+        return "Локальный сервер: " + (url.isEmpty() ? "не настроен" : url);
+    }
+
     public void onServerUrlChanged() {
+        mainHandler.post(() -> {
+            if (activeSettingsServerInfoTv != null) {
+                activeSettingsServerInfoTv.setText(formatServerStatusLabel());
+            }
+        });
         triggerDataRefresh(true);
     }
 
@@ -2743,18 +2755,18 @@ public class TvNativeScreenController {
         box.addView(NativeModalStyler.createSectionTitle(activity, dark, "Подключение и кэш"));
         LinearLayout connCard = NativeModalStyler.createCard(activity, dark);
 
-        TextView srvInfo = NativeModalStyler.createHint(activity, dark,
-                "Локальный сервер: " + ServerDiscovery.displayUrl(engine.getServerBaseUrl()));
+        final TextView srvInfo = NativeModalStyler.createHint(activity, dark, formatServerStatusLabel());
         srvInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         connCard.addView(srvInfo);
+        activeSettingsServerInfoTv = srvInfo;
 
-        Button srvBtn = NativeModalStyler.createActionBtn(activity, dark, "📡 Настроить адрес сервера", "blue");
-        srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
+        Button scanSrvBtn = NativeModalStyler.createActionBtn(activity, dark, "🔍 Найти сервер в сети", "blue");
+        scanSrvBtn.setOnClickListener(v -> host.onScanServerInNetwork());
         LinearLayout.LayoutParams fullBtnLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp.topMargin = dp(6);
         fullBtnLp.bottomMargin = dp(8);
-        connCard.addView(srvBtn, fullBtnLp);
+        connCard.addView(scanSrvBtn, fullBtnLp);
 
         connCard.addView(NativeModalStyler.createDivider(activity, dark));
 
@@ -3011,6 +3023,15 @@ public class TvNativeScreenController {
         devBg.setStroke(dp(1), Color.parseColor("#F59E0B"));
         devCard.setBackground(devBg);
 
+        // 5.0 Ручная настройка адреса сервера
+        Button srvBtn = NativeModalStyler.createActionBtn(activity, dark, "📡 Настроить адрес сервера", "blue");
+        srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
+        LinearLayout.LayoutParams devSrvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        devSrvLp.bottomMargin = dp(8);
+        devCard.addView(srvBtn, devSrvLp);
+        devCard.addView(NativeModalStyler.createDivider(activity, dark));
+
         // 5.1 Яндекс.Диск
         final Switch swYandex = NativeModalStyler.addSwitchRow(devCard, activity, dark,
                 "Яндекс.Диск синхронизация", "Загрузка app:/cache.json и архивов чертежей",
@@ -3222,6 +3243,11 @@ public class TvNativeScreenController {
                 null, null
         );
         dlgRef[0] = dialog;
+        dialog.setOnDismissListener(d -> {
+            if (activeSettingsServerInfoTv == srvInfo) {
+                activeSettingsServerInfoTv = null;
+            }
+        });
         dialog.show();
     }
 
