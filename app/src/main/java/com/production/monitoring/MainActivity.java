@@ -197,11 +197,13 @@ public class MainActivity extends Activity {
         String savedUrl = ServerDiscovery.normalizeBaseUrl(prefs.getString(KEY_SERVER_URL, ""));
         activeBaseUrl = savedUrl.isEmpty() ? "http://localhost/" : savedUrl;
 
-        usingNativeTvUi = isAndroidTvDevice && !prefs.getBoolean(KEY_TV_FORCE_WEBVIEW, false);
-        armStartupWatchdog(usingNativeTvUi ? "tv_native" : (isAndroidTvDevice ? "tv_webview" : "phone_webview"));
+        usingNativeTvUi = !prefs.getBoolean(KEY_TV_FORCE_WEBVIEW, false);
+        armStartupWatchdog(usingNativeTvUi
+                ? (isAndroidTvDevice ? "tv_native" : "mobile_native")
+                : (isAndroidTvDevice ? "tv_webview" : "phone_webview"));
 
         if (usingNativeTvUi) {
-            // На Android TV запускаем нативный GPU-экран без тяжёлого главного WebView
+            // Запускаем нативный GPU-экран для Android TV и мобильных устройств
             // (визуализатор чертежей остаётся на веб-движке и открывается по запросу)
             tvNativeController = new TvNativeScreenController(this, prefs, bannerMediaCache, new TvNativeScreenController.HostCallbacks() {
                 @Override
@@ -262,6 +264,11 @@ public class MainActivity extends Activity {
                     prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, true).apply();
                     recreate();
                 }
+
+                @Override
+                public void onStartBarcodeScan(String target) {
+                    launchBarcodeScanner(target);
+                }
             });
             rootContainer.addView(tvNativeController.buildRootView(), new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -271,9 +278,13 @@ public class MainActivity extends Activity {
                 if (tvNativeController != null) tvNativeController.showUpdateBanner(tag, notes);
             });
             tvNativeController.start();
+            if (pendingOpenLineIdx >= 0) {
+                tvNativeController.onOpenLineFromNotification(pendingOpenLineIdx);
+                pendingOpenLineIdx = -1;
+            }
             rootContainer.post(this::markUiBootHealthy);
             silentDiscoverServer(false);
-            appUpdater.checkForServerDispatchedUpdate(null, false);
+            appUpdater.checkForAppUpdate(null, false);
             return;
         }
 
@@ -388,7 +399,7 @@ public class MainActivity extends Activity {
         loadWithBaseUrl(activeBaseUrl);
 
         silentDiscoverServer(false);
-        appUpdater.checkForServerDispatchedUpdate(webView, false);
+        appUpdater.checkForAppUpdate(webView, false);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -614,6 +625,10 @@ public class MainActivity extends Activity {
         handleNotificationIntent(intent);
         NewDayWorker.clearPendingNotifications(this);
         hideVisualizerOverlay();
+        if (usingNativeTvUi && tvNativeController != null && pendingOpenLineIdx >= 0) {
+            tvNativeController.onOpenLineFromNotification(pendingOpenLineIdx);
+            pendingOpenLineIdx = -1;
+        }
         if (webView != null && pendingOpenLineIdx >= 0) {
             final int idx = pendingOpenLineIdx;
             pendingOpenLineIdx = -1;
@@ -724,13 +739,19 @@ public class MainActivity extends Activity {
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
         if (result != null) {
             String contents = result.getContents();
-            if (contents != null && !contents.trim().isEmpty() && webView != null) {
-                final String safeTarget = JSONObject.quote(pendingScanTarget != null ? pendingScanTarget : "global");
-                final String safeCode = JSONObject.quote(contents.trim());
-                runOnUiThread(() -> webView.evaluateJavascript(
-                        "if (window.__onBarcodeScanned) window.__onBarcodeScanned(" + safeTarget + ", " + safeCode + ");",
-                        null
-                ));
+            if (contents != null && !contents.trim().isEmpty()) {
+                final String trimmedCode = contents.trim();
+                final String targetVal = pendingScanTarget != null ? pendingScanTarget : "global";
+                if (usingNativeTvUi && tvNativeController != null) {
+                    tvNativeController.onBarcodeScanned(targetVal, trimmedCode);
+                } else if (webView != null) {
+                    final String safeTarget = JSONObject.quote(targetVal);
+                    final String safeCode = JSONObject.quote(trimmedCode);
+                    runOnUiThread(() -> webView.evaluateJavascript(
+                            "if (window.__onBarcodeScanned) window.__onBarcodeScanned(" + safeTarget + ", " + safeCode + ");",
+                            null
+                    ));
+                }
             }
             return;
         }
@@ -987,7 +1008,6 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void switchToNativeTvMode() {
-            if (!isAndroidTvDevice) return;
             prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, false).apply();
             runOnUiThread(() -> {
                 markUiBootHealthy();
@@ -1092,7 +1112,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void checkAppUpdateManual() {
-            appUpdater.checkForServerDispatchedUpdate(webView, true);
+            appUpdater.checkForAppUpdate(webView, true);
         }
 
         @JavascriptInterface

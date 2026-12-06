@@ -66,10 +66,7 @@ public class NewDayWorker extends Worker {
     public static final int NOTIFICATION_ID = 7701;
     public static final String URGENT_CHANNEL_ID = "urgent_broadcast_channel";
     public static final int URGENT_NOTIFICATION_ID = 7702;
-    public static final int UPDATE_NOTIFICATION_ID = 7703;
     public static final String KEY_LAST_URGENT_BC_KEY = "last_urgent_bc_key";
-    public static final String KEY_LAST_NOTIFIED_CMD_ID = "updates_notified_cmd_id_v1";
-    public static final String EXTRA_AUTO_UPDATE_CMD = "extra_auto_update_cmd";
     private static final String FOLLOWUP_WORK_NAME = "new_day_followup_work";
 
     private static final String[] MONTHS_RU = {
@@ -127,7 +124,6 @@ public class NewDayWorker extends Worker {
         }
 
         checkUrgentBroadcastInBackground(ctx, prefs, serverUrl, yandexAllowed ? cleanToken : "", yandexCache);
-        checkDispatchedUpdateInBackground(ctx, prefs, serverUrl);
 
         if (!prefs.getBoolean(KEY_NOTIFY_ENABLED, true)) {
             return Result.success();
@@ -889,75 +885,6 @@ public class NewDayWorker extends Worker {
                 .setContentIntent(contentPendingIntent);
 
         NotificationManagerCompat.from(ctx).notify(URGENT_NOTIFICATION_ID, builder.build());
-    }
-
-    private static void checkDispatchedUpdateInBackground(
-            Context ctx,
-            SharedPreferences prefs,
-            String serverUrl
-    ) {
-        if (ctx == null || prefs == null) return;
-        try {
-            JSONObject wrapper = AppUpdater.fetchUpdatesManifestBlocking(ctx, prefs, serverUrl);
-            if (wrapper == null) return;
-            JSONObject cmd = wrapper.optJSONObject("pending_command");
-            if (cmd == null) {
-                String cid = DeviceIdentity.getOrCreateStableClientId(ctx, prefs);
-                cmd = AppUpdater.resolvePendingCommandForClient(wrapper.optJSONObject("manifest"), cid);
-            }
-            if (cmd == null) return;
-
-            String cmdId = cmd.optString("command_id", "").trim();
-            int targetVc = cmd.optInt("version_code", 0);
-            int curVc = AppUpdater.getPackageVersionCode(ctx);
-            if (targetVc <= 0 || targetVc == curVc) return;
-
-            String handled = prefs.getString(AppUpdater.PREF_HANDLED_CMD_ID, "");
-            String notified = prefs.getString(KEY_LAST_NOTIFIED_CMD_ID, "");
-            if (!cmdId.isEmpty() && (cmdId.equals(handled) || cmdId.equals(notified))) {
-                return;
-            }
-            if (!cmdId.isEmpty()) {
-                prefs.edit().putString(KEY_LAST_NOTIFIED_CMD_ID, cmdId).apply();
-            }
-
-            ensureNotificationChannel(ctx);
-            if (Build.VERSION.SDK_INT >= 33) {
-                if (ContextCompat.checkSelfPermission(ctx, "android.permission.POST_NOTIFICATIONS")
-                        != PackageManager.PERMISSION_GRANTED) {
-                    return;
-                }
-            }
-
-            String tag = cmd.optString("tag", "#" + targetVc);
-            String title = (targetVc < curVc)
-                    ? ("Откат версии " + tag)
-                    : ("Обновление от сервера: " + tag);
-            String body = "Нажмите, чтобы скачать APK (" + tag + ") с сервера или Яндекс Диска и установить.";
-
-            Intent updIntent = new Intent(ctx, RecoveryActivity.class);
-            updIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            updIntent.putExtra(EXTRA_AUTO_UPDATE_CMD, cmd.toString());
-            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                piFlags |= PendingIntent.FLAG_IMMUTABLE;
-            }
-            PendingIntent pi = PendingIntent.getActivity(ctx, 211, updIntent, piFlags);
-
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, URGENT_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_stat_monitoring)
-                    .setColor(Color.parseColor("#E07A22"))
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_STATUS)
-                    .setAutoCancel(true)
-                    .setContentIntent(pi);
-
-            NotificationManagerCompat.from(ctx).notify(UPDATE_NOTIFICATION_ID, builder.build());
-        } catch (Exception ignored) {
-        }
     }
 
     public static void clearPendingNotifications(Context ctx) {

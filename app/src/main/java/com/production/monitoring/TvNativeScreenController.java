@@ -29,6 +29,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -80,6 +81,7 @@ public class TvNativeScreenController {
         String getFormattedAppVersion();
         void onOpenServerDialog();
         void onSwitchToWebViewMode();
+        void onStartBarcodeScan(String target);
     }
 
     private static final long TV_FOCUS_IDLE_MS = 3200L;
@@ -90,6 +92,7 @@ public class TvNativeScreenController {
     private final BannerMediaCacheManager mediaCache;
     private final HostCallbacks host;
     private final TvDataEngine engine;
+    private final boolean isTvDevice;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioPool = Executors.newFixedThreadPool(3);
     private final float density;
@@ -152,6 +155,10 @@ public class TvNativeScreenController {
     private TextView btnBarcode;
     private TextView btnTheme;
     private TextView btnRefresh;
+    private TextView btnNotifications;
+    private TextView btnScanCam;
+    private TextView btnFeedback;
+    private TvDataEngine.ShiftBlock pendingScanDateBlock;
     private final List<TextView> lineTabButtons = new ArrayList<>();
     private final List<TvWindowTileView> visibleTileViews = new ArrayList<>();
 
@@ -225,6 +232,8 @@ public class TvNativeScreenController {
         this.host = host;
         this.density = activity.getResources().getDisplayMetrics().density;
         this.engine = new TvDataEngine(activity, prefs);
+        this.isTvDevice = this.engine.isTvDevice;
+        this.focusIdleHidden = !this.isTvDevice;
         this.isDarkTheme = "dark".equals(prefs.getString("app_theme", "light"));
         this.switchCountdownSec = engine.settings.switchIntervalSec;
         this.refreshCountdownSec = engine.settings.refreshIntervalMin * 60;
@@ -248,8 +257,8 @@ public class TvNativeScreenController {
 
         mainColumn = new LinearLayout(activity);
         mainColumn.setOrientation(LinearLayout.VERTICAL);
-        int padH = dp(20);
-        mainColumn.setPadding(padH, dp(12), padH, dp(28));
+        int padH = dp(isTvDevice ? 20 : 12);
+        mainColumn.setPadding(padH, dp(isTvDevice ? 12 : 8), padH, dp(28));
         mainScrollView.addView(mainColumn, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -328,7 +337,9 @@ public class TvNativeScreenController {
         mainHandler.postDelayed(oneSecTicker, 1000L);
         startGlassReflectAnimator();
         brandLogoView.setAnimationActive(true);
-        showRemoteHintTemporarily();
+        if (isTvDevice) {
+            showRemoteHintTemporarily();
+        }
 
         // Показываем кэш мгновенно, затем проверяем доступ и обновляем данные в фоне
         boolean wasApproved = "approved".equals(engine.auth.status);
@@ -406,6 +417,28 @@ public class TvNativeScreenController {
         });
     }
 
+    public void onOpenLineFromNotification(final int lineIdx) {
+        mainHandler.post(() -> {
+            if (lineIdx >= 0 && engine.getConfiguredLineIndexes().contains(lineIdx) && lineIdx != activeLineIndex) {
+                switchLineAnimated(lineIdx, lineIdx > activeLineIndex ? 1 : -1, false);
+            }
+        });
+    }
+
+    public void onBarcodeScanned(final String target, final String code) {
+        final String clean = code != null ? code.trim() : "";
+        if (clean.isEmpty()) return;
+        mainHandler.post(() -> {
+            if ("date".equals(target) && pendingScanDateBlock != null) {
+                TvDataEngine.ShiftBlock b = pendingScanDateBlock;
+                pendingScanDateBlock = null;
+                openShiftFilesDialog(b, clean);
+            } else {
+                openGlobalSearchDialog(clean);
+            }
+        });
+    }
+
     // ==================== ПОСТРОЕНИЕ РАЗДЕЛОВ ЭКРАНА ====================
 
     private void buildHeaderSection() {
@@ -415,17 +448,25 @@ public class TvNativeScreenController {
         headerActionLeft = new LinearLayout(activity);
         headerActionLeft.setOrientation(LinearLayout.HORIZONTAL);
         headerActionLeft.setGravity(Gravity.CENTER_VERTICAL);
-        btnSettings = createHeaderActionButton("☰ Настройки", () -> openSettingsDialog());
-        btnSearch = createHeaderActionButton("🔍 Поиск", () -> openGlobalSearchDialog());
-        btnBarcode = createHeaderActionButton("🏷 Код", () -> openBarcodeGeneratorDialog());
-        headerActionLeft.addView(btnSettings);
-        headerActionLeft.addView(btnSearch);
-        headerActionLeft.addView(btnBarcode);
+
+        if (isTvDevice) {
+            btnSettings = createHeaderActionButton("☰ Настройки", () -> openSettingsDialog());
+            btnSearch = createHeaderActionButton("🔍 Поиск", () -> openGlobalSearchDialog(""));
+            btnBarcode = createHeaderActionButton("🏷 Код", () -> openBarcodeGeneratorDialog());
+            headerActionLeft.addView(btnSettings);
+            headerActionLeft.addView(btnSearch);
+            headerActionLeft.addView(btnBarcode);
+        } else {
+            btnSettings = createHeaderActionButton("⚙", () -> openSettingsDialog());
+            btnNotifications = createHeaderActionButton("🔔", () -> openNotificationsDialog());
+            headerActionLeft.addView(btnSettings);
+            headerActionLeft.addView(btnNotifications);
+        }
         headerWrap.addView(headerActionLeft, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
 
         brandLogoView = new TvBrandLogoView(activity);
-        int logoSize = dp(116);
+        int logoSize = dp(isTvDevice ? 116 : 92);
         brandLogoView.setOnClickListener(v -> {
             brandLogoView.triggerTapAnimation();
             String wStr = engine.weather.tempC != null
@@ -442,14 +483,16 @@ public class TvNativeScreenController {
         headerActionRight = new LinearLayout(activity);
         headerActionRight.setOrientation(LinearLayout.HORIZONTAL);
         headerActionRight.setGravity(Gravity.CENTER_VERTICAL);
-        btnTheme = createHeaderActionButton(isDarkTheme ? "☀ Светлая" : "🌙 Тёмная", () -> {
-            isDarkTheme = !isDarkTheme;
-            host.onThemeChanged(isDarkTheme);
-            applyThemeVisuals();
-            renderLineTabs();
-            renderActiveLineContent(false);
-        });
-        btnRefresh = createHeaderActionButton("🔄 Обновить", () -> triggerDataRefresh(true));
+        btnTheme = createHeaderActionButton(
+                isTvDevice ? (isDarkTheme ? "☀ Светлая" : "🌙 Тёмная") : (isDarkTheme ? "☀" : "🌙"),
+                () -> {
+                    isDarkTheme = !isDarkTheme;
+                    host.onThemeChanged(isDarkTheme);
+                    applyThemeVisuals();
+                    renderLineTabs();
+                    renderActiveLineContent(false);
+                });
+        btnRefresh = createHeaderActionButton(isTvDevice ? "🔄 Обновить" : "🔄", () -> triggerDataRefresh(true));
         headerActionRight.addView(btnTheme);
         headerActionRight.addView(btnRefresh);
         headerWrap.addView(headerActionRight, new FrameLayout.LayoutParams(
@@ -457,6 +500,34 @@ public class TvNativeScreenController {
 
         mainColumn.addView(headerWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (!isTvDevice) {
+            HorizontalScrollView quickScroll = new HorizontalScrollView(activity);
+            quickScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout quickRow = new LinearLayout(activity);
+            quickRow.setOrientation(LinearLayout.HORIZONTAL);
+            quickRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            btnScanCam = createHeaderActionButton("📷 Сканер", () -> {
+                pendingScanDateBlock = null;
+                host.onStartBarcodeScan("global");
+            });
+            btnSearch = createHeaderActionButton("🔍 Поиск", () -> openGlobalSearchDialog(""));
+            btnBarcode = createHeaderActionButton("🏷 Штрих-код", () -> openBarcodeGeneratorDialog());
+            btnFeedback = createHeaderActionButton("💬 Отзыв", () -> openFeedbackDialog());
+
+            quickRow.addView(btnScanCam);
+            quickRow.addView(btnSearch);
+            quickRow.addView(btnBarcode);
+            quickRow.addView(btnFeedback);
+            quickScroll.addView(quickRow, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            qLp.gravity = Gravity.CENTER_HORIZONTAL;
+            qLp.bottomMargin = dp(6);
+            mainColumn.addView(quickScroll, qLp);
+        }
 
         holidayRibbonView = new TextView(activity);
         holidayRibbonView.setGravity(Gravity.CENTER);
@@ -537,7 +608,7 @@ public class TvNativeScreenController {
         inlineBroadcastMediaHost = new FrameLayout(activity);
         inlineBroadcastMediaHost.setVisibility(View.GONE);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(360));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(isTvDevice ? 360 : 210));
         mLp.topMargin = dp(10);
         inlineBroadcastBox.addView(inlineBroadcastMediaHost, mLp);
 
@@ -548,26 +619,42 @@ public class TvNativeScreenController {
     }
 
     private void buildStatusAndTabsSection() {
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-
         lineTabsRow = new LinearLayout(activity);
         lineTabsRow.setOrientation(LinearLayout.HORIZONTAL);
         lineTabsRow.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(lineTabsRow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         statusBarView = new TextView(activity);
-        statusBarView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        statusBarView.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTvDevice ? 13f : 12.2f);
         statusBarView.setTypeface(Typeface.DEFAULT_BOLD);
-        statusBarView.setGravity(Gravity.END);
-        bar.addView(statusBarView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
-        mainColumn.addView(bar, lp);
+        if (isTvDevice) {
+            LinearLayout bar = new LinearLayout(activity);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.addView(lineTabsRow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            statusBarView.setGravity(Gravity.END);
+            bar.addView(statusBarView, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(12);
+            mainColumn.addView(bar, lp);
+        } else {
+            HorizontalScrollView tabScroll = new HorizontalScrollView(activity);
+            tabScroll.setHorizontalScrollBarEnabled(false);
+            tabScroll.addView(lineTabsRow, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tLp.bottomMargin = dp(6);
+            mainColumn.addView(tabScroll, tLp);
+
+            statusBarView.setGravity(Gravity.START);
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sLp.bottomMargin = dp(10);
+            mainColumn.addView(statusBarView, sLp);
+        }
     }
 
     private void buildLineStageSection() {
@@ -709,14 +796,18 @@ public class TvNativeScreenController {
         card.addView(actRow);
 
         TextView idFoot = new TextView(activity);
-        idFoot.setText("📺 Android TV  •  ID: " + engine.getClientId());
+        idFoot.setText((isTvDevice ? "📺 Android TV" : "📱 Мобильное устройство") + "  •  ID: " + engine.getClientId());
         idFoot.setTextColor(Color.parseColor("#94A3B8"));
         idFoot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         idFoot.setPadding(0, dp(14), 0, 0);
         card.addView(idFoot);
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(dp(560), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        authOverlay.addView(card, cardLp);
+        int screenW = activity.getResources().getDisplayMetrics().widthPixels;
+        int cardW = Math.min(dp(540), Math.max(dp(280), screenW - dp(28)));
+        ScrollView authScroll = new ScrollView(activity);
+        authScroll.addView(card, new ViewGroup.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        authOverlay.addView(authScroll, cardLp);
     }
 
     private void onAuthSubmitClicked() {
@@ -762,7 +853,9 @@ public class TvNativeScreenController {
         } else if ("blocked".equals(st) || "rejected".equals(st)) {
             authStatusText.setText("⛔ Доступ ограничен администратором.\n" + engine.auth.reason);
         } else {
-            authStatusText.setText("Введите данные для подключения телевизора к серверу МСК-Технологии:");
+            authStatusText.setText(isTvDevice
+                    ? "Введите данные для подключения телевизора к серверу МСК-Технологии:"
+                    : "Введите данные для подключения устройства к серверу МСК-Технологии:");
         }
         if (showForm) {
             setFocusTarget(authLastNameEdit, false);
@@ -778,7 +871,9 @@ public class TvNativeScreenController {
         if (rootView != null) rootView.setBackgroundColor(bgColor);
         if (mainScrollView != null) mainScrollView.setBackgroundColor(Color.TRANSPARENT);
         if (brandLogoView != null) brandLogoView.setDarkTheme(isDarkTheme);
-        if (btnTheme != null) btnTheme.setText(isDarkTheme ? "☀ Светлая" : "🌙 Тёмная");
+        if (btnTheme != null) {
+            btnTheme.setText(isTvDevice ? (isDarkTheme ? "☀ Светлая" : "🌙 Тёмная") : (isDarkTheme ? "☀" : "🌙"));
+        }
         if (statusBarView != null) {
             statusBarView.setTextColor(isDarkTheme ? Color.parseColor("#A8B3C4") : Color.parseColor("#57534E"));
         }
@@ -799,7 +894,7 @@ public class TvNativeScreenController {
     }
 
     private void styleHeaderButtons() {
-        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnTheme, btnRefresh};
+        TextView[] btns = {btnSettings, btnSearch, btnBarcode, btnTheme, btnRefresh, btnNotifications, btnScanCam, btnFeedback};
         for (TextView b : btns) {
             if (b == null) continue;
             boolean isFoc = (!focusIdleHidden && b == focusedView);
@@ -980,10 +1075,10 @@ public class TvNativeScreenController {
         int viewportH = (mainScrollView != null && mainScrollView.getHeight() > 0)
                 ? mainScrollView.getHeight()
                 : activity.getResources().getDisplayMetrics().heightPixels;
-        boolean compactTwoRows = viewportH <= dp(620) || engine.settings.scalePercent >= 100;
-        int gap = dp(compactTwoRows ? 12 : 16);
+        boolean compactTwoRows = isTvDevice && (viewportH <= dp(620) || engine.settings.scalePercent >= 100);
+        int gap = dp(compactTwoRows ? 12 : 14);
         int effScalePct = engine.settings.scalePercent;
-        if (viewportH > 0 && viewportH < dp(580) && effScalePct > 86) {
+        if (isTvDevice && viewportH > 0 && viewportH < dp(580) && effScalePct > 86) {
             effScalePct = 86;
         }
 
@@ -1608,6 +1703,10 @@ public class TvNativeScreenController {
     // ==================== ДИАЛОГИ: СМЕНА (ЧЕРТЕЖИ), ПОИСК, ШТРИХ-КОД, НАСТРОЙКИ ====================
 
     private void openShiftFilesDialog(final TvDataEngine.ShiftBlock block) {
+        openShiftFilesDialog(block, "");
+    }
+
+    private void openShiftFilesDialog(final TvDataEngine.ShiftBlock block, final String initialQuery) {
         if (block == null) return;
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1622,10 +1721,35 @@ public class TvNativeScreenController {
         meta.setPadding(0, 0, 0, dp(10));
         root.addView(meta);
 
+        LinearLayout searchRow = new LinearLayout(activity);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+
         final EditText searchEdit = new EditText(activity);
         searchEdit.setHint("Поиск по номеру заказа или профилю...");
         searchEdit.setSingleLine(true);
-        root.addView(searchEdit);
+        if (initialQuery != null && !initialQuery.isEmpty()) {
+            searchEdit.setText(initialQuery);
+            searchEdit.setSelection(searchEdit.getText().length());
+        }
+        searchRow.addView(searchEdit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+        if (!isTvDevice) {
+            Button camBtn = new Button(activity);
+            camBtn.setAllCaps(false);
+            camBtn.setText("📷 Скан");
+            camBtn.setOnClickListener(v -> {
+                pendingScanDateBlock = block;
+                if (dlgRef[0] != null) dlgRef[0].dismiss();
+                host.onStartBarcodeScan("date");
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cLp.leftMargin = dp(8);
+            searchRow.addView(camBtn, cLp);
+        }
+        root.addView(searchRow);
 
         ScrollView sc = new ScrollView(activity);
         final LinearLayout listBox = new LinearLayout(activity);
@@ -1643,6 +1767,7 @@ public class TvNativeScreenController {
                 .setPositiveButton("Открыть все чертежи", null)
                 .setNegativeButton("Закрыть", null)
                 .create();
+        dlgRef[0] = dialog;
 
         Runnable rebuildList = () -> {
             listBox.removeAllViews();
@@ -1732,7 +1857,7 @@ public class TvNativeScreenController {
         });
     }
 
-    private void openGlobalSearchDialog() {
+    private void openGlobalSearchDialog(final String initialQuery) {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(14), dp(20), dp(14));
@@ -1740,6 +1865,10 @@ public class TvNativeScreenController {
         final EditText qEdit = new EditText(activity);
         qEdit.setHint("Введите номер заказа (по всем линиям)...");
         qEdit.setSingleLine(true);
+        if (initialQuery != null && !initialQuery.isEmpty()) {
+            qEdit.setText(initialQuery);
+            qEdit.setSelection(qEdit.getText().length());
+        }
         root.addView(qEdit);
 
         ScrollView sc = new ScrollView(activity);
@@ -1887,6 +2016,104 @@ public class TvNativeScreenController {
         dialog.show();
     }
 
+    private void openNotificationsDialog() {
+        ScrollView sc = new ScrollView(activity);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(12), dp(18), dp(12));
+        sc.addView(box);
+
+        String raw = prefs.getString(MainActivity.KEY_NOTIF_HISTORY, "[]");
+        JSONArray arr;
+        try {
+            arr = new JSONArray(raw != null ? raw : "[]");
+        } catch (Exception e) {
+            arr = new JSONArray();
+        }
+        if (arr.length() == 0) {
+            TextView empty = new TextView(activity);
+            empty.setText("История уведомлений пока пуста.");
+            empty.setPadding(dp(4), dp(12), dp(4), dp(12));
+            box.addView(empty);
+        } else {
+            SimpleDateFormat tf = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
+            for (int i = 0; i < arr.length() && i < 40; i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it == null) continue;
+                long ts = it.optLong("ts", 0L);
+                String tStr = ts > 0 ? tf.format(new Date(ts)) : "";
+                TextView row = new TextView(activity);
+                row.setText((tStr.isEmpty() ? "" : (tStr + "  •  "))
+                        + it.optString("title", "Уведомление")
+                        + "\n" + it.optString("body", ""));
+                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                row.setPadding(dp(4), dp(8), dp(4), dp(8));
+                box.addView(row);
+            }
+        }
+
+        new AlertDialog.Builder(activity)
+                .setTitle("Уведомления")
+                .setView(sc)
+                .setNeutralButton("Очистить", (d, w) -> {
+                    prefs.edit().putString(MainActivity.KEY_NOTIF_HISTORY, "[]").apply();
+                    showToast("История уведомлений очищена");
+                })
+                .setPositiveButton("Закрыть", null)
+                .show();
+    }
+
+    private void openFeedbackDialog() {
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(12), dp(18), dp(12));
+
+        final String[] types = {"idea", "bug", "question"};
+        final String[] typeLabels = {"💡 Идея / Пожелание", "🐛 Ошибка / Сбой", "💬 Вопрос"};
+        final int[] selIdx = {0};
+
+        final Button typeBtn = new Button(activity);
+        typeBtn.setAllCaps(false);
+        typeBtn.setText("Тип: " + typeLabels[0] + " (нажмите для смены)");
+        typeBtn.setOnClickListener(v -> {
+            selIdx[0] = (selIdx[0] + 1) % types.length;
+            typeBtn.setText("Тип: " + typeLabels[selIdx[0]] + " (нажмите для смены)");
+        });
+        root.addView(typeBtn);
+
+        final EditText authorEd = new EditText(activity);
+        authorEd.setHint("Ваше имя (необязательно)");
+        authorEd.setText(prefs.getString("feedback_author_name", ""));
+        authorEd.setSingleLine(true);
+        root.addView(authorEd);
+
+        final EditText msgEd = new EditText(activity);
+        msgEd.setHint("Опишите предложение или проблему...");
+        msgEd.setMinLines(3);
+        root.addView(msgEd);
+
+        new AlertDialog.Builder(activity)
+                .setTitle("Обратная связь")
+                .setView(root)
+                .setPositiveButton("Отправить", (d, w) -> {
+                    String txt = msgEd.getText().toString().trim();
+                    if (txt.isEmpty()) {
+                        showToast("Введите текст сообщения");
+                        return;
+                    }
+                    String authName = authorEd.getText().toString().trim();
+                    prefs.edit().putString("feedback_author_name", authName).apply();
+                    showToast("Отправка отзыва...");
+                    ioPool.execute(() -> {
+                        String err = engine.sendFeedbackBlocking(
+                                types[selIdx[0]], authName, txt, host.getFormattedAppVersion());
+                        mainHandler.post(() -> showToast(err.isEmpty() ? "✅ Спасибо! Отзыв отправлен." : ("⚠ " + err)));
+                    });
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
     private void openSettingsDialog() {
         ScrollView sc = new ScrollView(activity);
         LinearLayout box = new LinearLayout(activity);
@@ -1937,31 +2164,50 @@ public class TvNativeScreenController {
             box.addView(edLineNames[i]);
         }
 
-        // 3. Поворот экрана ТВ (0° / 90° / 180° / 270°) + физический D-pad
-        box.addView(makeLabel("Поворот экрана Android TV:"));
-        LinearLayout rotRow = new LinearLayout(activity);
-        rotRow.setOrientation(LinearLayout.HORIZONTAL);
-        int curRot = host.getTvRotationDegrees();
-        int[] rots = {0, 90, 180, 270};
-        for (final int deg : rots) {
-            Button rb = new Button(activity);
-            rb.setText(deg + "°" + (deg == curRot ? " ✓" : ""));
-            rb.setOnClickListener(v -> host.onTvRotationRequested(deg));
-            rotRow.addView(rb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // 3. Поворот экрана ТВ (только для Android TV)
+        final CheckBox cbPhysDpad;
+        if (isTvDevice) {
+            box.addView(makeLabel("Поворот экрана Android TV:"));
+            LinearLayout rotRow = new LinearLayout(activity);
+            rotRow.setOrientation(LinearLayout.HORIZONTAL);
+            int curRot = host.getTvRotationDegrees();
+            int[] rots = {0, 90, 180, 270};
+            for (final int deg : rots) {
+                Button rb = new Button(activity);
+                rb.setText(deg + "°" + (deg == curRot ? " ✓" : ""));
+                rb.setOnClickListener(v -> host.onTvRotationRequested(deg));
+                rotRow.addView(rb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            box.addView(rotRow);
+
+            cbPhysDpad = new CheckBox(activity);
+            cbPhysDpad.setText("Поворачивать стрелки пульта вместе с экраном");
+            cbPhysDpad.setChecked(host.isTvDpadPhysical());
+            box.addView(cbPhysDpad);
+        } else {
+            cbPhysDpad = null;
         }
-        box.addView(rotRow);
 
-        final CheckBox cbPhysDpad = new CheckBox(activity);
-        cbPhysDpad.setText("Поворачивать стрелки пульта вместе с экраном");
-        cbPhysDpad.setChecked(host.isTvDpadPhysical());
-        box.addView(cbPhysDpad);
-
-        // 4. Подключение (кнопка ручной проверки обновлений удалена — обновления приходят с сервера)
+        // 4. Подключение, обновления с GitHub и обратная связь
         Button srvBtn = new Button(activity);
         srvBtn.setAllCaps(false);
         srvBtn.setText("📡 Адрес локального сервера (" + ServerDiscovery.displayUrl(engine.getServerBaseUrl()) + ")");
         srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
         box.addView(srvBtn);
+
+        Button updBtn = new Button(activity);
+        updBtn.setAllCaps(false);
+        updBtn.setText("⬇ Проверить обновления приложения");
+        updBtn.setOnClickListener(v -> host.onCheckUpdateManual());
+        box.addView(updBtn);
+
+        if (!isTvDevice) {
+            Button fbBtn = new Button(activity);
+            fbBtn.setAllCaps(false);
+            fbBtn.setText("💬 Написать отзыв / Сообщить об ошибке");
+            fbBtn.setOnClickListener(v -> openFeedbackDialog());
+            box.addView(fbBtn);
+        }
 
         // 5. Скрытые инженерные настройки (открываются 6 нажатиями по версии + ПИН 1502)
         final LinearLayout devBox = new LinearLayout(activity);
@@ -2009,7 +2255,8 @@ public class TvNativeScreenController {
         box.addView(devBox);
 
         TextView verView = new TextView(activity);
-        verView.setText("Версия приложения: " + host.getFormattedAppVersion() + "  (нативный ТВ-экран)");
+        verView.setText("Версия приложения: " + host.getFormattedAppVersion()
+                + (isTvDevice ? "  (нативный ТВ-экран)" : "  (нативный мобильный экран)"));
         verView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         verView.setPadding(dp(4), dp(14), dp(4), dp(6));
         verView.setClickable(true);
@@ -2030,7 +2277,7 @@ public class TvNativeScreenController {
         box.addView(verView);
 
         new AlertDialog.Builder(activity)
-                .setTitle("Настройки Android TV")
+                .setTitle(isTvDevice ? "Настройки Android TV" : "Настройки")
                 .setView(sc)
                 .setPositiveButton("Сохранить", (d, w) -> {
                     boolean newDark = cbDark.isChecked();
@@ -2047,7 +2294,9 @@ public class TvNativeScreenController {
                         engine.settings.lineNames[i] = edLineNames[i].getText().toString().trim();
                     }
                     engine.saveSettings();
-                    host.setTvDpadPhysical(cbPhysDpad.isChecked());
+                    if (cbPhysDpad != null) {
+                        host.setTvDpadPhysical(cbPhysDpad.isChecked());
+                    }
 
                     switchCountdownSec = engine.settings.switchIntervalSec;
                     refreshCountdownSec = engine.settings.refreshIntervalMin * 60;
@@ -2199,7 +2448,9 @@ public class TvNativeScreenController {
 
     private void setFocusTarget(View target, boolean scroll) {
         focusedView = target;
-        focusIdleHidden = false;
+        if (isTvDevice) {
+            focusIdleHidden = false;
+        }
         refreshFocusVisuals();
         if (scroll && target != null) {
             smoothScrollToView(target);
@@ -2272,6 +2523,7 @@ public class TvNativeScreenController {
     }
 
     private void showRemoteHintTemporarily() {
+        if (!isTvDevice) return;
         focusIdleHidden = false;
         refreshFocusVisuals();
         if (remoteHintPill != null) {

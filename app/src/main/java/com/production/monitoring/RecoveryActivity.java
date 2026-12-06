@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,7 +14,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -30,16 +28,16 @@ import java.io.File;
 import java.util.Locale;
 
 /**
- * Облегчённый нативный экран восстановления и аварийного отката/обновления (без WebView).
- * Запускается автоматически при сбое Watchdog (40 сек / 2 сбоя подряд) или из уведомления об обновлении.
+ * Облегчённый нативный экран восстановления (без WebView).
+ * Открывается Watchdog'ом при циклическом сбое/таймауте 40 сек: позволяет перезапустить
+ * приложение, переключить режим (Нативный ↔ WebView), очистить кэш или выбрать сборку на GitHub.
  */
 public class RecoveryActivity extends Activity {
 
-    private static final String APK_RECOVERY_FILENAME = "recovery_client_apk.apk";
+    private static final String APK_RECOVERY_FILENAME = "recovery_github_apk.apk";
 
     private SharedPreferences prefs;
     private TextView statusView;
-    private TextView modeBtnRef;
     private LinearLayout versionsContainer;
     private volatile boolean busy = false;
     private volatile File pendingInstallApk = null;
@@ -57,9 +55,6 @@ public class RecoveryActivity extends Activity {
         String clientId = DeviceIdentity.getOrCreateStableClientId(this, prefs);
         String reason = StartupWatchdog.getLastFailureReason(this);
 
-        String autoCmdRaw = getIntent() != null ? getIntent().getStringExtra(NewDayWorker.EXTRA_AUTO_UPDATE_CMD) : null;
-        boolean launchedForUpdate = (autoCmdRaw != null && !autoCmdRaw.trim().isEmpty());
-
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#0F172A"));
         scroll.setFillViewport(true);
@@ -72,17 +67,15 @@ public class RecoveryActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText(launchedForUpdate
-                ? "📲 МСК-Технологии — Установка обновления"
-                : "🛡 МСК-Технологии — Режим восстановления");
+        title.setText("🛡 МСК-Технологии — Режим восстановления");
         title.setTextColor(Color.parseColor("#F8FAFC"));
         title.setTextSize(isTv ? 24f : 20f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
 
         TextView meta = new TextView(this);
-        String modeLabel = !isTv ? "Смартфон / Планшет (WebView)"
-                : (forceWv ? "Android TV (режим WebView)" : "Android TV (Нативный режим)");
+        String modeLabel = (isTv ? "Android TV" : "Смартфон")
+                + (forceWv ? " (WebView)" : " (Нативный режим)");
         meta.setText("Сборка #" + curVc + "  •  ID: " + clientId + "\nРежим: " + modeLabel);
         meta.setTextColor(Color.parseColor("#94A3B8"));
         meta.setTextSize(13f);
@@ -107,7 +100,7 @@ public class RecoveryActivity extends Activity {
         }
 
         statusView = new TextView(this);
-        statusView.setText("Готов к действию. Можно перезапустить приложение, сменить режим или откатить APK с Яндекс Диска.");
+        statusView.setText("Готов к действию. Можно перезапустить приложение, сменить режим (Нативный/WebView) или выбрать сборку на GitHub.");
         statusView.setTextColor(Color.parseColor("#E2E8F0"));
         statusView.setTextSize(13.5f);
         statusView.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -120,7 +113,6 @@ public class RecoveryActivity extends Activity {
         slp.bottomMargin = dp(14);
         root.addView(statusView, slp);
 
-        // Кнопки управления
         Button retryBtn = createActionButton("🔄 Запустить основное приложение", "#E07A22", "#FFFFFF");
         retryBtn.setOnClickListener(v -> {
             StartupWatchdog.reset(this);
@@ -132,34 +124,31 @@ public class RecoveryActivity extends Activity {
         root.addView(retryBtn);
         retryBtn.requestFocus();
 
-        if (isTv) {
-            Button swBtn = createActionButton(
-                    forceWv ? "📺 Переключить на Нативный ТВ-экран и запустить"
-                            : "🌐 Переключить ТВ на WebView-режим и запустить",
-                    "#2563EB", "#FFFFFF");
-            modeBtnRef = swBtn;
-            swBtn.setOnClickListener(v -> {
-                boolean nowForceWv = !prefs.getBoolean(MainActivity.KEY_TV_FORCE_WEBVIEW, false);
-                prefs.edit().putBoolean(MainActivity.KEY_TV_FORCE_WEBVIEW, nowForceWv).apply();
-                StartupWatchdog.reset(this);
-                Intent i = new Intent(this, MainActivity.class);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                startActivity(i);
-                finish();
-            });
-            root.addView(swBtn);
-        }
+        Button swBtn = createActionButton(
+                forceWv ? "📱 Переключить на Нативный экран и запустить"
+                        : "🌐 Переключить на WebView-режим и запустить",
+                "#2563EB", "#FFFFFF");
+        swBtn.setOnClickListener(v -> {
+            boolean nowForceWv = !prefs.getBoolean(MainActivity.KEY_TV_FORCE_WEBVIEW, false);
+            prefs.edit().putBoolean(MainActivity.KEY_TV_FORCE_WEBVIEW, nowForceWv).apply();
+            StartupWatchdog.reset(this);
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(i);
+            finish();
+        });
+        root.addView(swBtn);
 
         Button cacheBtn = createActionButton("🧹 Очистить кэш интерфейса (сохраняя сервер и токен)", "#334155", "#F8FAFC");
         cacheBtn.setOnClickListener(v -> clearSafeCache());
         root.addView(cacheBtn);
 
-        Button fetchBtn = createActionButton("📦 Загрузить архив сборок (Яндекс Диск / Сервер — до 6)", "#0F766E", "#FFFFFF");
-        fetchBtn.setOnClickListener(v -> loadCloudVersionsAsync());
+        Button fetchBtn = createActionButton("📦 Загрузить список релизов с GitHub (до 6)", "#0F766E", "#FFFFFF");
+        fetchBtn.setOnClickListener(v -> loadGitHubReleasesAsync());
         root.addView(fetchBtn);
 
         TextView listHeader = new TextView(this);
-        listHeader.setText("Доступные версии клиентского APK (для обновления или отката):");
+        listHeader.setText("Релизы приложения на GitHub (обновление или откат):");
         listHeader.setTextColor(Color.parseColor("#CBD5E1"));
         listHeader.setTextSize(14f);
         listHeader.setTypeface(Typeface.DEFAULT_BOLD);
@@ -172,15 +161,7 @@ public class RecoveryActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(scroll);
-
-        if (launchedForUpdate) {
-            try {
-                JSONObject cmd = new JSONObject(autoCmdRaw);
-                promptOrInstallItem(cmd);
-            } catch (Exception ignored) {
-            }
-        }
-        loadCloudVersionsAsync();
+        loadGitHubReleasesAsync();
     }
 
     @Override
@@ -207,10 +188,7 @@ public class RecoveryActivity extends Activity {
                 deleteDirContents(new File(webDir, "Cache"));
                 deleteDirContents(new File(webDir, "Code Cache"));
             }
-            prefs.edit()
-                    .remove(AppUpdater.PREF_DISMISSED_CMD_ID)
-                    .remove(NewDayWorker.KEY_PENDING_DAYS)
-                    .apply();
+            prefs.edit().remove(NewDayWorker.KEY_PENDING_DAYS).apply();
             statusView.setText("✅ Кэш очищен! Настройки сервера, токен Яндекс Диска и Client ID сохранены. Нажмите «Запустить основное приложение».");
             Toast.makeText(this, "Кэш безопасно очищен", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
@@ -218,41 +196,25 @@ public class RecoveryActivity extends Activity {
         }
     }
 
-    private void loadCloudVersionsAsync() {
+    private void loadGitHubReleasesAsync() {
         if (busy) return;
-        statusView.setText("⏳ Получение списка версий с локального ПК-сервера / Яндекс Диска...");
+        statusView.setText("⏳ Получение последних сборок с GitHub Releases...");
         new Thread(() -> {
-            String baseUrl = prefs.getString(MainActivity.KEY_SERVER_URL, "");
-            JSONObject wrapper = AppUpdater.fetchUpdatesManifestBlocking(this, prefs, baseUrl);
+            JSONArray hist = AppUpdater.fetchGitHubReleasesHistoryBlocking(6);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 versionsContainer.removeAllViews();
-                if (wrapper == null) {
-                    statusView.setText("⚠ Не удалось подключиться ни к ПК-серверу, ни к Яндекс Диску.");
-                    return;
-                }
-                JSONObject manifest = wrapper.optJSONObject("manifest");
-                JSONObject cli = manifest != null ? manifest.optJSONObject("client") : null;
-                JSONArray hist = cli != null ? cli.optJSONArray("history") : null;
                 if (hist == null || hist.length() == 0) {
-                    JSONObject latest = cli != null ? cli.optJSONObject("latest") : null;
-                    if (latest != null) {
-                        hist = new JSONArray();
-                        hist.put(latest);
-                    }
-                }
-                if (hist == null || hist.length() == 0) {
-                    statusView.setText("ℹ В облаке пока нет сохранённых сборок клиентского APK.");
+                    statusView.setText("⚠ Не удалось загрузить список релизов с GitHub.");
                     return;
                 }
                 int curVc = AppUpdater.getPackageVersionCode(this);
-                statusView.setText("✅ Загружено сборок из архива: " + hist.length() + ". Выберите нужную версию для установки или отката.");
+                statusView.setText("✅ Получено релизов с GitHub: " + hist.length() + ". Выберите версию для установки или отката.");
                 for (int i = 0; i < hist.length(); i++) {
                     JSONObject item = hist.optJSONObject(i);
                     if (item == null) continue;
                     int vc = item.optInt("version_code", 0);
                     String tag = item.optString("tag", "#" + vc);
-                    String pub = item.optString("published_at", "");
                     long sz = item.optLong("size", 0L);
                     String relLabel;
                     if (vc == curVc) relLabel = " [ТЕКУЩАЯ]";
@@ -261,12 +223,8 @@ public class RecoveryActivity extends Activity {
 
                     String txt = String.format(
                             Locale.US,
-                            "%s%s (сборка #%d) • %.1f МБ%s",
-                            tag,
-                            relLabel,
-                            vc,
-                            sz / 1048576.0,
-                            pub.isEmpty() ? "" : ("\n" + pub)
+                            "%s%s (сборка #%d) • %.1f МБ",
+                            tag, relLabel, vc, sz / 1048576.0
                     );
                     Button b = createActionButton(txt, vc == curVc ? "#334155" : "#1D4ED8", "#FFFFFF");
                     b.setOnClickListener(v -> promptOrInstallItem(item));
@@ -281,8 +239,8 @@ public class RecoveryActivity extends Activity {
         int targetVc = item.optInt("version_code", 0);
         int curVc = AppUpdater.getPackageVersionCode(this);
         String tag = item.optString("tag", "#" + targetVc);
-        String notes = item.optString("changelog", item.optString("notes", "")).trim();
-        if (notes.isEmpty()) notes = "• Сборка из архива ПК-сервера / Яндекс Диска";
+        String notes = item.optString("changelog", "").trim();
+        if (notes.isEmpty()) notes = "• Релиз на GitHub";
         String title = (targetVc > 0 && targetVc < curVc)
                 ? ("Откат на версию " + tag)
                 : ("Установка " + tag);
@@ -299,7 +257,7 @@ public class RecoveryActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !AppUpdater.canInstallPackages(this)) {
             new AlertDialog.Builder(this)
                     .setTitle("Разрешение на установку")
-                    .setMessage("Разрешите установку APK для этого приложения, чтобы продолжить обновление/откат.")
+                    .setMessage("Разрешите установку APK для этого приложения, чтобы продолжить.")
                     .setPositiveButton("Настройки", (d, w) -> {
                         waitingInstallPermission = true;
                         try {
@@ -316,23 +274,20 @@ public class RecoveryActivity extends Activity {
 
         busy = true;
         final String tag = item.optString("tag", "#" + item.optInt("version_code", 0));
-        final String cmdId = item.optString("command_id", "").trim();
-        statusView.setText("⏳ Скачивание " + tag + " с сервера / Яндекс Диска...");
+        final String apkUrl = item.optString("apk_url", "");
+        statusView.setText("⏳ Скачивание " + tag + " с GitHub...");
 
         new Thread(() -> {
             try {
-                String baseUrl = prefs.getString(MainActivity.KEY_SERVER_URL, "");
                 File apkFile = new File(getCacheDir(), APK_RECOVERY_FILENAME);
                 if (apkFile.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     apkFile.delete();
                 }
                 final long[] lastUi = {0L};
-                boolean ok = AppUpdater.downloadApkForCommandBlocking(
+                boolean ok = AppUpdater.downloadHttpApkBlocking(
                         this,
-                        prefs,
-                        item,
-                        baseUrl,
+                        apkUrl,
                         apkFile,
                         (dl, tot) -> {
                             long now = System.currentTimeMillis();
@@ -354,11 +309,8 @@ public class RecoveryActivity extends Activity {
                 runOnUiThread(() -> {
                     busy = false;
                     if (!ok || !apkFile.exists()) {
-                        statusView.setText("❌ Ошибка загрузки или проверки контрольной суммы APK.");
+                        statusView.setText("❌ Ошибка загрузки APK с GitHub.");
                         return;
-                    }
-                    if (!cmdId.isEmpty()) {
-                        prefs.edit().putString(AppUpdater.PREF_HANDLED_CMD_ID, cmdId).apply();
                     }
                     StartupWatchdog.reset(this);
                     statusView.setText("✅ APK загружен! Запуск системного установщика...");

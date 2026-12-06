@@ -2,11 +2,11 @@ package com.production.monitoring;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.view.View;
 import android.webkit.WebView;
 import android.widget.Toast;
 
@@ -23,54 +24,58 @@ import androidx.core.content.FileProvider;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
-import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Централизованный клиентский загрузчик обновлений и откатов.
- * Клиент НЕ обращается к GitHub — получает команды от ПК-сервера или из Яндекс Диска
- * (app:/updates/updates_manifest.json) при целевой/массовой рассылке.
+ * Проверка обновлений через GitHub Releases, надёжное скачивание и установка APK (Телефон + Android TV).
  */
 public class AppUpdater {
 
+    private static final String GITHUB_LATEST_RELEASE_API =
+            "https://api.github.com/repos/ivanporud-cpu/monitoring/releases/latest";
+    private static final String GITHUB_RELEASES_LIST_API =
+            "https://api.github.com/repos/ivanporud-cpu/monitoring/releases?per_page=8";
+    private static final String APK_MIME = "application/vnd.android.package-archive";
+    private static final String USER_AGENT = "ProductionMonitoringApp";
+
     public interface UpdateBannerListener {
-        void onUpdateAvailable(String versionTag, String notes);
+        void onUpdateAvailable(String versionTag, String changelog);
     }
 
     public interface ProgressCallback {
         void onProgress(long downloadedBytes, long totalBytes);
     }
 
-    public static final String UPDATES_MANIFEST_PATH = "app:/updates/updates_manifest.json";
-    public static final String PREF_HANDLED_CMD_ID = "updates_handled_cmd_id_v1";
-    public static final String PREF_DISMISSED_CMD_ID = "updates_dismissed_cmd_id_v1";
-    private static final String APK_CACHE_FILENAME = "server_pushed_update.apk";
-
     private final Activity activity;
-    private volatile JSONObject pendingCommand = null;
-    private volatile File pendingInstallFile = null;
-    private volatile String pendingInstallTag = null;
-    private volatile boolean awaitingInstallPermission = false;
-    private volatile boolean checkingNow = false;
-    private volatile boolean downloadingNow = false;
-    private UpdateBannerListener bannerListener;
-
-    public AppUpdater(Activity activity) {
-        this.activity = activity;
-    }
+    private final AtomicBoolean isChecking = new AtomicBoolean(false);
+    private final AtomicBoolean isDownloading = new AtomicBoolean(false);
+    private volatile UpdateBannerListener bannerListener = null;
 
     public void setUpdateBannerListener(UpdateBannerListener listener) {
         this.bannerListener = listener;
+    }
+
+    private volatile String pendingUpdateApkUrl = "";
+    private volatile String pendingUpdateTag = "";
+    private volatile String pendingUpdateNotes = "";
+    private volatile File pendingInstallApkAfterPerm = null;
+    private volatile long pendingInstallRequestedAtMs = 0L;
+
+    public AppUpdater(Activity activity) {
+        this.activity = activity;
     }
 
     public static int getPackageVersionCode(Context ctx) {
@@ -97,480 +102,479 @@ public class AppUpdater {
             }
         } catch (Exception ignored) {
         }
-        return "1.0";
+        return "1." + getCurrentVersionCode();
     }
 
     public String getFormattedVersion() {
-        return "v" + getCurrentVersionName() + " (#" + getCurrentVersionCode() + ")";
+        return "v" + getCurrentVersionName() + " (сборка #" + getCurrentVersionCode() + ")";
     }
 
     /**
-     * Проверяет назначенную ПК-сервером / Админкой команду обновления (только LAN-сервер и Яндекс Диск).
+     * Вызывается из MainActivity.onResume(): если пользователь только что выдал
+     * разрешение «Установка из неизвестных источников», сразу продолжаем установку
+     * уже скачанного APK без повторной загрузки.
      */
-    public void checkForAppUpdate(final WebView webView, final boolean manual) {
-        checkForServerDispatchedUpdate(webView, manual);
+    public void onActivityResume() {
+        final File pending = pendingInstallApkAfterPerm;
+        if (pending == null) return;
+        if (System.currentTimeMillis() - pendingInstallRequestedAtMs > 180_000L) {
+            pendingInstallApkAfterPerm = null;
+            return;
+        }
+        if (!canInstallPackages(activity)) {
+            return;
+        }
+        pendingInstallApkAfterPerm = null;
+        if (pending.isFile() && isValidApkFile(pending)) {
+            postInstallLaunch(pending, 280L);
+        }
     }
 
-    public void checkForServerDispatchedUpdate(final WebView webView, final boolean interactive) {
-        if (checkingNow || activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        checkingNow = true;
-
+    public void checkForAppUpdate(final WebView webView, final boolean manual) {
+        if (isDownloading.get()) {
+            if (manual) {
+                activity.runOnUiThread(() -> Toast.makeText(activity, "Обновление уже загружается...", Toast.LENGTH_SHORT).show());
+            }
+            return;
+        }
+        if (!isChecking.compareAndSet(false, true)) {
+            return;
+        }
+        if (manual) {
+            activity.runOnUiThread(() -> Toast.makeText(activity, "Проверка обновлений...", Toast.LENGTH_SHORT).show());
+        }
         new Thread(() -> {
+            HttpURLConnection conn = null;
             try {
-                SharedPreferences prefs = activity.getSharedPreferences(NewDayWorker.PREFS_NAME, Context.MODE_PRIVATE);
-                String baseUrl = prefs.getString(ServerDiscovery.KEY_SERVER_URL, "");
-                JSONObject wrapper = fetchUpdatesManifestBlocking(activity, prefs, baseUrl);
-                if (wrapper == null) {
-                    if (interactive) {
-                        runOnUiSafe(() -> Toast.makeText(
-                                activity, "Нет связи с ПК-сервером и Яндекс Диском", Toast.LENGTH_SHORT).show());
+                URL url = new URL(GITHUB_LATEST_RELEASE_API);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", USER_AGENT);
+
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    if (manual) {
+                        activity.runOnUiThread(() -> Toast.makeText(activity,
+                                "Не удалось проверить обновления (HTTP " + code + ")", Toast.LENGTH_LONG).show());
                     }
                     return;
                 }
 
-                JSONObject cmd = wrapper.optJSONObject("pending_command");
-                if (cmd == null) {
-                    JSONObject manifest = wrapper.optJSONObject("manifest");
-                    String cid = DeviceIdentity.getOrCreateStableClientId(activity, prefs);
-                    cmd = resolvePendingCommandForClient(manifest, cid);
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
                 }
 
-                if (cmd == null) {
-                    if (interactive) {
-                        runOnUiSafe(() -> Toast.makeText(
-                                activity, "Назначенных обновлений от сервера нет (" + getFormattedVersion() + ")",
-                                Toast.LENGTH_SHORT).show());
+                JSONObject json = new JSONObject(sb.toString());
+                String tagName = json.optString("tag_name", "");
+                int remoteBuild = parseBuildNumberStatic(tagName);
+                int localBuild = getCurrentVersionCode();
+
+                if (remoteBuild <= localBuild) {
+                    if (manual) {
+                        final String curVer = getCurrentVersionName();
+                        activity.runOnUiThread(() -> {
+                            if (activity.isFinishing() || activity.isDestroyed()) return;
+                            new AlertDialog.Builder(activity)
+                                    .setTitle("Обновлений нет")
+                                    .setMessage("У вас установлена актуальная версия приложения: v" + curVer + " (сборка #" + localBuild + ").")
+                                    .setPositiveButton("ОК", null)
+                                    .show();
+                        });
                     }
                     return;
                 }
 
-                final JSONObject finalCmd = cmd;
-                final String cmdId = finalCmd.optString("command_id", "").trim();
-                final int targetVc = finalCmd.optInt("version_code", 0);
-                final int currentVc = getCurrentVersionCode();
-                final String tag = finalCmd.optString("tag", "#" + targetVc);
-                String notes = finalCmd.optString("changelog", finalCmd.optString("notes", "")).trim();
-                if (notes.length() > 1600) notes = notes.substring(0, 1600) + "...";
-                final String changelog = notes.isEmpty()
-                        ? "• Обновление отправлено администратором"
-                        : notes;
-
-                if (targetVc <= 0 || targetVc == currentVc) {
-                    return;
-                }
-
-                String handledId = prefs.getString(PREF_HANDLED_CMD_ID, "");
-                if (!interactive && !cmdId.isEmpty() && cmdId.equals(handledId)) {
-                    return;
-                }
-
-                pendingCommand = finalCmd;
-
-                UpdateBannerListener l = bannerListener;
-                if (l != null) {
-                    try {
-                        l.onUpdateAvailable(tag, changelog);
-                    } catch (Exception ignored) {
-                    }
-                }
-
-                if (webView != null) {
-                    final String js = "if (typeof window.onAppUpdateAvailable === 'function') {" +
-                            "window.onAppUpdateAvailable(" + JSONObject.quote(tag) + "," + JSONObject.quote(changelog) + ");}";
-                    runOnUiSafe(() -> {
-                        if (!activity.isFinishing() && !activity.isDestroyed()) {
-                            webView.evaluateJavascript(js, null);
+                String apkUrl = null;
+                JSONArray assets = json.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        String name = asset.optString("name", "");
+                        if (name.toLowerCase(Locale.US).endsWith(".apk")) {
+                            apkUrl = asset.optString("browser_download_url", null);
+                            break;
                         }
-                    });
+                    }
+                }
+                if (apkUrl == null || apkUrl.isEmpty()) {
+                    if (manual) {
+                        activity.runOnUiThread(() -> Toast.makeText(activity,
+                                "В релизе " + tagName + " ещё нет APK-файла", Toast.LENGTH_LONG).show());
+                    }
+                    return;
                 }
 
-                String dismissedId = prefs.getString(PREF_DISMISSED_CMD_ID, "");
-                if (interactive || (!cmdId.isEmpty() && !cmdId.equals(dismissedId))) {
-                    final boolean isRollback = targetVc < currentVc;
-                    runOnUiSafe(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        String title = isRollback
-                                ? ("Откат на версию " + tag)
-                                : ("Доступно обновление " + tag);
-                        String body = "Команда от: " + finalCmd.optString("target_name", "Администратор")
-                                + "\nТекущая версия: " + getFormattedVersion()
-                                + "\nЦелевая сборка: " + tag + " (#" + targetVc + ")"
-                                + "\n\nИзменения:\n" + changelog;
-                        new AlertDialog.Builder(activity)
-                                .setTitle(title)
-                                .setMessage(body)
-                                .setPositiveButton("Установить", (d, w) -> downloadAndInstallCommand(finalCmd))
-                                .setNegativeButton("Позже", (d, w) -> {
-                                    if (!cmdId.isEmpty()) {
-                                        prefs.edit().putString(PREF_DISMISSED_CMD_ID, cmdId).apply();
-                                    }
-                                })
-                                .show();
-                    });
+                String rawBody = json.optString("body", "").trim();
+                if (rawBody.length() > 1600) {
+                    rawBody = rawBody.substring(0, 1600) + "...";
                 }
-            } catch (Exception ignored) {
+                final String finalChangelog = rawBody.isEmpty()
+                        ? "• Улучшена стабильность работы и исправлены ошибки"
+                        : rawBody;
+                final String finalApkUrl = apkUrl;
+                final String finalTag = tagName;
+                pendingUpdateApkUrl = finalApkUrl;
+                pendingUpdateTag = finalTag;
+                pendingUpdateNotes = finalChangelog;
+
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (webView != null) {
+                        String jsCall = "if (window.__showAppUpdateBanner) window.__showAppUpdateBanner("
+                                + JSONObject.quote(finalTag) + ", "
+                                + JSONObject.quote(finalChangelog) + ", "
+                                + JSONObject.quote(finalApkUrl) + ");";
+                        webView.evaluateJavascript(jsCall, null);
+                    }
+                    UpdateBannerListener lst = bannerListener;
+                    if (lst != null) {
+                        lst.onUpdateAvailable(finalTag, finalChangelog);
+                    }
+                    String dialogMsg = "Текущая версия: v" + getCurrentVersionName()
+                            + "\nНовая версия: " + finalTag
+                            + "\n\nЧто нового:\n" + finalChangelog
+                            + "\n\nСкачать и установить сейчас?";
+                    new AlertDialog.Builder(activity)
+                            .setTitle("Доступно обновление " + finalTag)
+                            .setMessage(dialogMsg)
+                            .setPositiveButton("Обновить", (d, w) -> downloadAndInstallApk(finalApkUrl, finalTag))
+                            .setNegativeButton("Позже", null)
+                            .show();
+                });
+            } catch (Exception e) {
+                if (manual) {
+                    activity.runOnUiThread(() -> Toast.makeText(activity,
+                            "Нет связи с GitHub для проверки обновлений", Toast.LENGTH_LONG).show());
+                }
             } finally {
-                checkingNow = false;
+                if (conn != null) conn.disconnect();
+                isChecking.set(false);
             }
         }).start();
     }
 
     public void startPendingAppUpdate(final WebView webView) {
-        JSONObject cmd = pendingCommand;
-        if (cmd != null) {
-            downloadAndInstallCommand(cmd);
+        final String url = pendingUpdateApkUrl;
+        final String tag = pendingUpdateTag;
+        if (url != null && !url.isEmpty()) {
+            activity.runOnUiThread(() -> {
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    downloadAndInstallApk(url, tag);
+                }
+            });
         } else {
-            checkForServerDispatchedUpdate(webView, true);
+            checkForAppUpdate(webView, true);
         }
     }
 
-    public void onActivityResume() {
-        if (!awaitingInstallPermission) return;
-        awaitingInstallPermission = false;
-        File file = pendingInstallFile;
-        String tag = pendingInstallTag;
-        if (file != null && file.exists() && canInstallPackages(activity)) {
-            pendingInstallFile = null;
-            pendingInstallTag = null;
-            launchApkInstallOrDowngrade(activity, file, tag);
-        }
-    }
-
-    private void downloadAndInstallCommand(final JSONObject cmd) {
-        if (downloadingNow || cmd == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
-            return;
-        }
-        downloadingNow = true;
-        final String tag = cmd.optString("tag", "#" + cmd.optInt("version_code", 0));
-        final String cmdId = cmd.optString("command_id", "").trim();
-
-        runOnUiSafe(() -> {
-            if (activity.isFinishing() || activity.isDestroyed()) {
-                downloadingNow = false;
-                return;
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !canInstallPackages(activity)) {
-                new AlertDialog.Builder(activity)
-                        .setTitle("Разрешите установку обновлений")
-                        .setMessage("Чтобы автоматически устанавливать обновления от сервера, разрешите установку из этого источника.")
-                        .setPositiveButton("Открыть настройки", (d, w) -> {
-                            awaitingInstallPermission = true;
-                            downloadingNow = false;
-                            try {
-                                Intent i = new Intent(
-                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        Uri.parse("package:" + activity.getPackageName()));
-                                activity.startActivity(i);
-                            } catch (Exception ignored) {
-                            }
-                        })
-                        .setNegativeButton("Позже", (d, w) -> downloadingNow = false)
-                        .setOnCancelListener(d -> downloadingNow = false)
-                        .show();
-                return;
-            }
-
-            final AlertDialog progressDialog = new AlertDialog.Builder(activity)
-                    .setTitle("Загрузка обновления " + tag)
-                    .setMessage("Подготовка скачивания с сервера / Яндекс Диска...")
-                    .setCancelable(false)
-                    .create();
-            progressDialog.show();
-
-            new Thread(() -> {
-                try {
-                    SharedPreferences prefs = activity.getSharedPreferences(NewDayWorker.PREFS_NAME, Context.MODE_PRIVATE);
-                    String baseUrl = prefs.getString(ServerDiscovery.KEY_SERVER_URL, "");
-                    File apkFile = new File(activity.getCacheDir(), APK_CACHE_FILENAME);
-                    if (apkFile.exists()) {
-                        //noinspection ResultOfMethodCallIgnored
-                        apkFile.delete();
-                    }
-
-                    final long[] lastTick = {0L};
-                    boolean ok = downloadApkForCommandBlocking(
-                            activity,
-                            prefs,
-                            cmd,
-                            baseUrl,
-                            apkFile,
-                            (dl, tot) -> {
-                                long now = System.currentTimeMillis();
-                                if (now - lastTick[0] < 220) return;
-                                lastTick[0] = now;
-                                runOnUiSafe(() -> {
-                                    if (!progressDialog.isShowing()) return;
-                                    if (tot > 0) {
-                                        int pct = (int) Math.min(100, (dl * 100L) / tot);
-                                        progressDialog.setMessage(String.format(
-                                                Locale.US, "Скачивание APK: %d%% (%.1f / %.1f МБ)",
-                                                pct, dl / 1048576.0, tot / 1048576.0));
-                                    } else {
-                                        progressDialog.setMessage(String.format(
-                                                Locale.US, "Скачивание APK: %.1f МБ...", dl / 1048576.0));
-                                    }
-                                });
-                            }
-                    );
-
-                    runOnUiSafe(() -> {
-                        try { progressDialog.dismiss(); } catch (Exception ignored) {}
-                        if (!ok || !apkFile.exists()) {
-                            Toast.makeText(activity, "Не удалось скачать или проверить APK", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (!cmdId.isEmpty()) {
-                            prefs.edit().putString(PREF_HANDLED_CMD_ID, cmdId).apply();
-                        }
-                        if (!canInstallPackages(activity)) {
-                            pendingInstallFile = apkFile;
-                            pendingInstallTag = tag;
-                            awaitingInstallPermission = true;
-                            try {
-                                Intent i = new Intent(
-                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        Uri.parse("package:" + activity.getPackageName()));
-                                activity.startActivity(i);
-                            } catch (Exception ignored) {
-                            }
-                            return;
-                        }
-                        launchApkInstallOrDowngrade(activity, apkFile, tag);
-                    });
-                } finally {
-                    downloadingNow = false;
-                }
-            }).start();
-        });
-    }
-
-    // ==================== ОБЩИЕ БЛОКИРУЮЩИЕ ХЕЛПЕРЫ (для RecoveryActivity и NewDayWorker) ====================
-
-    public static JSONObject fetchUpdatesManifestBlocking(
-            Context ctx,
-            SharedPreferences prefs,
-            String baseUrl
-    ) {
-        if (ctx == null || prefs == null) return null;
-        String cid = DeviceIdentity.getOrCreateStableClientId(ctx, prefs);
-
-        // 1. Сначала пробуем локальный ПК-сервер
-        if (baseUrl != null && !baseUrl.trim().isEmpty()) {
-            String cleanBase = baseUrl.trim().replaceAll("/+$", "");
-            if (cleanBase.startsWith("http")) {
-                try {
-                    String qCid = URLEncoder.encode(cid, "UTF-8");
-                    String raw = YandexDiskClient.httpGetString(
-                            cleanBase + "/api/updates/status?client_id=" + qCid,
-                            null,
-                            2500,
-                            3500
-                    );
-                    if (raw != null && !raw.trim().isEmpty()) {
-                        JSONObject obj = new JSONObject(raw);
-                        if (obj.has("manifest")) {
-                            return obj;
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-        }
-
-        // 2. Резерв — напрямую Яндекс Диск (app:/updates/updates_manifest.json)
-        boolean yandexAllowed = prefs.getBoolean(NewDayWorker.KEY_YANDEX_ENABLED, true);
-        String tok = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN);
-        if (tok == null || tok.trim().isEmpty()) tok = YandexDiskClient.DEFAULT_YANDEX_TOKEN;
-        if (!yandexAllowed) return null;
+    public static int parseBuildNumberStatic(String tag) {
+        if (tag == null) return 0;
+        int dot = tag.lastIndexOf('.');
+        String numPart = (dot >= 0) ? tag.substring(dot + 1) : tag.replaceAll("[^0-9]", "");
         try {
-            String rawManifest = YandexDiskClient.downloadStringOrThrow(UPDATES_MANIFEST_PATH, tok.trim());
-            if (rawManifest != null && !rawManifest.trim().isEmpty()) {
-                JSONObject manifest = new JSONObject(rawManifest);
-                JSONObject wrap = new JSONObject();
-                wrap.put("manifest", manifest);
-                JSONObject cmd = resolvePendingCommandForClient(manifest, cid);
-                if (cmd != null) wrap.put("pending_command", cmd);
-                return wrap;
+            return Integer.parseInt(numPart.replaceAll("[^0-9]", ""));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private File getUpdatesDir() {
+        File dir = new File(activity.getCacheDir(), "apk_updates");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private File getTargetApkFile(String tag) {
+        String safeTag = (tag != null ? tag : "").replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (safeTag.isEmpty()) {
+            safeTag = "latest";
+        }
+        return new File(getUpdatesDir(), "update_" + safeTag + ".apk");
+    }
+
+    private void cleanupOldUpdateFiles(File keepFile) {
+        try {
+            File dir = getUpdatesDir();
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                if (keepFile != null && f.equals(keepFile)) continue;
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
             }
         } catch (Exception ignored) {
         }
-        return null;
     }
 
-    public static JSONObject resolvePendingCommandForClient(JSONObject manifest, String clientId) {
-        if (manifest == null) return null;
-        JSONObject tgts = manifest.optJSONObject("client_targets");
-        if (tgts == null) return null;
-        JSONObject globCmd = tgts.optJSONObject("global");
-        JSONObject devCmd = null;
-        JSONObject devs = tgts.optJSONObject("devices");
-        if (devs != null && clientId != null && !clientId.trim().isEmpty()) {
-            devCmd = devs.optJSONObject(clientId.trim());
-        }
-        if (devCmd != null && globCmd != null) {
-            long devTs = devCmd.optLong("issued_ts", 0L);
-            long globTs = globCmd.optLong("issued_ts", 0L);
-            return (devTs >= globTs) ? devCmd : globCmd;
-        }
-        return (devCmd != null) ? devCmd : globCmd;
+    private boolean isValidApkFile(File apkFile) {
+        return isValidApkFileStatic(activity, apkFile);
     }
 
-    public static boolean downloadApkForCommandBlocking(
-            Context ctx,
-            SharedPreferences prefs,
-            JSONObject item,
-            String baseUrl,
-            File destFile,
-            ProgressCallback cb
-    ) {
-        if (ctx == null || prefs == null || item == null || destFile == null) return false;
-        File parent = destFile.getParentFile();
-        if (parent != null && !parent.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            parent.mkdirs();
+    public static boolean isValidApkFileStatic(Context ctx, File apkFile) {
+        if (ctx == null || apkFile == null || !apkFile.isFile() || apkFile.length() < 100_000L) {
+            return false;
         }
-        File partFile = new File(parent, destFile.getName() + ".part");
-        String expectedSha = item.optString("sha256", "").trim().toLowerCase(Locale.US);
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+            if (info == null) return false;
+            String pkg = info.packageName;
+            return pkg == null || pkg.isEmpty() || pkg.equals(ctx.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
-        // 1. Пробуем быстрый локальный ПК-сервер
-        String localPath = item.optString("local_path", "").trim();
-        if (!localPath.isEmpty() && baseUrl != null && !baseUrl.trim().isEmpty()) {
-            String cleanBase = baseUrl.trim().replaceAll("/+$", "");
-            if (cleanBase.startsWith("http")) {
-                String url = cleanBase + (localPath.startsWith("/") ? localPath : ("/" + localPath));
-                try {
-                    downloadHttpWithProgress(url, partFile, 3000, 45000, cb);
-                    if (finalizeDownloadedApk(ctx, partFile, destFile, expectedSha)) {
-                        return true;
-                    }
-                } catch (Exception ignored) {
+    private static HttpURLConnection openConnectionFollowingRedirects(String initialUrl) throws IOException {
+        String currentUrl = initialUrl;
+        for (int hops = 0; hops < 6; hops++) {
+            URL url = new URL(currentUrl);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(45000);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Accept", "application/octet-stream, */*");
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            conn.connect();
+
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new IOException("Пустой редирект HTTP " + code);
                 }
+                currentUrl = new URL(url, loc.trim()).toString();
+                continue;
             }
+            if (code != HttpURLConnection.HTTP_OK) {
+                conn.disconnect();
+                throw new IOException("Сервер вернул HTTP " + code);
+            }
+            return conn;
+        }
+        throw new IOException("Слишком много перенаправлений при загрузке APK");
+    }
+
+    public void downloadAndInstallApk(final String apkUrl) {
+        downloadAndInstallApk(apkUrl, pendingUpdateTag);
+    }
+
+    public void downloadAndInstallApk(final String apkUrl, final String tag) {
+        if (apkUrl == null || apkUrl.trim().isEmpty()) return;
+
+        final File targetApk = getTargetApkFile(tag);
+        if (isValidApkFile(targetApk)) {
+            if (!isDownloading.get()) {
+                postInstallLaunch(targetApk, 120L);
+            }
+            return;
         }
 
-        // 2. Яндекс Диск
-        String yandexPath = item.optString("yandex_path", "").trim();
-        String tok = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN);
-        if (tok == null || tok.trim().isEmpty()) tok = YandexDiskClient.DEFAULT_YANDEX_TOKEN;
-        if (!yandexPath.isEmpty()) {
+        if (!isDownloading.compareAndSet(false, true)) {
+            Toast.makeText(activity, "Загрузка обновления уже идёт...", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final AlertDialog progressDialog = new AlertDialog.Builder(activity)
+                .setTitle("Загрузка обновления")
+                .setMessage("Подключение к GitHub...")
+                .setCancelable(false)
+                .create();
+        try {
+            progressDialog.show();
+        } catch (Exception ignored) {
+        }
+
+        new Thread(() -> {
+            Exception lastError = null;
+            File readyApk = null;
             try {
-                String href = YandexDiskClient.getDownloadHrefOrThrow(yandexPath, tok.trim());
-                downloadHttpWithProgress(href, partFile, 12000, 60000, cb);
-                if (finalizeDownloadedApk(ctx, partFile, destFile, expectedSha)) {
-                    return true;
+                for (int attempt = 1; attempt <= 2; attempt++) {
+                    HttpURLConnection conn = null;
+                    File partFile = new File(getUpdatesDir(), targetApk.getName() + ".part");
+                    try {
+                        if (partFile.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            partFile.delete();
+                        }
+                        final int curAttempt = attempt;
+                        activity.runOnUiThread(() -> {
+                            if (progressDialog.isShowing()) {
+                                progressDialog.setMessage(curAttempt == 1
+                                        ? "Скачивание APK с GitHub..."
+                                        : "Повторное скачивание APK (попытка 2)...");
+                            }
+                        });
+
+                        conn = openConnectionFollowingRedirects(apkUrl);
+                        final long totalBytes = conn.getContentLengthLong();
+                        long downloaded = 0L;
+                        long lastUiUpdateMs = 0L;
+
+                        try (InputStream in = conn.getInputStream();
+                             FileOutputStream out = new FileOutputStream(partFile)) {
+                            byte[] buf = new byte[16384];
+                            int len;
+                            while ((len = in.read(buf)) != -1) {
+                                out.write(buf, 0, len);
+                                downloaded += len;
+                                long now = System.currentTimeMillis();
+                                if (now - lastUiUpdateMs >= 250L) {
+                                    lastUiUpdateMs = now;
+                                    final long dlSnap = downloaded;
+                                    activity.runOnUiThread(() -> {
+                                        if (!progressDialog.isShowing()) return;
+                                        if (totalBytes > 0) {
+                                            int pct = (int) Math.min(100L, (dlSnap * 100L) / totalBytes);
+                                            progressDialog.setMessage(String.format(
+                                                    Locale.US,
+                                                    "Скачивание APK: %d%% (%.1f / %.1f МБ)",
+                                                    pct,
+                                                    dlSnap / (1024.0 * 1024.0),
+                                                    totalBytes / (1024.0 * 1024.0)
+                                            ));
+                                        } else {
+                                            progressDialog.setMessage(String.format(
+                                                    Locale.US,
+                                                    "Скачивание APK: %.1f МБ...",
+                                                    dlSnap / (1024.0 * 1024.0)
+                                            ));
+                                        }
+                                    });
+                                }
+                            }
+                            out.flush();
+                            try {
+                                out.getFD().sync();
+                            } catch (Exception ignored) {
+                            }
+                        }
+
+                        if (totalBytes > 0 && downloaded < totalBytes) {
+                            throw new IOException("Файл скачан не полностью (" + downloaded + " из " + totalBytes + " байт)");
+                        }
+                        if (!isValidApkFile(partFile)) {
+                            throw new IOException("Скачанный APK повреждён или неполный");
+                        }
+
+                        if (targetApk.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            targetApk.delete();
+                        }
+                        if (!partFile.renameTo(targetApk)) {
+                            throw new IOException("Не удалось подготовить файл обновления");
+                        }
+                        cleanupOldUpdateFiles(targetApk);
+                        readyApk = targetApk;
+                        lastError = null;
+                        break;
+                    } catch (Exception e) {
+                        lastError = e;
+                        if (partFile.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            partFile.delete();
+                        }
+                        if (attempt < 2) {
+                            try { Thread.sleep(700L); } catch (InterruptedException ignored) {}
+                        }
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                }
+
+                final File finalReadyApk = readyApk;
+                final Exception finalErr = lastError;
+                activity.runOnUiThread(() -> {
+                    try {
+                        if (progressDialog.isShowing()) progressDialog.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    isDownloading.set(false);
+
+                    if (finalReadyApk != null && isValidApkFile(finalReadyApk)) {
+                        postInstallLaunch(finalReadyApk, 280L);
+                    } else {
+                        String msg = (finalErr != null && finalErr.getMessage() != null)
+                                ? finalErr.getMessage()
+                                : "Неизвестная ошибка загрузки";
+                        Toast.makeText(activity, "Ошибка загрузки: " + msg, Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Throwable t) {
+                activity.runOnUiThread(() -> {
+                    try {
+                        if (progressDialog.isShowing()) progressDialog.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    isDownloading.set(false);
+                    Toast.makeText(activity, "Ошибка загрузки: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
+    }
+
+    private void postInstallLaunch(final File apkFile, final long delayMs) {
+        Runnable launchTask = () -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            launchApkInstaller(apkFile);
+        };
+        try {
+            View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+            if (decor != null) {
+                decor.postDelayed(launchTask, delayMs);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        activity.runOnUiThread(launchTask);
+    }
+
+    private void launchApkInstaller(final File apkFile) {
+        if (apkFile == null || !apkFile.isFile()) {
+            Toast.makeText(activity, "Файл обновления не найден", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                if (!activity.getPackageManager().canRequestPackageInstalls()) {
+                    pendingInstallApkAfterPerm = apkFile;
+                    pendingInstallRequestedAtMs = System.currentTimeMillis();
+                    Toast.makeText(
+                            activity,
+                            "Разрешите установку обновлений для приложения, затем вернитесь назад",
+                            Toast.LENGTH_LONG
+                    ).show();
+                    Intent permIntent = new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + activity.getPackageName())
+                    );
+                    activity.startActivity(permIntent);
+                    return;
                 }
             } catch (Exception ignored) {
             }
         }
 
-        if (partFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            partFile.delete();
-        }
-        return false;
+        launchApkInstallOrDowngrade(activity, apkFile, pendingUpdateTag);
     }
 
-    private static void downloadHttpWithProgress(
-            String urlStr,
-            File dstFile,
-            int connTimeout,
-            int readTimeout,
-            ProgressCallback cb
-    ) throws IOException {
-        if (dstFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            dstFile.delete();
-        }
-        String current = urlStr;
-        HttpURLConnection conn = null;
-        try {
-            for (int hop = 0; hop < 6; hop++) {
-                URL url = new URL(current);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(connTimeout);
-                conn.setReadTimeout(readTimeout);
-                conn.setRequestProperty("User-Agent", "MonitoringClientApp");
-                int code = conn.getResponseCode();
-                if (code >= 300 && code < 400) {
-                    String loc = conn.getHeaderField("Location");
-                    conn.disconnect();
-                    conn = null;
-                    if (loc == null || loc.trim().isEmpty()) throw new IOException("HTTP " + code);
-                    current = new URL(url, loc).toString();
-                    continue;
-                }
-                if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
-
-                long total = conn.getContentLengthLong();
-                long dl = 0;
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(dstFile)) {
-                    byte[] buf = new byte[16384];
-                    int len;
-                    while ((len = in.read(buf)) != -1) {
-                        out.write(buf, 0, len);
-                        dl += len;
-                        if (cb != null) cb.onProgress(dl, total);
-                    }
-                }
-                if (dl < 100 * 1024L) throw new IOException("Файл APK неполный");
-                return;
-            }
-            throw new IOException("Слишком много редиректов");
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-    }
-
-    private static boolean finalizeDownloadedApk(Context ctx, File partFile, File destFile, String expectedSha) {
-        if (!partFile.exists() || partFile.length() < 100 * 1024L) return false;
-        if (expectedSha != null && !expectedSha.isEmpty()) {
-            String actualSha = computeSha256Hex(partFile);
-            if (!expectedSha.equalsIgnoreCase(actualSha)) return false;
-        }
-        if (!isValidApkFile(ctx, partFile)) return false;
-        if (destFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            destFile.delete();
-        }
-        return partFile.renameTo(destFile);
-    }
-
-    private static String computeSha256Hex(File f) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            try (InputStream in = new FileInputStream(f)) {
-                byte[] buf = new byte[16384];
-                int len;
-                while ((len = in.read(buf)) != -1) {
-                    md.update(buf, 0, len);
-                }
-            }
-            byte[] dig = md.digest();
-            StringBuilder sb = new StringBuilder(dig.length * 2);
-            for (byte b : dig) {
-                sb.append(String.format(Locale.US, "%02x", b & 0xFF));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    public static boolean isValidApkFile(Context ctx, File apkFile) {
-        if (ctx == null || apkFile == null || !apkFile.exists() || apkFile.length() < 100 * 1024L) {
-            return false;
-        }
-        try {
-            PackageInfo archive = ctx.getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-            if (archive == null || archive.packageName == null) return false;
-            return ctx.getPackageName().equals(archive.packageName);
-        } catch (Exception e) {
-            return false;
-        }
-    }
+    // ==================== ХЕЛПЕРЫ ДЛЯ RECOVERY / ОТКАТА ЧЕРЕЗ GITHUB RELEASES ====================
 
     public static boolean canInstallPackages(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -582,8 +586,118 @@ public class AppUpdater {
         return true;
     }
 
+    public static JSONArray fetchGitHubReleasesHistoryBlocking(int maxCount) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(GITHUB_RELEASES_LIST_API);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            if (conn.getResponseCode() != 200) return null;
+
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            JSONArray rawArr = new JSONArray(sb.toString());
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < rawArr.length() && out.length() < maxCount; i++) {
+                JSONObject rel = rawArr.optJSONObject(i);
+                if (rel == null || rel.optBoolean("draft", false)) continue;
+                String tag = rel.optString("tag_name", rel.optString("name", "")).trim();
+                JSONArray assets = rel.optJSONArray("assets");
+                JSONObject apkAsset = null;
+                if (assets != null) {
+                    for (int j = 0; j < assets.length(); j++) {
+                        JSONObject a = assets.optJSONObject(j);
+                        if (a != null && a.optString("name", "").toLowerCase(Locale.US).endsWith(".apk")) {
+                            apkAsset = a;
+                            break;
+                        }
+                    }
+                }
+                if (apkAsset == null) continue;
+                String dlUrl = apkAsset.optString("browser_download_url", "").trim();
+                if (dlUrl.isEmpty()) continue;
+
+                JSONObject item = new JSONObject();
+                item.put("tag", tag);
+                item.put("version_code", parseBuildNumberStatic(tag));
+                item.put("apk_url", dlUrl);
+                item.put("size", apkAsset.optLong("size", 0L));
+                item.put("published_at", rel.optString("published_at", ""));
+                item.put("changelog", rel.optString("body", "").trim());
+                out.put(item);
+            }
+            return out;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public static boolean downloadHttpApkBlocking(
+            Context ctx,
+            String apkUrl,
+            File destFile,
+            ProgressCallback cb
+    ) {
+        if (ctx == null || apkUrl == null || apkUrl.trim().isEmpty() || destFile == null) return false;
+        File parent = destFile.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        File partFile = new File(parent, destFile.getName() + ".part");
+        HttpURLConnection conn = null;
+        try {
+            if (partFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                partFile.delete();
+            }
+            conn = openConnectionFollowingRedirects(apkUrl.trim());
+            long total = conn.getContentLengthLong();
+            long dl = 0L;
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(partFile)) {
+                byte[] buf = new byte[16384];
+                int len;
+                while ((len = in.read(buf)) != -1) {
+                    out.write(buf, 0, len);
+                    dl += len;
+                    if (cb != null) cb.onProgress(dl, total);
+                }
+                out.flush();
+            }
+            if ((total > 0 && dl < total) || !isValidApkFileStatic(ctx, partFile)) {
+                //noinspection ResultOfMethodCallIgnored
+                partFile.delete();
+                return false;
+            }
+            if (destFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                destFile.delete();
+            }
+            return partFile.renameTo(destFile);
+        } catch (Exception e) {
+            if (partFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                partFile.delete();
+            }
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     public static boolean launchApkInstallOrDowngrade(final Activity act, final File apkFile, final String tag) {
-        if (act == null || apkFile == null || !apkFile.exists()) return false;
+        if (act == null || apkFile == null || !apkFile.isFile()) return false;
         try {
             PackageInfo archive = act.getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
             int targetVc = 0;
@@ -597,10 +711,10 @@ public class AppUpdater {
                 String fName = "monitoring_" + (tag != null && !tag.isEmpty() ? tag : String.valueOf(targetVc)) + ".apk";
                 String savedPath = saveApkToDownloads(act, apkFile, fName);
                 String msg = "Выбрана более ранняя сборка #" + targetVc + " (текущая: #" + currentVc + ").\n\n"
-                        + "Стандартный Android не разрешает перезаписать новую версию старой напрямую.\n"
+                        + "Стандартный Android запрещает откат поверх новой версии.\n"
                         + (savedPath != null
-                        ? ("APK сохранён в Загрузки: " + savedPath + "\nУдалите текущую версию и запустите файл из Загрузок, либо попробуйте прямую установку.")
-                        : "Удалите текущую версию или попробуйте прямую установку (на части ТВ-приставок срабатывает).");
+                        ? ("APK сохранён в Загрузки: " + savedPath + "\nУдалите текущую версию и откройте файл из Загрузок, либо попробуйте прямую установку.")
+                        : "Удалите текущую версию или попробуйте прямую установку.");
                 new AlertDialog.Builder(act)
                         .setTitle("Откат версии приложения")
                         .setMessage(msg)
@@ -620,7 +734,7 @@ public class AppUpdater {
             }
             return launchFileProviderInstaller(act, apkFile);
         } catch (Exception e) {
-            Toast.makeText(act, "Ошибка запуска установщика: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(act, "Ошибка установки: " + e.getMessage(), Toast.LENGTH_LONG).show();
             return false;
         }
     }
@@ -632,21 +746,59 @@ public class AppUpdater {
                     act.getPackageName() + ".fileprovider",
                     apkFile
             );
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-            intent.setClipData(ClipData.newRawUri("apk", apkUri));
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            List<ResolveInfo> infos = act.getPackageManager().queryIntentActivities(
-                    intent, PackageManager.MATCH_DEFAULT_ONLY);
-            for (ResolveInfo ri : infos) {
-                act.grantUriPermission(
-                        ri.activityInfo.packageName, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent viewIntent = buildInstallIntentStatic(Intent.ACTION_VIEW, apkUri, false);
+            grantUriToResolvedInstallersStatic(act, viewIntent, apkUri);
+            try {
+                act.startActivity(viewIntent);
+                return true;
+            } catch (ActivityNotFoundException | SecurityException firstErr) {
+                @SuppressWarnings("deprecation")
+                Intent installIntent = buildInstallIntentStatic(Intent.ACTION_INSTALL_PACKAGE, apkUri, false);
+                installIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+                grantUriToResolvedInstallersStatic(act, installIntent, apkUri);
+                try {
+                    act.startActivity(installIntent);
+                    return true;
+                } catch (Exception secondErr) {
+                    Intent fallbackIntent = buildInstallIntentStatic(Intent.ACTION_VIEW, apkUri, true);
+                    grantUriToResolvedInstallersStatic(act, fallbackIntent, apkUri);
+                    act.startActivity(fallbackIntent);
+                    return true;
+                }
             }
-            act.startActivity(intent);
-            return true;
         } catch (Exception e) {
-            Toast.makeText(act, "Не удалось открыть установщик: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(act, "Не удалось запустить установку: " + e.getMessage(), Toast.LENGTH_LONG).show();
             return false;
+        }
+    }
+
+    private static Intent buildInstallIntentStatic(String action, Uri apkUri, boolean newTask) {
+        Intent intent = new Intent(action);
+        intent.setDataAndType(apkUri, APK_MIME);
+        intent.setClipData(ClipData.newRawUri("apk", apkUri));
+        int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if (newTask) {
+            flags |= Intent.FLAG_ACTIVITY_NEW_TASK;
+        }
+        intent.addFlags(flags);
+        return intent;
+    }
+
+    private static void grantUriToResolvedInstallersStatic(Activity act, Intent intent, Uri apkUri) {
+        try {
+            List<ResolveInfo> resList = act.getPackageManager()
+                    .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            if (resList == null) return;
+            for (ResolveInfo ri : resList) {
+                if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                    act.grantUriPermission(
+                            ri.activityInfo.packageName,
+                            apkUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
+                }
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -657,7 +809,7 @@ public class AppUpdater {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, safe);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
+                cv.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 Uri uri = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
@@ -689,11 +841,5 @@ public class AppUpdater {
         } catch (Exception ignored) {
         }
         return null;
-    }
-
-    private void runOnUiSafe(Runnable r) {
-        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
-            activity.runOnUiThread(r);
-        }
     }
 }

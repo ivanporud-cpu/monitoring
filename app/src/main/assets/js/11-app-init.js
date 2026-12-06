@@ -355,13 +355,20 @@ function initializeApp() {
                 window.AndroidApp.setServerUrl(val);
             });
         }
+        const updBtn = document.getElementById('checkAppUpdateBtn');
         const verEl = document.getElementById('appVersionText');
         if (verEl && typeof window.AndroidApp.getAppVersion === 'function') {
             try { verEl.textContent = 'Версия приложения: ' + window.AndroidApp.getAppVersion(); } catch (e) {}
         }
+        if (updBtn && typeof window.AndroidApp.checkAppUpdateManual === 'function') {
+            updBtn.style.display = 'inline-block';
+            updBtn.addEventListener('click', function() {
+                window.AndroidApp.checkAppUpdateManual();
+            });
+        }
         const tvNativeWrap = document.getElementById('tvSwitchNativeWrap');
         const tvNativeBtn = document.getElementById('switchToNativeTvBtn');
-        if (tvNativeWrap && tvNativeBtn && isTvMode() && typeof window.AndroidApp.switchToNativeTvMode === 'function') {
+        if (tvNativeWrap && tvNativeBtn && typeof window.AndroidApp.switchToNativeTvMode === 'function') {
             tvNativeWrap.style.display = 'block';
             tvNativeBtn.addEventListener('click', function() {
                 window.AndroidApp.switchToNativeTvMode();

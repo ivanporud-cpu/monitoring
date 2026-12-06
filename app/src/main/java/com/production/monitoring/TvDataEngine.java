@@ -177,6 +177,7 @@ public class TvDataEngine {
 
     private final Context context;
     private final SharedPreferences prefs;
+    public final boolean isTvDevice;
     public final TvSettings settings = new TvSettings();
     public final double[][] weights = new double[LINE_COUNT][4];
     public final List<List<ShiftBlock>> blocksByLine = new ArrayList<>();
@@ -204,6 +205,7 @@ public class TvDataEngine {
     public TvDataEngine(Context context, SharedPreferences prefs) {
         this.context = context.getApplicationContext();
         this.prefs = prefs;
+        this.isTvDevice = NewDayWorker.isAndroidTvContext(this.context);
         for (int i = 0; i < LINE_COUNT; i++) {
             System.arraycopy(DEFAULT_WEIGHTS[i], 0, weights[i], 0, 4);
             blocksByLine.add(new ArrayList<>());
@@ -609,9 +611,9 @@ public class TvDataEngine {
             payload.put("first_name", auth.firstName);
             payload.put("last_name", auth.lastName);
             payload.put("department", auth.department);
-            payload.put("device_type", "tv");
-            payload.put("platform", "Android TV " + Build.VERSION.RELEASE);
-            payload.put("app_version", "native-tv");
+            payload.put("device_type", isTvDevice ? "tv" : "phone");
+            payload.put("platform", (isTvDevice ? "Android TV " : "Android ") + Build.VERSION.RELEASE);
+            payload.put("app_version", isTvDevice ? "native-tv" : "native-mobile");
             payload.put("requested_at", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date()));
         } catch (Exception ignored) {
         }
@@ -1085,17 +1087,18 @@ public class TvDataEngine {
         st.updatedTs = b.optLong("updated_ts", 0L);
 
         boolean legacyEnabled = b.optBoolean("enabled", false);
-        JSONObject tv = b.optJSONObject("tv");
-        if (tv != null) {
-            st.enabled = tv.optBoolean("enabled", legacyEnabled);
-            st.fullscreen = tv.optBoolean("fullscreen", true);
-            st.fontSize = clamp(tv.optInt("font_size", 28), 14, 72);
-            st.mode = tv.optString("mode", "always");
-            st.intervalMin = clamp(tv.optInt("interval_min", 60), 1, 1440);
-            st.durationMin = clamp(tv.optInt("duration_min", 10), 1, 720);
-            st.dailyTimes = tv.optString("daily_times", "11:00");
+        JSONObject targetCfg = b.optJSONObject(isTvDevice ? "tv" : "phone");
+        if (targetCfg != null) {
+            st.enabled = targetCfg.optBoolean("enabled", legacyEnabled);
+            st.fullscreen = targetCfg.optBoolean("fullscreen", isTvDevice);
+            st.fontSize = clamp(targetCfg.optInt("font_size", isTvDevice ? 28 : 16), 14, 72);
+            st.mode = targetCfg.optString("mode", "always");
+            st.intervalMin = clamp(targetCfg.optInt("interval_min", 60), 1, 1440);
+            st.durationMin = clamp(targetCfg.optInt("duration_min", 10), 1, 720);
+            st.dailyTimes = targetCfg.optString("daily_times", "11:00");
         } else {
             st.enabled = legacyEnabled;
+            st.fullscreen = isTvDevice;
         }
 
         JSONArray mediaArr = b.optJSONArray("media");
@@ -1552,5 +1555,40 @@ public class TvDataEngine {
         while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
         is.close();
         return baos.toByteArray();
+    }
+
+    public String sendFeedbackBlocking(String type, String author, String message, String appVersion) {
+        if (!isYandexEnabled() || getYandexToken().isEmpty()) {
+            return "Отправка временно недоступна";
+        }
+        try {
+            String cid = getClientId();
+            String cidShort = cid.replaceAll("[^a-zA-Z0-9]", "");
+            if (cidShort.length() > 8) cidShort = cidShort.substring(cidShort.length() - 8);
+            if (cidShort.isEmpty()) cidShort = "user";
+            String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+            String rnd = Integer.toHexString((int) (System.nanoTime() & 0xFFFF));
+            String fbId = "fb_" + stamp + "_" + cidShort + "_" + rnd;
+
+            JSONObject ctx = new JSONObject();
+            ctx.put("device_type", isTvDevice ? "tv" : "phone");
+            ctx.put("platform", (isTvDevice ? "Android TV " : "Android ") + Build.VERSION.RELEASE);
+            ctx.put("app_version", appVersion != null ? appVersion : "");
+            ctx.put("data_source", lastDataSource);
+
+            JSONObject payload = new JSONObject();
+            payload.put("id", fbId);
+            payload.put("created_at", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
+            payload.put("type", (type != null && !type.isEmpty()) ? type : "idea");
+            payload.put("author", (author != null && !author.trim().isEmpty()) ? author.trim() : "Аноним");
+            payload.put("message", message != null ? message.trim() : "");
+            payload.put("client_id", cid);
+            payload.put("context", ctx);
+
+            YandexDiskClient.uploadStringOrThrow("app:/feedback/" + fbId + ".json", payload.toString(2), getYandexToken());
+            return "";
+        } catch (Exception e) {
+            return e.getMessage() != null ? e.getMessage() : "Ошибка отправки";
+        }
     }
 }
