@@ -251,7 +251,7 @@ public class TvWindowTileView extends LinearLayout {
             setScaleX(targetScale);
             setScaleY(targetScale);
         }
-        setElevation(focused ? dp(10) : dp(2));
+        setElevation(focused ? dp(14) : dp(6));
         invalidate();
     }
 
@@ -335,24 +335,25 @@ public class TvWindowTileView extends LinearLayout {
             if (i < 4) rowDividers[i].setBackgroundColor(divColor);
         }
 
-        // Градиент ПВХ импоста
+        // Градиент 3D ПВХ импоста с верхней световой фаской
         int[] impColors;
         int impBorder;
         if (laminated) {
             impColors = darkTheme
-                    ? new int[]{Color.parseColor("#74472C"), Color.parseColor("#5A341D"), Color.parseColor("#2C170B")}
-                    : new int[]{Color.parseColor("#89583A"), Color.parseColor("#6F4226"), Color.parseColor("#391E0F")};
+                    ? new int[]{Color.parseColor("#8D593A"), Color.parseColor("#6B3F24"), Color.parseColor("#472613"), Color.parseColor("#231107")}
+                    : new int[]{Color.parseColor("#A46D4A"), Color.parseColor("#7D4D2E"), Color.parseColor("#573018"), Color.parseColor("#31190B")};
             impBorder = Color.parseColor("#1A120D");
         } else if (darkTheme) {
-            impColors = new int[]{Color.parseColor("#3C4A60"), Color.parseColor("#2B3749"), Color.parseColor("#141C28")};
-            impBorder = Color.parseColor("#090D14");
+            impColors = new int[]{Color.parseColor("#51627C"), Color.parseColor("#354358"), Color.parseColor("#1E2837"), Color.parseColor("#0D131D")};
+            impBorder = Color.parseColor("#080C12");
         } else {
-            impColors = new int[]{Color.WHITE, Color.parseColor("#E6EEF6"), Color.parseColor("#BCC6D2")};
+            impColors = new int[]{Color.WHITE, Color.parseColor("#F4F8FC"), Color.parseColor("#D6E0EC"), Color.parseColor("#AEB9C7")};
             impBorder = Color.parseColor("#1A1F26");
         }
         GradientDrawable impBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, impColors);
         impBg.setStroke(Math.max(1, dp(1)), impBorder);
         impostBarView.setBackground(impBg);
+        impostBarView.setElevation(dp(3));
     }
 
     private void ensureShaders(int w, int h) {
@@ -475,13 +476,26 @@ public class TvWindowTileView extends LinearLayout {
         if (w <= 0 || h <= 0) return;
         ensureShaders(w, h);
 
-        float frameT = dp(9);
-        float beadT = dp(3);
-        float rOuter = dp(4);
+        float frameT = dp(10);
+        float beadT = dp(4);
+        float rOuter = dp(5);
         float rBead = dp(2);
 
-        // 1. Внешний ПВХ профиль рамы
-        outerRect.set(1f, 1f, w - 1f, h - 1f);
+        // 0. Объёмная 3D-экструзия рамы (нижняя/правая тень корпуса + нижний откос)
+        fillPaint.setShader(null);
+        fillPaint.setStyle(Paint.Style.FILL);
+        fillPaint.setColor(darkTheme ? Color.argb(125, 2, 6, 14) : Color.argb(54, 15, 34, 58));
+        outerRect.set(dp(3), dp(5), w - 0.5f, h);
+        canvas.drawRoundRect(outerRect, rOuter, rOuter, fillPaint);
+
+        fillPaint.setColor(laminated
+                ? Color.parseColor("#261208")
+                : (darkTheme ? Color.parseColor("#0C121D") : Color.parseColor("#8E9AA8")));
+        outerRect.set(1.5f, dp(3), w - 1f, h - dp(1));
+        canvas.drawRoundRect(outerRect, rOuter, rOuter, fillPaint);
+
+        // 1. Внешний 3D ПВХ профиль рамы
+        outerRect.set(1f, 1f, w - dp(2), h - dp(3));
         fillPaint.setShader(cachedFrameShader);
         canvas.drawRoundRect(outerRect, rOuter, rOuter, fillPaint);
         fillPaint.setShader(null);
@@ -490,18 +504,26 @@ public class TvWindowTileView extends LinearLayout {
         if (laminated) {
             woodLinePaint.setColor(darkTheme ? Color.argb(45, 24, 10, 4) : Color.argb(32, 40, 18, 7));
             int step = Math.max(4, dp(5));
-            for (int x = step; x < w; x += step) {
+            for (int x = step; x < w - dp(2); x += step) {
                 canvas.drawLine(x, 2f, x, frameT, woodLinePaint);
-                canvas.drawLine(x, h - frameT, x, h - 2f, woodLinePaint);
+                canvas.drawLine(x, h - dp(3) - frameT, x, h - dp(3), woodLinePaint);
             }
         }
+
+        // Верхне-левая 3D фаска блика и нижне-правая грань тени профиля рамы
+        strokePaint.setStrokeWidth(Math.max(1.2f, density * 1.3f));
+        strokePaint.setColor(laminated
+                ? Color.argb(135, 232, 178, 134)
+                : (darkTheme ? Color.argb(95, 200, 224, 255) : Color.argb(235, 255, 255, 255)));
+        canvas.drawLine(rOuter, 2f, outerRect.right - rOuter, 2f, strokePaint);
+        canvas.drawLine(2f, rOuter, 2f, outerRect.bottom - rOuter, strokePaint);
 
         // Контур внешней рамы
         strokePaint.setStrokeWidth(Math.max(1.5f, density * 1.4f));
         if (laminated) {
             strokePaint.setColor(darkTheme ? Color.parseColor("#8A5B3E") : Color.parseColor("#2C170B"));
         } else {
-            strokePaint.setColor(darkTheme ? Color.parseColor("#4F5F77") : Color.parseColor("#7B8795"));
+            strokePaint.setColor(darkTheme ? Color.parseColor("#4F5F77") : Color.parseColor("#73808F"));
         }
         canvas.drawRoundRect(outerRect, rOuter, rOuter, strokePaint);
 
@@ -515,12 +537,12 @@ public class TvWindowTileView extends LinearLayout {
             strokePaint.setColor(Color.argb(195, 138, 150, 165));
         }
         canvas.drawLine(2f, 2f, frameT + 1f, frameT + 1f, strokePaint);
-        canvas.drawLine(w - 2f, 2f, w - frameT - 1f, frameT + 1f, strokePaint);
-        canvas.drawLine(2f, h - 2f, frameT + 1f, h - frameT - 1f, strokePaint);
-        canvas.drawLine(w - 2f, h - 2f, w - frameT - 1f, h - frameT - 1f, strokePaint);
+        canvas.drawLine(outerRect.right - 1f, 2f, outerRect.right - frameT, frameT + 1f, strokePaint);
+        canvas.drawLine(2f, outerRect.bottom - 1f, frameT + 1f, outerRect.bottom - frameT, strokePaint);
+        canvas.drawLine(outerRect.right - 1f, outerRect.bottom - 1f, outerRect.right - frameT, outerRect.bottom - frameT, strokePaint);
 
-        // 3. Штапик
-        beadRect.set(frameT, frameT, w - frameT, h - frameT);
+        // 3. Ступенчатый 3D-штапик
+        beadRect.set(outerRect.left + frameT, outerRect.top + frameT, outerRect.right - frameT, outerRect.bottom - frameT);
         fillPaint.setShader(cachedBeadShader);
         canvas.drawRoundRect(beadRect, rBead, rBead, fillPaint);
         fillPaint.setShader(null);
@@ -529,24 +551,34 @@ public class TvWindowTileView extends LinearLayout {
         if (laminated) {
             strokePaint.setColor(darkTheme ? Color.parseColor("#7C5036") : Color.parseColor("#361D0F"));
         } else {
-            strokePaint.setColor(darkTheme ? Color.parseColor("#46556B") : Color.parseColor("#9AA6B4"));
+            strokePaint.setColor(darkTheme ? Color.parseColor("#46556B") : Color.parseColor("#909EAC"));
         }
         canvas.drawRoundRect(beadRect, rBead, rBead, strokePaint);
 
-        // 4. Стеклопакет с резиновым уплотнителем, живой погодой за окном и движущимся бликом
-        float gInset = frameT + beadT;
-        glassRect.set(gInset, gInset, w - gInset, h - gInset);
+        // 4. Глубоко утопленный стеклопакет с объёмными внутренними откосами тени
+        glassRect.set(beadRect.left + beadT, beadRect.top + beadT, beadRect.right - beadT, beadRect.bottom - beadT);
         fillPaint.setShader(cachedGlassShader);
         canvas.drawRect(glassRect, fillPaint);
         fillPaint.setShader(null);
 
-        // Живая погода ПРЯМО ЗА СТЕКЛОМ ОКНА + скользящий диагональный блик стекла
+        // Живая погода за стеклом окна + медленный диагональный блик + внутренняя 3D-тень утопленного стекла
         canvas.save();
         glassClipPath.reset();
         glassClipPath.addRect(glassRect, Path.Direction.CW);
         canvas.clipPath(glassClipPath);
 
         drawWeatherBehindGlass(canvas, glassRect);
+
+        // Верхняя и левая 3D-тень, отбрасываемая профилем рамы и штапиком на стеклопакет
+        fillPaint.setColor(Color.argb(isGlassSkyDark() ? 88 : 42, 6, 14, 28));
+        canvas.drawRect(glassRect.left, glassRect.top, glassRect.right, glassRect.top + dp(5), fillPaint);
+        canvas.drawRect(glassRect.left, glassRect.top, glassRect.left + dp(4), glassRect.bottom, fillPaint);
+
+        // Тень от горизонтального 3D-импоста прямо на нижнее стекло
+        float impBottomRel = impostBarView.getBottom();
+        if (impBottomRel > glassRect.top + dp(6) && impBottomRel < glassRect.bottom - dp(6)) {
+            canvas.drawRect(glassRect.left, impBottomRel, glassRect.right, impBottomRel + dp(4), fillPaint);
+        }
 
         if (cachedReflectShader != null) {
             double wave = Math.sin((reflectPhase + phaseOffset) * Math.PI * 2.0);
@@ -555,14 +587,14 @@ public class TvWindowTileView extends LinearLayout {
             reflectMatrix.setTranslate(dx - w * 0.22f, 0f);
             cachedReflectShader.setLocalMatrix(reflectMatrix);
             reflectPaint.setShader(cachedReflectShader);
-            reflectPaint.setAlpha((int) (205 + 45 * (wave * 0.5 + 0.5)));
+            reflectPaint.setAlpha((int) (200 + 45 * (wave * 0.5 + 0.5)));
             canvas.drawRect(glassRect, reflectPaint);
         }
         canvas.restore();
 
-        // Дистанционная рамка + чёрный уплотнитель EPDM по контуру стекла
-        strokePaint.setStrokeWidth(Math.max(1.5f, density * 1.4f));
-        strokePaint.setColor(darkTheme ? Color.argb(46, 148, 197, 245) : Color.argb(145, 234, 241, 247));
+        // Светлая нижняя/правая каёмка штапика и чёрный EPDM уплотнитель по контуру стекла
+        strokePaint.setStrokeWidth(Math.max(1.4f, density * 1.3f));
+        strokePaint.setColor(darkTheme ? Color.argb(56, 148, 197, 245) : Color.argb(165, 242, 248, 255));
         canvas.drawRect(glassRect.left + dp(2), glassRect.top + dp(2), glassRect.right - dp(2), glassRect.bottom - dp(2), strokePaint);
 
         strokePaint.setStrokeWidth(Math.max(2f, density * 1.8f));
@@ -582,23 +614,12 @@ public class TvWindowTileView extends LinearLayout {
         boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond);
         boolean isFog = "fog".equals(weatherCond);
         boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);
-        boolean isDaySun = !"night".equals(weatherTimeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
         boolean isNightMoon = "night".equals(weatherTimeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
 
         float seedShift = phaseOffset * 13.7f;
 
-        // Мягкий солнечный блик в верхнем углу стеклопакета при ясной/переменной погоде днём
-        if (isDaySun) {
-            weatherPaint.setStyle(Paint.Style.FILL);
-            float pulse = 0.85f + 0.15f * (float) Math.sin(weatherAnimSec * 0.9f + seedShift);
-            float sx = r.right - gw * 0.16f;
-            float sy = r.top + gh * 0.14f;
-            weatherPaint.setColor(Color.argb(darkTheme ? 22 : 48, 255, 232, 148));
-            canvas.drawCircle(sx, sy, Math.min(gw, gh) * 0.24f * pulse, weatherPaint);
-            weatherPaint.setColor(Color.argb(darkTheme ? 14 : 34, 255, 245, 196));
-            canvas.drawCircle(sx - gw * 0.18f, sy + gh * 0.16f, Math.min(gw, gh) * 0.10f, weatherPaint);
-        } else if (isNightMoon) {
-            // Реальная фаза Луны (месяц/четверть/полнолуние) и звёзды за стеклом ясной ночью
+        // Ночью при ясной/переменной погоде — реальная фаза Луны и мерцающие звёзды за стеклом (без дневных кругов)
+        if (isNightMoon) {
             float moonR = Math.max(6.5f * density, Math.min(gw, gh) * 0.082f);
             TvWeatherBackdropView.drawMoonPhase(
                     canvas, weatherPaint, moonPath, weatherOval,

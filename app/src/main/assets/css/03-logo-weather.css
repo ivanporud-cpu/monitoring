@@ -3,51 +3,73 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 12.1rem;
-    height: 12.1rem;
-    padding: 0.52rem;
+    width: 12.2rem;
+    height: 12.2rem;
+    padding: 0.56rem;
     border-radius: 50%;
-    background: var(--bg-card);
-    border: 0.125rem solid var(--border-soft);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.11), var(--shadow-card);
+    background: linear-gradient(145deg, #ffffff 0%, #f5f2ec 54%, #dfd8ce 100%);
+    border: 0.14rem solid #d4cdc2;
+    box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.96),
+        inset 0 -4px 8px rgba(130, 118, 102, 0.24),
+        0 5px 0 #c9c0b2,
+        0 14px 30px rgba(15, 24, 38, 0.22),
+        var(--shadow-card);
     transform-origin: center center;
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
     cursor: pointer;
-    transition: box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+    transition: box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease, transform 0.2s ease;
     -webkit-tap-highlight-color: transparent;
 }
 html[data-theme="dark"] .brand-logo-wrap {
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    background: linear-gradient(145deg, #27344a 0%, #192233 55%, #0f1623 100%);
+    border-color: #364761;
+    box-shadow:
+        inset 0 2px 3px rgba(186, 220, 255, 0.20),
+        inset 0 -5px 10px rgba(4, 8, 16, 0.72),
+        0 5px 0 #0a0f18,
+        0 16px 34px rgba(0, 0, 0, 0.58);
 }
 .brand-logo-wrap:hover {
     border-color: var(--color-warning);
-    box-shadow: 0 10px 28px rgba(224, 122, 34, 0.22), var(--shadow-card);
+    box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.96),
+        inset 0 -4px 8px rgba(224, 122, 34, 0.20),
+        0 5px 0 #d4893b,
+        0 14px 34px rgba(224, 122, 34, 0.28);
 }
 @media (max-width: 480px) {
     .brand-logo-wrap {
-        width: 10.6rem;
-        height: 10.6rem;
-        padding: 0.46rem;
+        width: 10.7rem;
+        height: 10.7rem;
+        padding: 0.48rem;
     }
 }
 @media (min-width: 1024px) {
     .brand-logo-wrap {
-        width: 13.1rem;
-        height: 13.1rem;
-        padding: 0.58rem;
+        width: 13.2rem;
+        height: 13.2rem;
+        padding: 0.60rem;
     }
 }
 .brand-logo-wrap.is-loading {
-    border-color: rgba(246, 152, 65, 0.85);
-    box-shadow: 0 0 22px rgba(246, 152, 65, 0.55), var(--shadow-card);
+    border-color: rgba(246, 152, 65, 0.92);
+    box-shadow: 0 5px 0 #b8621c, 0 0 26px rgba(246, 152, 65, 0.55), var(--shadow-card);
 }
 .brand-logo-svg {
     width: 100%;
     height: 100%;
     display: block;
     overflow: visible;
+    filter: drop-shadow(0 2.5px 3.5px rgba(18, 28, 46, 0.24));
+}
+.brand-rays {
+    filter: drop-shadow(0 1.4px 1.4px rgba(124, 45, 18, 0.34));
+}
+.brand-leaf {
+    filter: drop-shadow(0 2px 2.8px rgba(20, 54, 24, 0.38));
 }
 /* ВАЖНО: у .brand-rays и .brand-leaf НЕ задаём CSS transform-origin/transform-box,
    чтобы SVG transform="rotate(a cx cy)" всегда вращался строго вокруг центра солнца (50,50)! */

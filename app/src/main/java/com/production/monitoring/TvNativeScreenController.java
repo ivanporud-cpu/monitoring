@@ -1103,7 +1103,7 @@ public class TvNativeScreenController {
         if (glassReflectAnimator != null && glassReflectAnimator.isRunning()) return;
         lastGlassTickMs = System.currentTimeMillis();
         glassReflectAnimator = ValueAnimator.ofFloat(0f, 1f);
-        glassReflectAnimator.setDuration(8500L);
+        glassReflectAnimator.setDuration(42500L);
         glassReflectAnimator.setRepeatCount(ValueAnimator.INFINITE);
         glassReflectAnimator.setInterpolator(new LinearInterpolator());
         glassReflectAnimator.addUpdateListener(anim -> {
@@ -1956,18 +1956,12 @@ public class TvNativeScreenController {
         cbPhysDpad.setChecked(host.isTvDpadPhysical());
         box.addView(cbPhysDpad);
 
-        // 4. Подключение и обновления
+        // 4. Подключение (кнопка ручной проверки обновлений удалена — обновления приходят с сервера)
         Button srvBtn = new Button(activity);
         srvBtn.setAllCaps(false);
         srvBtn.setText("📡 Адрес локального сервера (" + ServerDiscovery.displayUrl(engine.getServerBaseUrl()) + ")");
         srvBtn.setOnClickListener(v -> host.onOpenServerDialog());
         box.addView(srvBtn);
-
-        Button updBtn = new Button(activity);
-        updBtn.setAllCaps(false);
-        updBtn.setText("⬇ Проверить обновления приложения");
-        updBtn.setOnClickListener(v -> host.onCheckUpdateManual());
-        box.addView(updBtn);
 
         // 5. Скрытые инженерные настройки (открываются 6 нажатиями по версии + ПИН 1502)
         final LinearLayout devBox = new LinearLayout(activity);

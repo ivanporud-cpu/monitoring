@@ -301,12 +301,8 @@ function showSettingsModal() {
         const srvInp = document.getElementById('apkServerUrlInput');
         if (srvInp) srvInp.value = window.AndroidApp.getServerUrl() || '';
         const verEl = document.getElementById('appVersionText');
-        const updBtn = document.getElementById('checkAppUpdateBtn');
         if (verEl && typeof window.AndroidApp.getAppVersion === 'function') {
             try { verEl.textContent = 'Версия приложения: ' + window.AndroidApp.getAppVersion(); } catch (e) {}
-        }
-        if (updBtn && typeof window.AndroidApp.checkAppUpdateManual === 'function') {
-            updBtn.style.display = 'inline-block';
         }
     }
 }

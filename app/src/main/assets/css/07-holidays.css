@@ -16,9 +16,15 @@
     pointer-events: none;
     overflow: visible;
 }
-.holiday-stage-back { z-index: 1; }
+.holiday-stage-back {
+    z-index: 1;
+    filter: drop-shadow(0 3px 5px rgba(10, 18, 34, 0.26));
+}
 .brand-logo-svg { position: relative; z-index: 2; }
-.holiday-stage-front { z-index: 4; }
+.holiday-stage-front {
+    z-index: 4;
+    filter: drop-shadow(0 4px 6px rgba(10, 18, 34, 0.34));
+}
 
 html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-back,
 html[data-holiday]:not([data-holiday="none"]):not([data-holiday="new_year"]) .holiday-stage-front {
@@ -153,32 +159,33 @@ html[data-holiday]:not([data-holiday="none"]) .header::before {
     pointer-events: none;
 }
 
-/* Верхняя полоса и ореол рамки для каждой темы */
+/* Верхняя полоса и 3D-ореол рамки для каждой праздничной темы */
 html.holiday-new_year .header::before { background: linear-gradient(90deg, #38bdf8, #fde047, #ef4444, #38bdf8); }
+html.holiday-new_year .brand-logo-wrap { border: 0.14rem solid rgba(56, 189, 248, 0.88); box-shadow: inset 0 2px 3px rgba(255,255,255,0.7), 0 5px 0 #1e40af, 0 0 28px rgba(56, 189, 248, 0.42); }
 html.holiday-defender_day .header::before { background: linear-gradient(90deg, #4d7c0f, #ca8a04, #dc2626, #4d7c0f); }
-html.holiday-defender_day .brand-logo-wrap { border: 0.125rem solid rgba(132, 204, 22, 0.78); box-shadow: 0 0 22px rgba(202, 138, 4, 0.28), var(--shadow-card); }
+html.holiday-defender_day .brand-logo-wrap { border: 0.14rem solid rgba(132, 204, 22, 0.82); box-shadow: inset 0 2px 3px rgba(255,255,255,0.6), 0 5px 0 #3f6212, 0 0 26px rgba(202, 138, 4, 0.34); }
 html.holiday-womens_day .header::before { background: linear-gradient(90deg, #f472b6, #fb7185, #fbbf24, #f472b6); }
-html.holiday-womens_day .brand-logo-wrap { border: 0.125rem solid rgba(244, 114, 182, 0.78); box-shadow: 0 0 24px rgba(244, 114, 182, 0.30), var(--shadow-card); }
+html.holiday-womens_day .brand-logo-wrap { border: 0.14rem solid rgba(244, 114, 182, 0.84); box-shadow: inset 0 2px 3px rgba(255,255,255,0.7), 0 5px 0 #be185d, 0 0 28px rgba(244, 114, 182, 0.38); }
 html.holiday-cosmonautics_day .header::before { background: linear-gradient(90deg, #6366f1, #38bdf8, #a855f7, #6366f1); }
-html.holiday-cosmonautics_day .brand-logo-wrap { border: 0.125rem solid rgba(56, 189, 248, 0.8); box-shadow: 0 0 26px rgba(99, 102, 241, 0.36), var(--shadow-card); }
+html.holiday-cosmonautics_day .brand-logo-wrap { border: 0.14rem solid rgba(56, 189, 248, 0.85); box-shadow: inset 0 2px 4px rgba(224,242,254,0.6), 0 5px 0 #312e81, 0 0 30px rgba(99, 102, 241, 0.44); }
 html.holiday-labor_day .header::before { background: linear-gradient(90deg, #22c55e, #84cc16, #facc15, #22c55e); }
-html.holiday-labor_day .brand-logo-wrap { border: 0.125rem solid rgba(34, 197, 94, 0.75); box-shadow: 0 0 22px rgba(74, 222, 128, 0.28), var(--shadow-card); }
+html.holiday-labor_day .brand-logo-wrap { border: 0.14rem solid rgba(34, 197, 94, 0.82); box-shadow: inset 0 2px 3px rgba(255,255,255,0.6), 0 5px 0 #15803d, 0 0 26px rgba(74, 222, 128, 0.34); }
 html.holiday-victory_day .header::before { background: repeating-linear-gradient(90deg, #f97316 0 12px, #111827 12px 24px); }
-html.holiday-victory_day .brand-logo-wrap { border: 0.125rem solid rgba(249, 115, 22, 0.85); box-shadow: 0 0 26px rgba(249, 115, 22, 0.35), var(--shadow-card); }
+html.holiday-victory_day .brand-logo-wrap { border: 0.14rem solid rgba(249, 115, 22, 0.88); box-shadow: inset 0 2px 3px rgba(255,255,255,0.55), 0 5px 0 #9a3412, 0 0 28px rgba(249, 115, 22, 0.42); }
 html.holiday-russia_day .header::before { background: linear-gradient(90deg, #f8fafc 0 33%, #2563eb 33% 66%, #dc2626 66% 100%); }
-html.holiday-russia_day .brand-logo-wrap { border: 0.125rem solid rgba(37, 99, 235, 0.78); box-shadow: 0 0 24px rgba(59, 130, 246, 0.32), var(--shadow-card); }
+html.holiday-russia_day .brand-logo-wrap { border: 0.14rem solid rgba(37, 99, 235, 0.84); box-shadow: inset 0 2px 3px rgba(255,255,255,0.65), 0 5px 0 #1e3a8a, 0 0 26px rgba(59, 130, 246, 0.38); }
 html.holiday-family_day .header::before { background: linear-gradient(90deg, #fef08a, #ffffff, #38bdf8, #fef08a); }
-html.holiday-family_day .brand-logo-wrap { border: 0.125rem solid rgba(250, 204, 21, 0.8); box-shadow: 0 0 24px rgba(250, 204, 21, 0.30), var(--shadow-card); }
+html.holiday-family_day .brand-logo-wrap { border: 0.14rem solid rgba(250, 204, 21, 0.85); box-shadow: inset 0 2px 3px rgba(255,255,255,0.75), 0 5px 0 #a16207, 0 0 26px rgba(250, 204, 21, 0.36); }
 html.holiday-builder_day .header::before { background: repeating-linear-gradient(-45deg, #f59e0b 0 10px, #1f2937 10px 20px); }
-html.holiday-builder_day .brand-logo-wrap { border: 0.125rem solid rgba(245, 158, 11, 0.85); box-shadow: 0 0 24px rgba(245, 158, 11, 0.32), var(--shadow-card); }
+html.holiday-builder_day .brand-logo-wrap { border: 0.14rem solid rgba(245, 158, 11, 0.88); box-shadow: inset 0 2px 3px rgba(255,255,255,0.65), 0 5px 0 #92400e, 0 0 26px rgba(245, 158, 11, 0.38); }
 html.holiday-knowledge_day .header::before { background: linear-gradient(90deg, #ea580c, #f59e0b, #b91c1c, #ea580c); }
-html.holiday-knowledge_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 88, 12, 0.78); box-shadow: 0 0 22px rgba(245, 158, 11, 0.28), var(--shadow-card); }
+html.holiday-knowledge_day .brand-logo-wrap { border: 0.14rem solid rgba(234, 88, 12, 0.84); box-shadow: inset 0 2px 3px rgba(255,255,255,0.65), 0 5px 0 #9a3412, 0 0 26px rgba(245, 158, 11, 0.34); }
 html.holiday-unity_day .header::before { background: linear-gradient(90deg, #1d4ed8, #dc2626, #eab308, #1d4ed8); }
-html.holiday-unity_day .brand-logo-wrap { border: 0.125rem solid rgba(234, 179, 8, 0.8); box-shadow: 0 0 24px rgba(234, 179, 8, 0.32), var(--shadow-card); }
+html.holiday-unity_day .brand-logo-wrap { border: 0.14rem solid rgba(234, 179, 8, 0.84); box-shadow: inset 0 2px 3px rgba(255,255,255,0.65), 0 5px 0 #854d0e, 0 0 26px rgba(234, 179, 8, 0.38); }
 html.holiday-moving .header::before { background: repeating-linear-gradient(-45deg, #f59e0b 0 12px, #78350f 12px 24px); }
 html.holiday-moving .brand-logo-wrap {
-    border: 0.125rem solid rgba(217, 155, 82, 0.82);
-    box-shadow: 0 0 22px rgba(217, 155, 82, 0.30), var(--shadow-card);
+    border: 0.14rem solid rgba(217, 155, 82, 0.88);
+    box-shadow: inset 0 2px 3px rgba(255,255,255,0.6), 0 5px 0 #6b3b12, 0 0 26px rgba(217, 155, 82, 0.36);
 }
 
 /* === АНИМАЦИИ ПРАЗДНИЧНЫХ ЭЛЕМЕНТОВ === */

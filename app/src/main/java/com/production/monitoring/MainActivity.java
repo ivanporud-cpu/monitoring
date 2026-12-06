@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -67,12 +69,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class MainActivity extends Activity {
 
-    private static final String PREFS_NAME = "monitoring_prefs";
-    private static final String KEY_SERVER_URL = ServerDiscovery.KEY_SERVER_URL;
+    public static final String PREFS_NAME = "monitoring_prefs";
+    public static final String KEY_SERVER_URL = ServerDiscovery.KEY_SERVER_URL;
     private static final String KEY_APP_THEME = "app_theme";
     private static final String KEY_TV_ROTATION = "tv_rotation_deg";
     private static final String KEY_TV_DPAD_PHYSICAL = "tv_dpad_physical";
-    private static final String KEY_TV_FORCE_WEBVIEW = "tv_force_webview_mode";
+    public static final String KEY_TV_FORCE_WEBVIEW = "tv_force_webview_mode";
     private static final String PERIODIC_WORK_NAME = "new_day_periodic_check";
     private static final int REQ_POST_NOTIFICATIONS = 2001;
     private static final int REQ_CAMERA_PERMISSION = 2002;
@@ -107,11 +109,44 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, String> asyncResults = new ConcurrentHashMap<>();
     private final ExecutorService bannerMediaPool = Executors.newFixedThreadPool(2);
     private long lastTvRepeatKeyMs = 0L;
+    private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean bootUiHealthy = false;
+    private Runnable watchdogTimeoutRunnable;
+
+    private void armStartupWatchdog(final String mode) {
+        StartupWatchdog.markBootAttemptStarted(this, mode);
+        if (watchdogTimeoutRunnable != null) {
+            watchdogHandler.removeCallbacks(watchdogTimeoutRunnable);
+        }
+        watchdogTimeoutRunnable = () -> {
+            if (!bootUiHealthy && !isFinishing() && !isDestroyed()) {
+                StartupWatchdog.triggerTimeoutRecovery(
+                        MainActivity.this,
+                        "Превышен 40-секундный лимит запуска (" + mode + ")"
+                );
+            }
+        };
+        watchdogHandler.postDelayed(watchdogTimeoutRunnable, StartupWatchdog.WATCHDOG_TIMEOUT_MS);
+    }
+
+    private void markUiBootHealthy() {
+        bootUiHealthy = true;
+        if (watchdogTimeoutRunnable != null) {
+            watchdogHandler.removeCallbacks(watchdogTimeoutRunnable);
+        }
+        StartupWatchdog.markBootHealthy(this);
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        StartupWatchdog.installUncaughtExceptionHandler(getApplicationContext());
+        if (StartupWatchdog.shouldEnterRecoveryBeforeUi(this)) {
+            startActivity(new Intent(this, RecoveryActivity.class));
+            finish();
+            return;
+        }
 
         isAndroidTvDevice = NewDayWorker.isAndroidTvContext(this);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -163,6 +198,7 @@ public class MainActivity extends Activity {
         activeBaseUrl = savedUrl.isEmpty() ? "http://localhost/" : savedUrl;
 
         usingNativeTvUi = isAndroidTvDevice && !prefs.getBoolean(KEY_TV_FORCE_WEBVIEW, false);
+        armStartupWatchdog(usingNativeTvUi ? "tv_native" : (isAndroidTvDevice ? "tv_webview" : "phone_webview"));
 
         if (usingNativeTvUi) {
             // На Android TV запускаем нативный GPU-экран без тяжёлого главного WebView
@@ -222,6 +258,7 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onSwitchToWebViewMode() {
+                    markUiBootHealthy();
                     prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, true).apply();
                     recreate();
                 }
@@ -234,8 +271,9 @@ public class MainActivity extends Activity {
                 if (tvNativeController != null) tvNativeController.showUpdateBanner(tag, notes);
             });
             tvNativeController.start();
+            rootContainer.post(this::markUiBootHealthy);
             silentDiscoverServer(false);
-            appUpdater.checkForAppUpdate(null, false);
+            appUpdater.checkForServerDispatchedUpdate(null, false);
             return;
         }
 
@@ -302,6 +340,23 @@ public class MainActivity extends Activity {
                 }
                 return super.shouldInterceptRequest(view, url);
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.postDelayed(() -> {
+                    if (!bootUiHealthy && !isFinishing() && !isDestroyed()) {
+                        view.evaluateJavascript(
+                                "(function(){ return (typeof initializeApp==='function' || (document.body && document.body.children.length>0)) ? 'ok' : ''; })()",
+                                val -> {
+                                    if (val != null && val.contains("ok")) {
+                                        markUiBootHealthy();
+                                    }
+                                }
+                        );
+                    }
+                }, 600L);
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -333,7 +388,7 @@ public class MainActivity extends Activity {
         loadWithBaseUrl(activeBaseUrl);
 
         silentDiscoverServer(false);
-        appUpdater.checkForAppUpdate(webView, false);
+        appUpdater.checkForServerDispatchedUpdate(webView, false);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -909,6 +964,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        watchdogHandler.removeCallbacksAndMessages(null);
+        if (!bootUiHealthy && isFinishing() && !isChangingConfigurations()) {
+            StartupWatchdog.clearPendingOnCleanExit(this);
+        }
         if (tvNativeController != null) {
             tvNativeController.onDestroy();
         }
@@ -931,6 +990,7 @@ public class MainActivity extends Activity {
             if (!isAndroidTvDevice) return;
             prefs.edit().putBoolean(KEY_TV_FORCE_WEBVIEW, false).apply();
             runOnUiThread(() -> {
+                markUiBootHealthy();
                 if (!isFinishing() && !isDestroyed()) {
                     recreate();
                 }
@@ -1026,8 +1086,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void markUiHealthy() {
+            runOnUiThread(MainActivity.this::markUiBootHealthy);
+        }
+
+        @JavascriptInterface
         public void checkAppUpdateManual() {
-            appUpdater.checkForAppUpdate(webView, true);
+            appUpdater.checkForServerDispatchedUpdate(webView, true);
         }
 
         @JavascriptInterface

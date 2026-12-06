@@ -258,7 +258,7 @@
 
   <!-- Ночное небо: луна и мерцающие звёзды -->
   <g class="wx-layer wx-night-sky">
-    <path d="M45 33 A7.4 7.4 0 1 0 45 47.6 A5.7 5.7 0 1 1 45 33 Z" fill="#FFF4B8"/>
+    <path id="wxMoonShape" d="M45 33 A7.4 7.4 0 1 0 45 47.6 A5.7 5.7 0 1 1 45 33 Z" fill="#FFF4B8"/>
     <circle class="wx-star st1" cx="58" cy="36" r="1.25" fill="#FFFFFF"/>
     <circle class="wx-star st2" cx="64" cy="43" r="1.0" fill="#FFEFA8"/>
     <circle class="wx-star st3" cx="35" cy="53" r="1.15" fill="#FFFFFF"/>
@@ -469,8 +469,9 @@
     <polygon points="50,43 51.8,47.5 56.5,47.8 52.8,50.8 54,55.5 50,52.8 46,55.5 47.2,50.8 43.5,47.8 48.2,47.5" fill="#FACC15"/>
   </g>
 </g>
-<circle cx="50" cy="50" r="24.8" fill="none" stroke="url(#hdr_og)" stroke-width="6.2"/>
-<path d="M 30.5 41 A 21.8 21.8 0 0 1 48 28.4" fill="none" stroke="#FFF4C2" stroke-width="2.1" stroke-linecap="round" opacity="0.85"/>
+<circle cx="50" cy="50" r="24.2" fill="none" stroke="rgba(12,24,46,0.28)" stroke-width="4.2"/>
+<circle cx="50" cy="50" r="24.8" fill="none" stroke="url(#hdr_og)" stroke-width="6.4"/>
+<path d="M 30.5 41 A 21.8 21.8 0 0 1 48 28.4" fill="none" stroke="#FFF4C2" stroke-width="2.2" stroke-linecap="round" opacity="0.90"/>
 <!-- Распашные створки окна со стеклом, профилем и ручками -->
 <g id="winSashLeft">
   <path d="M 27.5,50 A 22.5,22.5 0 0,1 50,27.5 L 50,72.5 A 22.5,22.5 0 0,1 27.5,50 Z" fill="url(#hdr_sash_glass)" stroke="#E68A2E" stroke-width="2.6" stroke-linejoin="round"/>
@@ -1136,9 +1137,8 @@
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:10.4px; border-top:1px solid var(--border-soft);">
                         <div>
                             <div style="font-weight:bold; color:var(--text-primary);" id="appVersionText">Веб-версия</div>
-                            <div class="hint" id="appVersionHint" style="margin-top:2.4px;">Проверка новых сборок APK на GitHub Releases</div>
+                            <div class="hint" id="appVersionHint" style="margin-top:2.4px;">Обновления приложения отправляются централизованно с сервера МСК</div>
                         </div>
-                        <button class="btn btn-sm" id="checkAppUpdateBtn" type="button" style="display:none;">Проверить обновления</button>
                     </div>
                 </div>
             </div>

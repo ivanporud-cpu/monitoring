@@ -129,13 +129,10 @@ public class TvWeatherBackdropView extends View {
         boolean isRain = "rain".equals(weatherCond) || "storm".equals(weatherCond);
         boolean isFog = "fog".equals(weatherCond);
         boolean isCloudy = "cloudy".equals(weatherCond) || "partly".equals(weatherCond);
-        boolean isDaySun = !"night".equals(timeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
         boolean isNightMoon = "night".equals(timeOfDay) && ("clear".equals(weatherCond) || "partly".equals(weatherCond));
 
-        // 2. Погодные слои за плитками
-        if (isDaySun) {
-            drawSunGlowBackdrop(canvas, w, h, "clear".equals(weatherCond));
-        } else if (isNightMoon) {
+        // 2. Погодные слои за плитками (без круглых солнечных/боке-пятен)
+        if (isNightMoon) {
             drawStarsBackdrop(canvas, w, h);
             float moonR = Math.max(22f * density, Math.min(w, h) * 0.048f);
             drawMoonPhase(canvas, paint, moonPath, oval, w * 0.86f, h * 0.14f, moonR, moonPhase01, true);
@@ -150,30 +147,6 @@ public class TvWeatherBackdropView extends View {
             drawCloudsBackdrop(canvas, w, h);
         } else if (!isNightMoon && ("night".equals(timeOfDay) || darkTheme)) {
             drawStarsBackdrop(canvas, w, h);
-        }
-    }
-
-    private void drawSunGlowBackdrop(Canvas canvas, int w, int h, boolean strongClear) {
-        float pulse = 0.88f + 0.12f * (float) Math.sin(animSec * 0.65f);
-        float sx = w * 0.86f;
-        float sy = h * 0.12f;
-        float baseR = Math.min(w, h) * (strongClear ? 0.34f : 0.25f) * pulse;
-        int warmA1 = darkTheme ? (strongClear ? 24 : 15) : (strongClear ? 44 : 28);
-        int warmA2 = darkTheme ? 10 : 18;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.argb(warmA2, 255, 224, 130));
-        canvas.drawCircle(sx, sy, baseR * 1.35f, paint);
-        paint.setColor(Color.argb(warmA1, 255, 236, 168));
-        canvas.drawCircle(sx, sy, baseR * 0.72f, paint);
-
-        // Небольшие мягкие солнечные боке-блики по диагонали (не перекрывают контент)
-        for (int i = 0; i < 4; i++) {
-            float t = 0.22f + i * 0.18f + (float) Math.sin(animSec * 0.45f + i) * 0.025f;
-            float bx = sx - w * 0.55f * t;
-            float by = sy + h * 0.52f * t;
-            float br = (12f + (i % 3) * 10f) * density;
-            paint.setColor(Color.argb(darkTheme ? 16 : 30, 255, 241, 184));
-            canvas.drawCircle(bx, by, br, paint);
         }
     }
 

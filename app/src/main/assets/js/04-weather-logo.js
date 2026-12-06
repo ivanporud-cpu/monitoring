@@ -184,8 +184,37 @@ function refreshSaratovSeasonAndTimeOfDay() {
     }
 }
 
+function computeSaratovMoonPhase01() {
+    const synodicMonthDays = 29.53058867;
+    const refNewMoonMs = 947182440000; // 2000-01-06T18:14:00Z
+    const daysSince = (Date.now() - refNewMoonMs) / 86400000;
+    const cycle = ((daysSince % synodicMonthDays) + synodicMonthDays) % synodicMonthDays;
+    return cycle / synodicMonthDays;
+}
+
+function buildSvgMoonPhasePath(cx, cy, r, phase01) {
+    const p = ((phase01 % 1) + 1) % 1;
+    if (p < 0.035 || p > 0.965) return '';
+    if (p >= 0.47 && p <= 0.53) {
+        return `M ${cx} ${cy - r} A ${r} ${r} 0 1 0 ${cx} ${cy + r} A ${r} ${r} 0 1 0 ${cx} ${cy - r} Z`;
+    }
+    const rx = Math.max(0.2, Math.abs(Math.cos(p * Math.PI * 2)) * r);
+    const y0 = (cy - r).toFixed(2);
+    const y1 = (cy + r).toFixed(2);
+    if (p < 0.5) {
+        const sweep = p < 0.25 ? 0 : 1;
+        return `M ${cx} ${y0} A ${r} ${r} 0 0 1 ${cx} ${y1} A ${rx.toFixed(2)} ${r} 0 0 ${sweep} ${cx} ${y0} Z`;
+    }
+    const sweep = p < 0.75 ? 1 : 0;
+    return `M ${cx} ${y0} A ${r} ${r} 0 0 0 ${cx} ${y1} A ${rx.toFixed(2)} ${r} 0 0 ${sweep} ${cx} ${y0} Z`;
+}
+
 function applySaratovWeatherVisuals() {
     refreshSaratovSeasonAndTimeOfDay();
+    const moonEl = document.getElementById('wxMoonShape');
+    if (moonEl) {
+        moonEl.setAttribute('d', buildSvgMoonPhasePath(45, 40.3, 6.8, computeSaratovMoonPhase01()));
+    }
     const logo = document.getElementById('headerBrandLogo');
     if (!logo) return;
 

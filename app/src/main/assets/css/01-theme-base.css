@@ -213,20 +213,23 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
 
 .blocks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
 
-/* Плитки смен в виде ПВХ-рам окон (по подобию чертежей визуализатора) */
+/* Плитки смен в виде объёмных 3D ПВХ-рам окон (статичный 3D-рельеф без вращения) */
 .date-block {
-    --win-frame-t: 0.68rem;
+    --win-frame-t: 0.72rem;
     position: relative;
     padding: var(--win-frame-t);
-    border-radius: 0.25rem;
+    border-radius: 0.32rem;
     cursor: pointer;
-    background: linear-gradient(145deg, #ffffff 0%, #f4f7fb 34%, #e3eaf2 72%, #c6d0dc 100%);
-    border: 1.5px solid #7b8795;
+    background: linear-gradient(148deg, #ffffff 0%, #f4f7fb 30%, #e0e8f1 68%, #bcc7d5 100%);
+    border: 1.5px solid #6e7b8b;
+    border-bottom: 3px solid #596574;
+    border-right: 2px solid #647181;
     box-shadow:
-        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.92),
-        inset -1.5px -1.5px 0 rgba(123, 135, 149, 0.35),
-        0 4px 14px rgba(11, 18, 32, 0.14),
-        0 1px 3px rgba(11, 18, 32, 0.08);
+        inset 2px 2px 0 rgba(255, 255, 255, 0.96),
+        inset -2px -2px 0 rgba(105, 118, 134, 0.45),
+        0 3px 0 #95a2b2,
+        0 10px 22px rgba(11, 18, 32, 0.20),
+        0 2px 6px rgba(11, 18, 32, 0.12);
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
     overflow: hidden;
 }
@@ -246,35 +249,37 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
 .date-block:hover {
     transform: translateY(-0.14rem);
     box-shadow:
-        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.96),
-        inset -1.5px -1.5px 0 rgba(123, 135, 149, 0.42),
-        0 8px 22px rgba(14, 34, 56, 0.22),
-        0 2px 6px rgba(14, 34, 56, 0.10);
+        inset 2px 2px 0 rgba(255, 255, 255, 0.98),
+        inset -2px -2px 0 rgba(105, 118, 134, 0.50),
+        0 4px 0 #8a97a7,
+        0 14px 28px rgba(14, 34, 56, 0.26),
+        0 3px 8px rgba(14, 34, 56, 0.14);
 }
 
-/* Контур штапика (фаска профиля вокруг стеклопакета) */
+/* Объёмный ступенчатый штапик */
 .win-frame-bead {
     position: relative;
-    padding: 0.22rem;
-    background: linear-gradient(145deg, #f9fbfd 0%, #e7eef5 52%, #ced8e3 100%);
-    border: 1px solid #9aa6b4;
+    padding: 0.25rem;
+    background: linear-gradient(148deg, #fbfdff 0%, #e5edf5 52%, #c7d2de 100%);
+    border: 1px solid #8f9cad;
     box-shadow:
-        inset 1px 1px 0 rgba(255, 255, 255, 0.85),
-        inset -1px -1px 0 rgba(154, 166, 180, 0.45);
-    border-radius: 0.12rem;
+        inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.92),
+        inset -1.5px -1.5px 0 rgba(128, 140, 156, 0.55),
+        inset 0 2px 4px rgba(14, 34, 56, 0.10);
+    border-radius: 0.14rem;
 }
 
-/* Стеклопакет с резиновым уплотнителем, дистанционной рамкой и бликами стекла */
+/* Глубоко утопленный стеклопакет с внутренними 3D-откосами тени и медленными бликами */
 .win-glass-pane {
     position: relative;
     overflow: hidden;
     border: 2px solid #1a1f26;
-    border-radius: 0.08rem;
+    border-radius: 0.10rem;
     background: linear-gradient(132deg, #e7f4fc 0%, #d4eaf7 34%, #e5f3fb 64%, #c4e0f2 100%);
     box-shadow:
-        inset 0 0 0 1.5px rgba(234, 241, 247, 0.68),
-        inset 0 0 0 2.5px rgba(138, 151, 166, 0.48),
-        inset 2px 3px 7px rgba(14, 34, 56, 0.16);
+        inset 0 0 0 1.5px rgba(234, 241, 247, 0.72),
+        inset 0 0 0 2.5px rgba(138, 151, 166, 0.52),
+        inset 4px 6px 12px rgba(14, 34, 56, 0.24);
 }
 /* Живые движущиеся диагональные блики на стекле (имитация отражения света) */
 .win-glass-pane::before {
@@ -306,20 +311,20 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
             transparent 100%
         );
     transform: translate3d(-14%, 0, 0);
-    animation: winGlassReflectDrift 8.5s ease-in-out infinite;
+    animation: winGlassReflectDrift 42.5s ease-in-out infinite;
     will-change: transform;
 }
 .date-block:nth-child(2n) .win-glass-pane::before {
-    animation-duration: 9.8s;
-    animation-delay: -2.4s;
+    animation-duration: 49s;
+    animation-delay: -12s;
 }
 .date-block:nth-child(3n) .win-glass-pane::before {
-    animation-duration: 11.2s;
-    animation-delay: -5.1s;
+    animation-duration: 56s;
+    animation-delay: -25.5s;
 }
 .date-block:nth-child(4n) .win-glass-pane::before {
-    animation-duration: 9.1s;
-    animation-delay: -7.3s;
+    animation-duration: 45.5s;
+    animation-delay: -36.5s;
 }
 @keyframes winGlassReflectDrift {
     0% {
@@ -374,30 +379,34 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
     padding-bottom: 0.62rem;
 }
 
-/* Горизонтальный импост-перемычка (профиль между верхней фрамугой и основной частью окна) */
+/* Объёмный 3D горизонтальный импост-перемычка (профиль между фрамугой и основной частью) */
 .win-impost-bar {
     position: relative;
     z-index: 2;
-    height: 0.46rem;
+    height: 0.54rem;
     margin: 0;
-    background: linear-gradient(180deg, #ffffff 0%, #f5f8fc 24%, #e4ecf4 74%, #bcc6d2 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #f3f7fc 26%, #dde6f0 68%, #aeb9c7 100%);
     border-top: 1.5px solid #1a1f26;
     border-bottom: 1.5px solid #1a1f26;
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.82),
-        0 2px 4px rgba(14, 34, 56, 0.18);
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(95, 108, 124, 0.45),
+        0 4px 6px rgba(14, 34, 56, 0.24);
 }
 
-/* Ламинированная ПВХ-рама под дерево для линии «Ламинация» */
+/* Ламинированная 3D ПВХ-рама под дерево для линии «Ламинация» */
 .date-block.win-laminated {
     background:
         repeating-linear-gradient(92deg, rgba(40, 18, 7, 0.14) 0px, rgba(40, 18, 7, 0.14) 1px, transparent 1px, transparent 5px),
-        linear-gradient(145deg, #8b593a 0%, #704327 36%, #56311a 74%, #391e0f 100%);
+        linear-gradient(148deg, #986240 0%, #744629 36%, #56311a 74%, #341b0c 100%);
     border-color: #2c170b;
+    border-bottom-color: #1c0d05;
+    border-right-color: #241208;
     box-shadow:
-        inset 1.5px 1.5px 0 rgba(196, 142, 102, 0.48),
-        inset -1.5px -1.5px 0 rgba(32, 15, 7, 0.58),
-        0 4px 14px rgba(18, 10, 5, 0.24);
+        inset 2px 2px 0 rgba(214, 158, 114, 0.54),
+        inset -2px -2px 0 rgba(26, 11, 4, 0.65),
+        0 3px 0 #261309,
+        0 10px 22px rgba(18, 10, 5, 0.30);
 }
 .date-block.win-laminated::before {
     background:
@@ -420,14 +429,17 @@ html[data-theme="dark"] .chart-scroll-wrapper::-webkit-scrollbar-thumb { backgro
         0 2px 4px rgba(14, 18, 28, 0.24);
 }
 
-/* Тёмная тема: графитовый ПВХ-профиль и ночной тонированный стеклопакет */
+/* Тёмная тема: графитовый 3D ПВХ-профиль и ночной тонированный стеклопакет */
 html[data-theme="dark"] .date-block {
-    background: linear-gradient(145deg, #3a4659 0%, #2a3547 36%, #1f2938 74%, #141c28 100%);
+    background: linear-gradient(148deg, #425066 0%, #2b374a 36%, #1f2938 74%, #131b26 100%);
     border-color: #4f5f77;
+    border-bottom: 3px solid #090e16;
+    border-right: 2px solid #0f1622;
     box-shadow:
-        inset 1.5px 1.5px 0 rgba(210, 226, 248, 0.22),
-        inset -1.5px -1.5px 0 rgba(6, 10, 18, 0.65),
-        0 5px 16px rgba(0, 0, 0, 0.45);
+        inset 2px 2px 0 rgba(210, 226, 248, 0.26),
+        inset -2px -2px 0 rgba(4, 7, 14, 0.72),
+        0 3px 0 #090e16,
+        0 10px 24px rgba(0, 0, 0, 0.54);
 }
 html[data-theme="dark"] .date-block::before {
     background:
@@ -439,24 +451,25 @@ html[data-theme="dark"] .date-block::before {
 html[data-theme="dark"] .date-block:hover {
     border-color: #6780a3;
     box-shadow:
-        inset 1.5px 1.5px 0 rgba(220, 236, 255, 0.30),
-        inset -1.5px -1.5px 0 rgba(6, 10, 18, 0.72),
-        0 8px 24px rgba(0, 0, 0, 0.58);
+        inset 2px 2px 0 rgba(220, 236, 255, 0.30),
+        inset -2px -2px 0 rgba(4, 7, 14, 0.78),
+        0 4px 0 #090e16,
+        0 14px 30px rgba(0, 0, 0, 0.62);
 }
 html[data-theme="dark"] .win-frame-bead {
-    background: linear-gradient(145deg, #313d4f 0%, #232d3d 55%, #18202d 100%);
+    background: linear-gradient(148deg, #37455a 0%, #232d3d 55%, #161d29 100%);
     border-color: #46556b;
     box-shadow:
-        inset 1px 1px 0 rgba(210, 226, 248, 0.16),
-        inset -1px -1px 0 rgba(8, 12, 20, 0.55);
+        inset 1.5px 1.5px 0 rgba(210, 226, 248, 0.18),
+        inset -1.5px -1.5px 0 rgba(6, 10, 18, 0.62);
 }
 html[data-theme="dark"] .win-glass-pane {
     border-color: #090d14;
     background: linear-gradient(132deg, #1a2c44 0%, #132136 36%, #1c314c 66%, #0e1929 100%);
     box-shadow:
-        inset 0 0 0 1.5px rgba(148, 197, 245, 0.16),
-        inset 0 0 0 2.5px rgba(85, 110, 140, 0.28),
-        inset 2px 3px 9px rgba(0, 0, 0, 0.42);
+        inset 0 0 0 1.5px rgba(148, 197, 245, 0.18),
+        inset 0 0 0 2.5px rgba(85, 110, 140, 0.30),
+        inset 4px 6px 14px rgba(0, 0, 0, 0.56);
 }
 html[data-theme="dark"] .win-glass-pane::before {
     background:
@@ -480,12 +493,12 @@ html[data-theme="dark"] .win-glass-pane::before {
         );
 }
 html[data-theme="dark"] .win-impost-bar {
-    background: linear-gradient(180deg, #3c4a60 0%, #2d394c 28%, #212b3b 76%, #141c28 100%);
+    background: linear-gradient(180deg, #4b5c75 0%, #313e52 28%, #202a3a 76%, #121924 100%);
     border-top-color: #090d14;
     border-bottom-color: #090d14;
     box-shadow:
-        inset 0 1px 0 rgba(210, 228, 250, 0.22),
-        0 2px 6px rgba(0, 0, 0, 0.45);
+        inset 0 1.5px 0 rgba(210, 228, 250, 0.28),
+        0 4px 8px rgba(0, 0, 0, 0.54);
 }
 html[data-theme="dark"] .date-block.win-laminated {
     background:

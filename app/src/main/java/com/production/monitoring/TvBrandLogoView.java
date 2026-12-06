@@ -235,17 +235,35 @@ public class TvBrandLogoView extends View {
             canvas.scale(bounceScaleX, bounceScaleY, cx, cy);
         }
 
-        float pad = size * 0.045f;
+        float pad = size * 0.055f;
         float outerR = size * 0.5f - pad;
 
-        // 1. Внешний круглый корпус логотипа
+        // 1. Внешний объёмный 3D-медальон логотипа (многослойная тень + рельефный обод + внутренний откос)
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(isDark ? Color.parseColor("#1A2232") : Color.WHITE);
-        canvas.drawCircle(cx, cy, outerR, paint);
+        paint.setColor(isDark ? Color.argb(145, 2, 6, 14) : Color.argb(46, 15, 34, 58));
+        canvas.drawCircle(cx + size * 0.015f, cy + size * 0.036f, outerR * 1.02f, paint);
+        paint.setColor(isDark ? Color.argb(165, 8, 13, 24) : Color.argb(65, 165, 156, 142));
+        canvas.drawCircle(cx, cy + size * 0.022f, outerR, paint);
 
+        paint.setShader(new LinearGradient(
+                cx - outerR, cy - outerR, cx + outerR, cy + outerR,
+                isDark
+                        ? new int[]{Color.parseColor("#2A364B"), Color.parseColor("#1B2435"), Color.parseColor("#111724")}
+                        : new int[]{Color.parseColor("#FFFFFF"), Color.parseColor("#F5F2EC"), Color.parseColor("#E1DBD1")},
+                new float[]{0f, 0.52f, 1f},
+                Shader.TileMode.CLAMP
+        ));
+        canvas.drawCircle(cx, cy, outerR, paint);
+        paint.setShader(null);
+
+        // Внутренняя глянцевая фаска обода
         strokePaint.setShader(null);
-        strokePaint.setStrokeWidth(Math.max(2f, size * (isFocusedVisual ? 0.032f : 0.016f)));
+        strokePaint.setStrokeWidth(Math.max(1.4f, size * 0.012f));
+        strokePaint.setColor(isDark ? Color.argb(80, 186, 224, 255) : Color.argb(220, 255, 255, 255));
+        canvas.drawCircle(cx, cy, outerR - size * 0.024f, strokePaint);
+
+        strokePaint.setStrokeWidth(Math.max(2f, size * (isFocusedVisual ? 0.032f : 0.018f)));
         if (isFocusedVisual) {
             strokePaint.setColor(Color.parseColor("#FEC035"));
         } else if (isLoading) {
@@ -253,16 +271,16 @@ public class TvBrandLogoView extends View {
         } else if ("new_year".equals(holidayId)) {
             strokePaint.setColor(Color.parseColor("#38BDF8"));
         } else {
-            strokePaint.setColor(isDark ? Color.parseColor("#2E3C52") : Color.parseColor("#E6E1DA"));
+            strokePaint.setColor(isDark ? Color.parseColor("#3B4D68") : Color.parseColor("#D6CFC5"));
         }
         canvas.drawCircle(cx, cy, outerR - strokePaint.getStrokeWidth() * 0.5f, strokePaint);
 
         // Коэффициент координат 100x100 SVG -> px
-        float u = (outerR * 1.92f) / 100f;
+        float u = (outerR * 1.90f) / 100f;
         canvas.save();
         canvas.translate(cx - 50f * u, cy - 50f * u);
 
-        // Праздничные элементы заднего плана (салют, триколор, венок и т.д.)
+        // Праздничные элементы заднего плана (салют, триколор, венок, кран/коробка и т.д.)
         drawHolidayBackProps(canvas, u);
 
         // Лёгкое покачивание самого логотипа для космической/праздничных тем
@@ -273,10 +291,24 @@ public class TvBrandLogoView extends View {
             canvas.translate(0f, (float) Math.sin(animSec * 1.85f) * 2.0f * u);
         }
 
-        // 2. 24 вращающихся луча солнца
+        // 2. 24 объёмных 3D-луча солнца (слой падающей тени + золотой градиент)
         canvas.save();
         canvas.rotate(rayAngle, 50f * u, 50f * u);
-        paint.setColor(Color.parseColor("#F69841"));
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(isDark ? 120 : 52, 82, 38, 6));
+        for (int i = 0; i < 24; i++) {
+            canvas.save();
+            canvas.rotate(i * 15f, 50f * u, 50f * u);
+            rect.set(48.8f * u, 5.4f * u, 52.0f * u, 17.3f * u);
+            canvas.drawRoundRect(rect, 1.0f * u, 1.0f * u, paint);
+            canvas.restore();
+        }
+        paint.setShader(new LinearGradient(
+                48f * u, 4f * u, 52f * u, 17f * u,
+                new int[]{Color.parseColor("#FFD15C"), Color.parseColor("#EA8225")},
+                null, Shader.TileMode.CLAMP
+        ));
         for (int i = 0; i < 24; i++) {
             canvas.save();
             canvas.rotate(i * 15f, 50f * u, 50f * u);
@@ -284,9 +316,10 @@ public class TvBrandLogoView extends View {
             canvas.drawRoundRect(rect, 1.0f * u, 1.0f * u, paint);
             canvas.restore();
         }
+        paint.setShader(null);
         canvas.restore();
 
-        // 3. Небо и живая погода внутри круглого окна (r = 24.4u)
+        // 3. Небо и живая погода внутри глубоко утопленного 3D-окна (r = 24.4u)
         float winR = 24.4f * u;
         canvas.save();
         clipCircle.reset();
@@ -302,50 +335,64 @@ public class TvBrandLogoView extends View {
         paint.setShader(null);
 
         drawWeatherInsideWindow(canvas, u);
+
+        // Внутренняя тень откоса окна сверху-слева для 3D глубины полости окна
+        strokePaint.setShader(null);
+        strokePaint.setColor(Color.argb(65, 10, 22, 46));
+        strokePaint.setStrokeWidth(3.2f * u);
+        canvas.drawCircle(51.4f * u, 51.6f * u, winR, strokePaint);
         canvas.restore();
 
-        // 4. Распашные створки окна (с 3D-перспективой 0° -> 138°, как в веб-версии!)
+        // 4. Распашные 3D-створки окна (с 3D-перспективой 0° -> 136°)
         drawSwingingWindowSashes(canvas, u, winR);
 
-        // 5. Оранжевая круглая рама окна
+        // 5. Объёмная 3D-рама окна (тень основания + скошенный 3D профиль + глянцевая фаска)
+        Shader orangeShadowGrad = new LinearGradient(
+                22f * u, 22f * u, 78f * u, 78f * u,
+                new int[]{Color.parseColor("#B45309"), Color.parseColor("#7C2D12")},
+                null, Shader.TileMode.CLAMP
+        );
         Shader orangeGrad = new LinearGradient(
                 22f * u, 22f * u, 78f * u, 78f * u,
-                new int[]{Color.parseColor("#FEC035"), Color.parseColor("#FB963B"), Color.parseColor("#EA8225")},
+                new int[]{Color.parseColor("#FFD25A"), Color.parseColor("#FB963B"), Color.parseColor("#D96B16")},
                 new float[]{0f, 0.48f, 1f},
                 Shader.TileMode.CLAMP
         );
-        // Вертикальный и горизонтальный импосты (становятся чуть прозрачнее, когда створки распахнуты)
-        paint.setShader(orangeGrad);
+        // Вертикальный и горизонтальный 3D импосты (с тенью)
         int impostAlpha = Math.round(255f - sashOpenProg * 120f);
+        paint.setShader(orangeShadowGrad);
         paint.setAlpha(impostAlpha);
-        canvas.drawRect(47.2f * u, 25.5f * u, 52.8f * u, 74.5f * u, paint);
-        canvas.drawRect(25.5f * u, 47.2f * u, 74.5f * u, 52.8f * u, paint);
+        canvas.drawRect(47.8f * u, 26.2f * u, 53.6f * u, 75.0f * u, paint);
+        canvas.drawRect(26.0f * u, 47.8f * u, 75.0f * u, 53.6f * u, paint);
+
+        paint.setShader(orangeGrad);
+        paint.setAlpha(impostAlpha);
+        canvas.drawRect(47.1f * u, 25.5f * u, 52.7f * u, 74.5f * u, paint);
+        canvas.drawRect(25.5f * u, 47.1f * u, 74.5f * u, 52.7f * u, paint);
         paint.setAlpha(255);
 
+        strokePaint.setShader(orangeShadowGrad);
+        strokePaint.setStrokeWidth(7.0f * u);
+        canvas.drawCircle(50.8f * u, 51.4f * u, 24.8f * u, strokePaint);
         strokePaint.setShader(orangeGrad);
         strokePaint.setStrokeWidth(6.4f * u);
         canvas.drawCircle(50f * u, 50f * u, 24.8f * u, strokePaint);
         strokePaint.setShader(null);
         paint.setShader(null);
 
-        // Светлый блик на верхней дуге рамы
-        strokePaint.setColor(Color.argb(215, 255, 244, 194));
-        strokePaint.setStrokeWidth(2.0f * u);
-        rect.set(28.2f * u, 28.2f * u, 71.8f * u, 71.8f * u);
-        canvas.drawArc(rect, 200f, 65f, false, strokePaint);
+        // Светлый 3D-блик на верхней дуге рамы
+        strokePaint.setColor(Color.argb(230, 255, 248, 212));
+        strokePaint.setStrokeWidth(2.2f * u);
+        rect.set(27.8f * u, 27.8f * u, 72.2f * u, 72.2f * u);
+        canvas.drawArc(rect, 196f, 72f, false, strokePaint);
 
-        // 6. Фирменный сезонный листок (живее качается на ветру)
+        // 6. Объёмный 3D сезонный листок (тень + глянцевый градиент + каёмка)
         float leafAmp = isWindy ? 8.5f : 3.8f;
         float leafFreq = isWindy ? 3.4f : 1.55f;
         float leafSwing = (float) Math.sin(animSec * leafFreq) * leafAmp;
         canvas.save();
         canvas.rotate(leafSwing, 58f * u, 43f * u);
 
-        int[] leafColors = resolveLeafColors();
-        paint.setShader(new LinearGradient(
-                54f * u, 22f * u, 79f * u, 47f * u,
-                leafColors[0], leafColors[1], Shader.TileMode.CLAMP
-        ));
         leafPath.reset();
         leafPath.moveTo(54.5f * u, 34f * u);
         leafPath.cubicTo(54.5f * u, 25.8f * u, 60.2f * u, 22f * u, 68.5f * u, 22f * u);
@@ -355,11 +402,26 @@ public class TvBrandLogoView extends View {
         leafPath.cubicTo(79f * u, 42.8f * u, 73.5f * u, 46.8f * u, 64.5f * u, 46.8f * u);
         leafPath.lineTo(54.5f * u, 46.8f * u);
         leafPath.close();
+
+        // Тень 3D-листка
+        canvas.save();
+        canvas.translate(1.4f * u, 2.2f * u);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(85, 12, 34, 18));
+        canvas.drawPath(leafPath, paint);
+        canvas.restore();
+
+        int[] leafColors = resolveLeafColors();
+        paint.setShader(new LinearGradient(
+                54f * u, 22f * u, 79f * u, 47f * u,
+                leafColors[0], leafColors[1], Shader.TileMode.CLAMP
+        ));
         canvas.drawPath(leafPath, paint);
         paint.setShader(null);
 
         strokePaint.setColor(Color.WHITE);
-        strokePaint.setStrokeWidth(2.3f * u);
+        strokePaint.setStrokeWidth(2.4f * u);
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
         canvas.drawPath(leafPath, strokePaint);
 
@@ -579,23 +641,45 @@ public class TvBrandLogoView extends View {
 
     private void drawHolidayFrontProps(Canvas canvas, float u) {
         if ("cosmonautics_day".equals(holidayId)) {
-            // Ракета на наклонной орбите вокруг логотипа
+            // 3D стеклянный шлем космонавта + ракета на наклонной орбите
+            strokePaint.setShader(null);
+            strokePaint.setColor(Color.argb(180, 226, 232, 240));
+            strokePaint.setStrokeWidth(2.8f * u);
+            canvas.drawCircle(50f * u, 50f * u, 46f * u, strokePaint);
+            strokePaint.setColor(Color.argb(185, 255, 255, 255));
+            strokePaint.setStrokeWidth(2.4f * u);
+            rect.set(16f * u, 16f * u, 84f * u, 84f * u);
+            canvas.drawArc(rect, 200f, 52f, false, strokePaint);
+
             float a = animSec * 1.4f;
-            float rx = 40f * u, ry = 14f * u;
+            float rx = 42f * u, ry = 14f * u;
             float ox = rx * (float) Math.cos(a);
             float oy = ry * (float) Math.sin(a);
             float tilt = -0.32f;
             float x = 50f * u + ox * (float) Math.cos(tilt) - oy * (float) Math.sin(tilt);
             float y = 50f * u + ox * (float) Math.sin(tilt) + oy * (float) Math.cos(tilt);
+            float scaleDepth = 0.78f + ((float) Math.sin(a) + 1f) * 0.22f;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.parseColor("#F97316"));
-            canvas.drawCircle(x, y, 3.6f * u, paint);
+            canvas.drawCircle(x, y, 4.0f * u * scaleDepth, paint);
             paint.setColor(Color.parseColor("#F8FAFC"));
-            canvas.drawCircle(x + 1.2f * u, y - 0.8f * u, 2.6f * u, paint);
+            canvas.drawCircle(x + 1.2f * u, y - 0.8f * u, 2.8f * u * scaleDepth, paint);
         } else if ("new_year".equals(holidayId)) {
-            // Мерцающие огоньки по контуру
-            int[] cols = {Color.parseColor("#EF4444"), Color.parseColor("#FACC15"), Color.parseColor("#22C55E"), Color.parseColor("#38BDF8")};
+            // Шапка Деда Мороза + мерцающие 3D-огоньки по ободу
             paint.setStyle(Paint.Style.FILL);
+            tmpPath.reset();
+            tmpPath.moveTo(27f * u, 29f * u);
+            tmpPath.cubicTo(33f * u, 11f * u, 54f * u, 8f * u, 68f * u, 19f * u);
+            tmpPath.lineTo(76f * u, 29f * u);
+            tmpPath.close();
+            paint.setColor(Color.parseColor("#DC2626"));
+            canvas.drawPath(tmpPath, paint);
+            rect.set(24f * u, 25f * u, 76f * u, 32f * u);
+            paint.setColor(Color.WHITE);
+            canvas.drawRoundRect(rect, 3.5f * u, 3.5f * u, paint);
+            canvas.drawCircle(78f * u, 24f * u, 4.2f * u, paint);
+
+            int[] cols = {Color.parseColor("#EF4444"), Color.parseColor("#FACC15"), Color.parseColor("#22C55E"), Color.parseColor("#38BDF8")};
             for (int i = 0; i < 8; i++) {
                 double ang = (Math.PI * 2.0 * i) / 8.0;
                 float gx = 50f * u + (float) Math.cos(ang) * 44f * u;
@@ -603,9 +687,37 @@ public class TvBrandLogoView extends View {
                 float glow = 0.45f + 0.55f * (float) Math.abs(Math.sin(animSec * 3.0f + i * 0.9f));
                 paint.setColor(cols[i % cols.length]);
                 paint.setAlpha((int) (255 * glow));
-                canvas.drawCircle(gx, gy, 2.3f * u, paint);
+                canvas.drawCircle(gx, gy, 2.4f * u, paint);
             }
             paint.setAlpha(255);
+        } else if ("builder_day".equals(holidayId)) {
+            // Объёмная жёлтая каска сверху медальона
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.parseColor("#FACC15"));
+            rect.set(24f * u, 10f * u, 76f * u, 42f * u);
+            canvas.drawArc(rect, 180f, 180f, true, paint);
+            rect.set(18f * u, 25f * u, 82f * u, 31f * u);
+            paint.setColor(Color.parseColor("#EAB308"));
+            canvas.drawRoundRect(rect, 3f * u, 3f * u, paint);
+        } else if ("defender_day".equals(holidayId)) {
+            // Пятиконечная объёмная звезда вверху
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.parseColor("#DC2626"));
+            canvas.drawCircle(50f * u, 20f * u, 5.5f * u, paint);
+            paint.setColor(Color.parseColor("#FACC15"));
+            canvas.drawCircle(50f * u, 20f * u, 2.6f * u, paint);
+        } else if ("womens_day".equals(holidayId)) {
+            // Весенние цветы на макушке 3D-логотипа
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.parseColor("#F43F5E"));
+            canvas.drawCircle(50f * u, 16f * u, 5.2f * u, paint);
+            paint.setColor(Color.parseColor("#F472B6"));
+            canvas.drawCircle(38f * u, 19f * u, 4.3f * u, paint);
+            canvas.drawCircle(62f * u, 19f * u, 4.3f * u, paint);
+            paint.setColor(Color.parseColor("#FACC15"));
+            canvas.drawCircle(50f * u, 16f * u, 2.0f * u, paint);
+            canvas.drawCircle(38f * u, 19f * u, 1.7f * u, paint);
+            canvas.drawCircle(62f * u, 19f * u, 1.7f * u, paint);
         } else if ("moving".equals(holidayId)) {
             // Стрела и трос башенного крана сверху
             float tx = (50f + (float) Math.sin(animSec * 1.1f) * 24f) * u;
