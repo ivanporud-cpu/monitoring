@@ -671,11 +671,11 @@ public class TvWindowTileView extends LinearLayout {
                 float cy = r.top + gh * (0.17f + ci * 0.12f);
                 if (tileCloudBlur == null) {
                     tileCloudBlur = new android.graphics.BlurMaskFilter(
-                            Math.max(4.5f, 6.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
+                            Math.max(4f, 5.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
                 }
                 TvWeatherBackdropView.drawRealisticCloud(
                         canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
-                        darkSky, weatherTimeOfDay, true, 0.70f, ci, tileCloudBlur, true);
+                        darkSky, weatherTimeOfDay, true, 0.92f, ci, tileCloudBlur, true);
             }
             float slant = (weatherWindMs >= 5 ? 14f : 6f) * density;
             for (int i = 0; i < 16; i++) {
@@ -725,12 +725,12 @@ public class TvWindowTileView extends LinearLayout {
                 float cy = r.top + gh * (0.22f + i * 0.27f);
                 if (tileCloudBlur == null) {
                     tileCloudBlur = new android.graphics.BlurMaskFilter(
-                            Math.max(4.5f, 6.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
+                            Math.max(4f, 5.5f * density), android.graphics.BlurMaskFilter.Blur.NORMAL);
                 }
                 TvWeatherBackdropView.drawRealisticCloud(
                         canvas, weatherPaint, weatherOval, cx, cy, cw, ch,
                         darkSky, weatherTimeOfDay, "cloudy".equals(weatherCond) && i == 0,
-                        "cloudy".equals(weatherCond) ? 0.80f : 0.72f, i, tileCloudBlur, true);
+                        "cloudy".equals(weatherCond) ? 0.98f : 0.90f, i, tileCloudBlur, true);
             }
         } else if (!isNightClear && "night".equals(weatherTimeOfDay)) {
             weatherPaint.setStyle(Paint.Style.FILL);

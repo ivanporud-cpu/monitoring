@@ -282,10 +282,18 @@ public class TvWeatherBackdropView extends View {
             highlightCol = overcast ? Color.rgb(218, 228, 238) : Color.rgb(255, 255, 255);
         }
 
+        boolean isDarkCloudBg = "night".equals(tod) || darkSky;
         if (hazyDark) {
-            shadowCol = darkenRgb(shadowCol, 0.80f);
-            bodyCol = darkenRgb(bodyCol, 0.83f);
-            highlightCol = darkenRgb(highlightCol, 0.84f);
+            if (isDarkCloudBg) {
+                // На тёмном фоне делаем облака плотнее и чуть светлее по контуру, чтобы не сливались с небом
+                shadowCol = overcast ? Color.rgb(44, 60, 86) : Color.rgb(54, 76, 108);
+                bodyCol = overcast ? Color.rgb(86, 110, 146) : Color.rgb(108, 138, 178);
+                highlightCol = overcast ? Color.rgb(142, 170, 206) : Color.rgb(184, 212, 244);
+            } else {
+                shadowCol = darkenRgb(shadowCol, 0.80f);
+                bodyCol = darkenRgb(bodyCol, 0.83f);
+                highlightCol = darkenRgb(highlightCol, 0.84f);
+            }
         }
 
         // Индивидуальная асимметрия клубов для каждого облака
@@ -316,7 +324,7 @@ public class TvWeatherBackdropView extends View {
         try {
             // 0. Мутный рассеянный ореол (усиливает мягкость и дымку в табличках)
             if (hazyDark) {
-                int aHaze = Math.min(255, Math.max(14, Math.round((darkSky ? 52 : 68) * alphaScale)));
+                int aHaze = Math.min(255, Math.max(24, Math.round((darkSky ? 92 : 116) * alphaScale)));
                 p.setColor(Color.argb(aHaze, Color.red(bodyCol), Color.green(bodyCol), Color.blue(bodyCol)));
                 tmpOval.set(cx - cw * 0.50f, baseY - ch * 0.30f, cx + cw * 0.50f, baseY + ch * 0.26f);
                 canvas.drawRoundRect(tmpOval, ch * 0.26f, ch * 0.26f, p);
@@ -326,7 +334,7 @@ public class TvWeatherBackdropView extends View {
             }
 
             // 1. Мягкая нижняя тень и плоское основание кучевого облака
-            int aShadow = Math.min(255, Math.max(18, Math.round((darkSky ? 115 : 138) * alphaScale * (hazyDark ? 0.88f : 1f))));
+            int aShadow = Math.min(255, Math.max(24, Math.round((darkSky ? 115 : 138) * alphaScale * (hazyDark ? 1.12f : 1f))));
             p.setColor(Color.argb(aShadow, Color.red(shadowCol), Color.green(shadowCol), Color.blue(shadowCol)));
             tmpOval.set(cx - cw * 0.44f, baseY - ch * 0.20f, cx + cw * 0.44f, baseY + ch * 0.22f);
             canvas.drawRoundRect(tmpOval, ch * 0.20f, ch * 0.20f, p);
@@ -335,7 +343,7 @@ public class TvWeatherBackdropView extends View {
             canvas.drawCircle(x3, y3 + ch * 0.10f, r3 * 0.94f, p);
 
             // 2. Основной объём облака (5 пушистых клубов + выравнивающее основание)
-            int aBody = Math.min(255, Math.max(24, Math.round((darkSky ? 135 : 185) * alphaScale * (hazyDark ? 0.80f : 1f))));
+            int aBody = Math.min(255, Math.max(32, Math.round((darkSky ? 135 : 185) * alphaScale * (hazyDark ? 1.12f : 1f))));
             p.setColor(Color.argb(aBody, Color.red(bodyCol), Color.green(bodyCol), Color.blue(bodyCol)));
             tmpOval.set(cx - cw * 0.42f, baseY - ch * 0.24f, cx + cw * 0.42f, baseY + ch * 0.14f);
             canvas.drawRoundRect(tmpOval, ch * 0.18f, ch * 0.18f, p);
@@ -345,8 +353,8 @@ public class TvWeatherBackdropView extends View {
             canvas.drawCircle(x3, y3, r3, p);
             canvas.drawCircle(x4, y4, r4, p);
 
-            // 3. Освещённые солнцем / луной верхние гребни (создают живой 3D-объём)
-            int aHi = Math.min(255, Math.max(16, Math.round((darkSky ? 95 : 195) * alphaScale * (hazyDark ? 0.62f : 1f))));
+            // 3. Освещённые солнцем / луной верхние гребни (создают живой 3D-объём и мягкий контур)
+            int aHi = Math.min(255, Math.max(24, Math.round((isDarkCloudBg ? 155 : 195) * alphaScale * (hazyDark ? (isDarkCloudBg ? 0.96f : 0.82f) : 1f))));
             p.setColor(Color.argb(aHi, Color.red(highlightCol), Color.green(highlightCol), Color.blue(highlightCol)));
             canvas.drawCircle(x1 - cw * 0.015f * flip, y1 - ch * 0.08f, r1 * 0.72f, p);
             canvas.drawCircle(x2 - cw * 0.02f * flip, y2 - ch * 0.10f, r2 * 0.76f, p);
