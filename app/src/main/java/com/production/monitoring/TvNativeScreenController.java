@@ -81,6 +81,7 @@ public class TvNativeScreenController {
         boolean isTvDpadPhysical();
         void setTvDpadPhysical(boolean physical);
         void onCheckUpdateManual();
+        void onPollAdminUpdateCommand();
         void onInstallPendingUpdate();
         String getFormattedAppVersion();
         void onOpenServerDialog();
@@ -157,6 +158,10 @@ public class TvNativeScreenController {
     private float pullStartY = -1f;
     private boolean pullTracking = false;
     private boolean pullThresholdReached = false;
+    private float swipeDownX = 0f;
+    private float swipeDownY = 0f;
+    private long swipeDownMs = 0L;
+    private int swipeAxis = 0; // 0=не определён, 1=горизонтальный свайп линий, 2=вертикальный скролл
 
     // Кнопки шапки (для D-pad навигации и обновления темы)
     private TextView btnSettings;
@@ -249,7 +254,74 @@ public class TvNativeScreenController {
     }
 
     public View buildRootView() {
-        rootView = new FrameLayout(activity);
+        rootView = new FrameLayout(activity) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (!isTvDevice
+                        && !isLineAnimating
+                        && !isBroadcastFullscreenVisible()
+                        && (authOverlay == null || authOverlay.getVisibility() != View.VISIBLE)
+                        && engine.getConfiguredLineIndexes().size() > 1) {
+                    int act = ev.getActionMasked();
+                    if (act == MotionEvent.ACTION_DOWN) {
+                        swipeDownX = ev.getRawX();
+                        swipeDownY = ev.getRawY();
+                        swipeDownMs = System.currentTimeMillis();
+                        swipeAxis = 0;
+                    } else if (act == MotionEvent.ACTION_MOVE) {
+                        float dx = ev.getRawX() - swipeDownX;
+                        float dy = ev.getRawY() - swipeDownY;
+                        if (swipeAxis == 0) {
+                            if (Math.abs(dx) > dp(16) && Math.abs(dx) > Math.abs(dy) * 1.25f) {
+                                swipeAxis = 1;
+                                pullTracking = false;
+                                pullThresholdReached = false;
+                                if (pullRefreshPill != null && pullRefreshPill.getAlpha() > 0f) {
+                                    pullRefreshPill.setAlpha(0f);
+                                    pullRefreshPill.setTranslationY(-dp(56));
+                                }
+                                return true;
+                            } else if (Math.abs(dy) > dp(16)) {
+                                swipeAxis = 2;
+                            }
+                        } else if (swipeAxis == 1) {
+                            return true;
+                        }
+                    } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                        swipeAxis = 0;
+                    }
+                }
+                return super.onInterceptTouchEvent(ev);
+            }
+
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (!isTvDevice && swipeAxis == 1) {
+                    int act = ev.getActionMasked();
+                    float dx = ev.getRawX() - swipeDownX;
+                    if (act == MotionEvent.ACTION_MOVE) {
+                        if (lineStageContent != null) {
+                            float clamped = Math.max(-dp(110), Math.min(dp(110), dx * 0.38f));
+                            lineStageContent.setTranslationX(clamped);
+                        }
+                        return true;
+                    } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                        long dt = Math.max(1L, System.currentTimeMillis() - swipeDownMs);
+                        float vx = Math.abs(dx) / (float) dt;
+                        swipeAxis = 0;
+                        if (act == MotionEvent.ACTION_UP
+                                && (Math.abs(dx) >= dp(48) || (Math.abs(dx) >= dp(26) && vx > 0.30f))) {
+                            if (lineStageContent != null) lineStageContent.setTranslationX(0f);
+                            switchLineByOffset(dx < 0 ? 1 : -1, true);
+                        } else if (lineStageContent != null) {
+                            lineStageContent.animate().translationX(0f).setDuration(140L).start();
+                        }
+                        return true;
+                    }
+                }
+                return super.onTouchEvent(ev);
+            }
+        };
 
         // 0. Фоновый аппаратный погодный слой (снег, дождь, туман, облака, звёзды за плитками)
         weatherBackdropView = new TvWeatherBackdropView(activity);
@@ -472,11 +544,9 @@ public class TvNativeScreenController {
 
         if (isTvDevice) {
             btnSettings = createHeaderActionButton("☰ Настройки", () -> openSettingsDialog());
-            btnSearch = createHeaderActionButton("🔍 Поиск", () -> openGlobalSearchDialog(""));
-            btnBarcode = createHeaderActionButton("🏷 Код", () -> openBarcodeGeneratorDialog());
+            btnSearch = null;
+            btnBarcode = null;
             headerActionLeft.addView(btnSettings);
-            headerActionLeft.addView(btnSearch);
-            headerActionLeft.addView(btnBarcode);
             headerWrap.addView(headerActionLeft, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
         } else {
@@ -1208,16 +1278,16 @@ public class TvNativeScreenController {
     private void updateStatusLineText() {
         if (statusBarView == null) return;
         StringBuilder sb = new StringBuilder();
-        if (isRefreshing) {
-            sb.append("Обновление... ");
-        } else if (engine.lastUpdatedLabel != null && !engine.lastUpdatedLabel.isEmpty()) {
-            sb.append("Обновлено: ").append(engine.lastUpdatedLabel);
-        }
         if (engine.settings.autoSwitchEnabled && engine.getConfiguredLineIndexes().size() > 1) {
-            if (sb.length() > 0) sb.append("  •  ");
             sb.append("Смена линии: ").append(switchCountdownSec).append("с");
         }
-        statusBarView.setText(sb.toString());
+        if (sb.length() == 0) {
+            statusBarView.setText("");
+            statusBarView.setVisibility(View.GONE);
+        } else {
+            statusBarView.setText(sb.toString());
+            statusBarView.setVisibility(View.VISIBLE);
+        }
     }
 
     // ==================== ПЛАВНОЕ 60 FPS ПЕРЕЛИСТЫВАНИЕ ЛИНИЙ И БЛИКИ СТЕКЛА ====================
@@ -1409,6 +1479,8 @@ public class TvNativeScreenController {
         if (weatherUiRefreshSec % 60 == 0) {
             // Автопереключение утро/день/вечер/ночь и фазы луны в реальном времени без перезапуска ТВ
             updateWeatherAndHolidayUi();
+            // Тихая проверка команд обновления / отката из админки (не отвлекает клиента)
+            host.onPollAdminUpdateCommand();
         }
         if (weatherUiRefreshSec >= 1200) {
             weatherUiRefreshSec = 0;
@@ -1780,7 +1852,7 @@ public class TvNativeScreenController {
         final float maxPullPx = dp(112);
 
         mainScrollView.setOnTouchListener((v, ev) -> {
-            if (isRefreshing) return false;
+            if (isRefreshing || swipeAxis == 1) return false;
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
                 if (mainScrollView.getScrollY() <= 0) {

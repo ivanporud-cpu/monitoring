@@ -2,12 +2,16 @@ package com.production.monitoring;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.app.admin.DevicePolicyManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
@@ -35,6 +39,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,6 +53,8 @@ public class AppUpdater {
             "https://api.github.com/repos/ivanporud-cpu/monitoring/releases/latest";
     private static final String GITHUB_RELEASES_LIST_API =
             "https://api.github.com/repos/ivanporud-cpu/monitoring/releases?per_page=8";
+    public static final String UPDATES_MANIFEST_PATH = "app:/updates/updates_manifest.json";
+    private static final String KEY_LAST_ADMIN_CMD_ID = "last_exec_admin_update_cmd_id";
     private static final String APK_MIME = "application/vnd.android.package-archive";
     private static final String USER_AGENT = "ProductionMonitoringApp";
 
@@ -62,6 +69,8 @@ public class AppUpdater {
     private final Activity activity;
     private final AtomicBoolean isChecking = new AtomicBoolean(false);
     private final AtomicBoolean isDownloading = new AtomicBoolean(false);
+    private final AtomicBoolean isAdminPolling = new AtomicBoolean(false);
+    private volatile long lastAdminPollMs = 0L;
     private volatile UpdateBannerListener bannerListener = null;
 
     public void setUpdateBannerListener(UpdateBannerListener listener) {
@@ -306,12 +315,258 @@ public class AppUpdater {
             File dir = getUpdatesDir();
             File[] files = dir.listFiles();
             if (files == null) return;
+            // Храним текущую скачанную сборку + 1 предыдущую валидную APK для быстрого отката из кэша
+            Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            int extraKept = 0;
             for (File f : files) {
                 if (keepFile != null && f.equals(keepFile)) continue;
+                if (f.getName().endsWith(".apk") && extraKept < 1 && isValidApkFile(f)) {
+                    extraKept++;
+                    continue;
+                }
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
         } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean isDeviceOwner(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            DevicePolicyManager dpm = (DevicePolicyManager) ctx.getSystemService(Context.DEVICE_POLICY_SERVICE);
+            return dpm != null && dpm.isDeviceOwnerApp(ctx.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Тихая фоновая проверка команды обновления или отката из админки (updates_manifest.json).
+     * Клиента не отвлекает: никаких всплывающих баннеров и диалогов скачивания.
+     */
+    public void pollAdminUpdateCommand(final SharedPreferences prefs) {
+        if (prefs == null || isDownloading.get()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastAdminPollMs < 40_000L) return;
+        if (!isAdminPolling.compareAndSet(false, true)) return;
+        lastAdminPollMs = now;
+
+        new Thread(() -> {
+            try {
+                String token = prefs.getString(NewDayWorker.KEY_YANDEX_TOKEN, YandexDiskClient.DEFAULT_YANDEX_TOKEN);
+                if (token == null || token.trim().isEmpty()) token = YandexDiskClient.DEFAULT_YANDEX_TOKEN;
+                String raw = YandexDiskClient.downloadStringOrThrow(UPDATES_MANIFEST_PATH, token.trim());
+                if (raw == null || raw.trim().isEmpty()) return;
+
+                JSONObject manifest = new JSONObject(raw);
+                JSONObject targets = manifest.optJSONObject("client_targets");
+                if (targets == null) return;
+
+                String clientId = DeviceIdentity.getOrCreateStableClientId(activity, prefs);
+                JSONObject devMap = targets.optJSONObject("devices");
+                JSONObject devCmd = (devMap != null && clientId != null) ? devMap.optJSONObject(clientId) : null;
+                JSONObject globCmd = targets.optJSONObject("global");
+
+                // Приоритет — более свежая команда (или персональная для устройства, если выдана позже глобальной)
+                JSONObject cmd = null;
+                if (devCmd != null && globCmd != null) {
+                    cmd = (devCmd.optLong("issued_ts", 0L) >= globCmd.optLong("issued_ts", 0L)) ? devCmd : globCmd;
+                } else if (devCmd != null) {
+                    cmd = devCmd;
+                } else {
+                    cmd = globCmd;
+                }
+                if (cmd == null) return;
+
+                String cmdId = cmd.optString("command_id", "").trim();
+                if (cmdId.isEmpty()) return;
+                String lastExec = prefs.getString(KEY_LAST_ADMIN_CMD_ID, "");
+                if (cmdId.equals(lastExec)) return;
+
+                long issuedTs = cmd.optLong("issued_ts", 0L);
+                if (issuedTs > 0L && (System.currentTimeMillis() - issuedTs) > 7L * 24L * 3600L * 1000L) {
+                    return;
+                }
+
+                int targetVc = cmd.optInt("version_code", 0);
+                String tag = cmd.optString("tag", "").trim();
+                if (targetVc <= 0 && !tag.isEmpty()) {
+                    targetVc = parseBuildNumberStatic(tag);
+                }
+                int currentVc = getCurrentVersionCode();
+                if (targetVc > 0 && targetVc == currentVc) {
+                    prefs.edit().putString(KEY_LAST_ADMIN_CMD_ID, cmdId).apply();
+                    return;
+                }
+
+                String apkUrl = cmd.optString("apk_url", "").trim();
+                String yandexPath = cmd.optString("yandex_path", "").trim();
+                executeQuietAdminCommand(prefs, cmdId, tag, targetVc, apkUrl, yandexPath, token.trim());
+            } catch (Exception ignored) {
+            } finally {
+                isAdminPolling.set(false);
+            }
+        }).start();
+    }
+
+    private void executeQuietAdminCommand(
+            final SharedPreferences prefs,
+            final String cmdId,
+            final String tag,
+            final int targetVc,
+            final String apkUrl,
+            final String yandexPath,
+            final String yandexToken
+    ) {
+        if (!isDownloading.compareAndSet(false, true)) return;
+        try {
+            String safeTag = !tag.isEmpty() ? tag : (targetVc > 0 ? ("b" + targetVc) : "admin_cmd");
+            File targetApk = getTargetApkFile(safeTag);
+            boolean ready = isValidApkFile(targetApk);
+
+            // 1. Прямая тихая загрузка с GitHub (если ссылка указана в команде админки)
+            if (!ready && apkUrl != null && !apkUrl.isEmpty()) {
+                ready = downloadHttpApkBlocking(activity, apkUrl, targetApk, null);
+            }
+
+            // 2. Поиск нужного релиза (обновление или откат) напрямую в GitHub Releases
+            if (!ready) {
+                JSONArray rels = fetchGitHubReleasesHistoryBlocking(10);
+                if (rels != null) {
+                    String resolvedUrl = "";
+                    for (int i = 0; i < rels.length(); i++) {
+                        JSONObject r = rels.optJSONObject(i);
+                        if (r == null) continue;
+                        int rVc = r.optInt("version_code", 0);
+                        String rTag = r.optString("tag", "");
+                        if ((targetVc > 0 && rVc == targetVc) || (!tag.isEmpty() && tag.equalsIgnoreCase(rTag))) {
+                            resolvedUrl = r.optString("apk_url", "").trim();
+                            break;
+                        }
+                    }
+                    if (!resolvedUrl.isEmpty()) {
+                        ready = downloadHttpApkBlocking(activity, resolvedUrl, targetApk, null);
+                    }
+                }
+            }
+
+            // 3. Резервная загрузка с Яндекс.Диска (если APK выгружен ПК-сервером)
+            if (!ready && yandexPath != null && !yandexPath.isEmpty()) {
+                try {
+                    File partFile = new File(getUpdatesDir(), targetApk.getName() + ".yd.part");
+                    YandexDiskClient.downloadFileToLocal(yandexPath, yandexToken, partFile);
+                    if (isValidApkFile(partFile)) {
+                        if (targetApk.exists()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            targetApk.delete();
+                        }
+                        if (partFile.renameTo(targetApk)) {
+                            ready = true;
+                        }
+                    } else if (partFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        partFile.delete();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            if (!ready || !isValidApkFile(targetApk)) {
+                return;
+            }
+
+            cleanupOldUpdateFiles(targetApk);
+            prefs.edit().putString(KEY_LAST_ADMIN_CMD_ID, cmdId).apply();
+            pendingUpdateTag = safeTag;
+
+            final File finalApk = targetApk;
+            final String finalTag = safeTag;
+            final int finalVc = targetVc;
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                installApkQuietly(finalApk, finalTag, finalVc);
+            });
+        } finally {
+            isDownloading.set(false);
+        }
+    }
+
+    private void installApkQuietly(final File apkFile, final String tag, final int targetVc) {
+        if (apkFile == null || !apkFile.isFile()) return;
+        int currentVc = getCurrentVersionCode();
+        boolean isRollback = targetVc > 0 && targetVc < currentVc;
+        boolean owner = isDeviceOwner(activity);
+
+        if (isRollback && !owner) {
+            // Без Device Owner Android запрещает прямую установку старой версии поверх новой —
+            // сохраняем APK в Загрузки и показываем диалог отката только по явной команде админки
+            launchApkInstallOrDowngrade(activity, apkFile, tag);
+            return;
+        }
+
+        if (!owner && !canInstallPackages(activity)) {
+            launchApkInstaller(apkFile);
+            return;
+        }
+
+        // Установка через официальный Android PackageInstaller Session API:
+        // • с Device Owner — 100% бесшумно без единого окна + автоперезапуск через AppReplacedReceiver
+        // • на Android 12+ (API 31+) — с USER_ACTION_NOT_REQUIRED для минимального вмешательства
+        new Thread(() -> {
+            boolean sessionSubmitted = commitPackageInstallerSession(activity, apkFile);
+            if (!sessionSubmitted) {
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        launchApkInstallOrDowngrade(activity, apkFile, tag);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static boolean commitPackageInstallerSession(Context ctx, File apkFile) {
+        if (ctx == null || apkFile == null || !apkFile.isFile()) return false;
+        PackageInstaller.Session session = null;
+        try {
+            PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(ctx.getPackageName());
+            params.setSize(apkFile.length());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            }
+
+            int sessionId = installer.createSession(params);
+            session = installer.openSession(sessionId);
+            try (InputStream in = new FileInputStream(apkFile);
+                 OutputStream out = session.openWrite("monitoring_update.apk", 0, apkFile.length())) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+                session.fsync(out);
+            }
+
+            Intent callbackIntent = new Intent(ctx, UpdateInstallReceiver.class);
+            callbackIntent.setAction(UpdateInstallReceiver.ACTION_INSTALL_RESULT);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                piFlags |= PendingIntent.FLAG_MUTABLE;
+            }
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, sessionId, callbackIntent, piFlags);
+            session.commit(pi.getIntentSender());
+            session.close();
+            session = null;
+            return true;
+        } catch (Exception e) {
+            if (session != null) {
+                try { session.abandon(); } catch (Exception ignored) {}
+                try { session.close(); } catch (Exception ignored) {}
+            }
+            return false;
         }
     }
 

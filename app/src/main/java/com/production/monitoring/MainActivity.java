@@ -244,6 +244,11 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onPollAdminUpdateCommand() {
+                    appUpdater.pollAdminUpdateCommand(prefs);
+                }
+
+                @Override
                 public void onInstallPendingUpdate() {
                     appUpdater.startPendingAppUpdate(null);
                 }
@@ -284,7 +289,7 @@ public class MainActivity extends Activity {
             }
             rootContainer.post(this::markUiBootHealthy);
             silentDiscoverServer(false);
-            appUpdater.checkForAppUpdate(null, false);
+            appUpdater.pollAdminUpdateCommand(prefs);
             return;
         }
 
@@ -399,7 +404,7 @@ public class MainActivity extends Activity {
         loadWithBaseUrl(activeBaseUrl);
 
         silentDiscoverServer(false);
-        appUpdater.checkForAppUpdate(webView, false);
+        appUpdater.pollAdminUpdateCommand(prefs);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
