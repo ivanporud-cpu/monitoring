@@ -2156,14 +2156,7 @@ public class TvNativeScreenController {
         metricsCard.addView(chipsScroll);
         root.addView(metricsCard);
 
-        // 2. Поиск по номеру заказа или профилю + кнопка фильтрации всех негабаритов смены
-        LinearLayout searchRow = new LinearLayout(activity);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams sRowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sRowLp.bottomMargin = dp(10);
-
+        // 2. Поиск по номеру заказа/профилю (или артикулу армирования) + кнопки «Все негабариты» и «Армирование»
         final EditText searchEdit = NativeModalStyler.createInput(
                 activity, dark, "Поиск по номеру заказа или профилю...",
                 initialQuery != null ? initialQuery : "",
@@ -2171,7 +2164,17 @@ public class TvNativeScreenController {
         if (initialQuery != null && !initialQuery.isEmpty()) {
             searchEdit.setSelection(searchEdit.getText().length());
         }
-        searchRow.addView(searchEdit, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams sInpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sInpLp.bottomMargin = dp(8);
+        root.addView(searchEdit, sInpLp);
+
+        LinearLayout actionsRow = new LinearLayout(activity);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams aRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        aRowLp.bottomMargin = dp(10);
 
         final Dialog[] dlgRef = new Dialog[1];
         Button oversizeBtn = NativeModalStyler.createActionBtn(activity, dark, "⚠ Все негабариты", "warning");
@@ -2191,13 +2194,19 @@ public class TvNativeScreenController {
                     "oversize"
             );
         });
-        LinearLayout.LayoutParams ovLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ovLp.leftMargin = dp(8);
-        searchRow.addView(oversizeBtn, ovLp);
-        root.addView(searchRow, sRowLp);
+        LinearLayout.LayoutParams actLeftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        actLeftLp.rightMargin = dp(8);
+        actionsRow.addView(oversizeBtn, actLeftLp);
 
-        // 3. Фирменный список файлов раскроя
+        final Button reinfBtn = NativeModalStyler.createActionBtn(activity, dark, "🔩 Армирование", "blue");
+        reinfBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        reinfBtn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        reinfBtn.setEnabled(!block.files.isEmpty());
+        reinfBtn.setAlpha(block.files.isEmpty() ? 0.45f : 1f);
+        actionsRow.addView(reinfBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(actionsRow, aRowLp);
+
+        // 3. Фирменный список файлов раскроя / вкладка армирования
         final LinearLayout listBox = new LinearLayout(activity);
         listBox.setOrientation(LinearLayout.VERTICAL);
         root.addView(listBox, new LinearLayout.LayoutParams(
@@ -2226,7 +2235,134 @@ public class TvNativeScreenController {
         );
         dlgRef[0] = dialog;
 
+        final boolean[] inReinforcementMode = {false};
+        final boolean[] calcInProgress = {false};
+        final TvDataEngine.ReinforcementResult[] loadedReinf = {engine.getCachedReinforcement(block)};
+
+        Runnable renderReinforcementUi = () -> {
+            listBox.removeAllViews();
+            TvDataEngine.ReinforcementResult res = loadedReinf[0];
+            if (res == null) {
+                TextView loadingTv = NativeModalStyler.createHint(activity, dark,
+                        "Загрузка и подсчёт армирования по файлам смены...");
+                loadingTv.setGravity(Gravity.CENTER);
+                loadingTv.setPadding(dp(8), dp(22), dp(8), dp(22));
+                listBox.addView(loadingTv);
+                return;
+            }
+            if (res.items.isEmpty()) {
+                TextView empty = NativeModalStyler.createHint(activity, dark,
+                        "Данные об армировании в файлах этой смены не найдены.");
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(8), dp(22), dp(8), dp(22));
+                listBox.addView(empty);
+                return;
+            }
+
+            String qRaw = searchEdit.getText().toString().trim();
+            String qNorm = TvDataEngine.normalizeReinforcementKey(qRaw);
+            String qLow = qRaw.toLowerCase(Locale.ROOT);
+
+            List<TvDataEngine.ReinforcementItem> filtered = new ArrayList<>();
+            int totalBars = 0;
+            double totalMeters = 0.0;
+            for (TvDataEngine.ReinforcementItem it : res.items) {
+                if (qNorm.isEmpty()
+                        || it.key.contains(qNorm)
+                        || it.article.toLowerCase(Locale.ROOT).contains(qLow)) {
+                    filtered.add(it);
+                    totalBars += it.bars;
+                    totalMeters += it.totalMeters;
+                }
+            }
+
+            // Сводка по армированию на смену
+            LinearLayout sumCard = NativeModalStyler.createCard(activity, dark);
+            HorizontalScrollView sumScroll = new HorizontalScrollView(activity);
+            sumScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout sumRow = new LinearLayout(activity);
+            sumRow.setOrientation(LinearLayout.HORIZONTAL);
+            sumRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView chArt = NativeModalStyler.createChip(activity, "Артикулов: " + filtered.size(),
+                    dark ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE"),
+                    dark ? Color.parseColor("#93C5FD") : Color.parseColor("#1D4ED8"));
+            TextView chMet = NativeModalStyler.createChip(activity,
+                    String.format(Locale.US, "Всего: %.2f м", totalMeters),
+                    dark ? Color.parseColor("#3B2F14") : Color.parseColor("#FEF3C7"),
+                    dark ? Color.parseColor("#FCD34D") : Color.parseColor("#B45309"));
+            TextView chBar = NativeModalStyler.createChip(activity, "Итого: " + totalBars + " хл.",
+                    dark ? Color.parseColor("#1F3A32") : Color.parseColor("#D1FAE5"),
+                    dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#047857"));
+
+            LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            scLp.rightMargin = dp(6);
+            sumRow.addView(chArt, scLp);
+            sumRow.addView(chMet, scLp);
+            sumRow.addView(chBar);
+            sumScroll.addView(sumRow);
+            sumCard.addView(sumScroll);
+
+            String failNote = res.failedCount > 0 ? (" • не прочитано файлов: " + res.failedCount) : "";
+            TextView hintTv = NativeModalStyler.createHint(activity, dark,
+                    "Хлыст 6 м, неполный хлыст округлён вверх" + failNote);
+            hintTv.setPadding(0, dp(6), 0, 0);
+            sumCard.addView(hintTv);
+            listBox.addView(sumCard);
+
+            if (filtered.isEmpty()) {
+                TextView empty = NativeModalStyler.createHint(activity, dark,
+                        "Артикул «" + qRaw + "» не найден.");
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(8), dp(22), dp(8), dp(22));
+                listBox.addView(empty);
+                return;
+            }
+
+            for (TvDataEngine.ReinforcementItem it : filtered) {
+                LinearLayout card = NativeModalStyler.createCard(activity, dark);
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+
+                LinearLayout leftCol = new LinearLayout(activity);
+                leftCol.setOrientation(LinearLayout.VERTICAL);
+
+                TextView artTv = new TextView(activity);
+                artTv.setText(it.article);
+                artTv.setTextColor(NativeModalStyler.textPrimary(dark));
+                artTv.setTypeface(Typeface.DEFAULT_BOLD);
+                artTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                leftCol.addView(artTv);
+
+                TextView metaTv = NativeModalStyler.createHint(activity, dark,
+                        String.format(Locale.US, "%.2f м  •  %d загот.", it.totalMeters, it.pieces));
+                metaTv.setPadding(0, dp(3), 0, 0);
+                leftCol.addView(metaTv);
+
+                row.addView(leftCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView barsBadge = NativeModalStyler.createChip(activity, it.bars + " хл.",
+                        dark ? Color.parseColor("#1F3A32") : Color.parseColor("#D1FAE5"),
+                        dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#047857"));
+                barsBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                barsBadge.setPadding(dp(11), dp(6), dp(11), dp(6));
+                LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                bbLp.leftMargin = dp(8);
+                row.addView(barsBadge, bbLp);
+
+                card.addView(row);
+                listBox.addView(card);
+            }
+        };
+
         Runnable rebuildList = () -> {
+            if (inReinforcementMode[0]) {
+                renderReinforcementUi.run();
+                return;
+            }
             listBox.removeAllViews();
             String q = searchEdit.getText().toString().trim().toLowerCase(Locale.ROOT);
             int shown = 0;
@@ -2320,6 +2456,52 @@ public class TvNativeScreenController {
                 listBox.addView(empty);
             }
         };
+
+        reinfBtn.setOnClickListener(v -> {
+            if (block.files.isEmpty()) {
+                showToast("В этой смене нет файлов раскроя");
+                return;
+            }
+            inReinforcementMode[0] = !inReinforcementMode[0];
+            if (inReinforcementMode[0]) {
+                reinfBtn.setText("← К файлам");
+                searchEdit.setHint("Поиск по артикулу армирования...");
+                searchEdit.setText("");
+                if (loadedReinf[0] != null) {
+                    renderReinforcementUi.run();
+                } else {
+                    renderReinforcementUi.run();
+                    if (!calcInProgress[0]) {
+                        calcInProgress[0] = true;
+                        ioPool.execute(() -> {
+                            TvDataEngine.ReinforcementResult res = engine.computeReinforcementBlocking(block, (done, total) ->
+                                    mainHandler.post(() -> {
+                                        if (!dialog.isShowing() || !inReinforcementMode[0] || loadedReinf[0] != null) return;
+                                        listBox.removeAllViews();
+                                        TextView progTv = NativeModalStyler.createHint(activity, dark,
+                                                "Подсчёт армирования (" + done + "/" + total + ")...");
+                                        progTv.setGravity(Gravity.CENTER);
+                                        progTv.setPadding(dp(8), dp(22), dp(8), dp(22));
+                                        listBox.addView(progTv);
+                                    })
+                            );
+                            mainHandler.post(() -> {
+                                calcInProgress[0] = false;
+                                loadedReinf[0] = res;
+                                if (dialog.isShowing() && inReinforcementMode[0]) {
+                                    renderReinforcementUi.run();
+                                }
+                            });
+                        });
+                    }
+                }
+            } else {
+                reinfBtn.setText("🔩 Армирование");
+                searchEdit.setHint("Поиск по номеру заказа или профилю...");
+                searchEdit.setText("");
+                rebuildList.run();
+            }
+        });
 
         searchEdit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}

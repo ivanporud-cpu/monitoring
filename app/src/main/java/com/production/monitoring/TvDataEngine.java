@@ -412,6 +412,7 @@ public class TvDataEngine {
     public void clearBlocksDiskCache() {
         packCache.clear();
         csvCache.clear();
+        reinforcementCache.clear();
         for (int i = 0; i < LINE_COUNT; i++) {
             blocksByLine.get(i).clear();
             lastScanMs[i] = 0L;
@@ -1451,6 +1452,172 @@ public class TvDataEngine {
         payload.put("yandexToken", getYandexToken());
         payload.put("serverUrl", ServerDiscovery.displayUrl(getServerBaseUrl()));
         return payload.toString();
+    }
+
+    // ==================== АРМИРОВАНИЕ НА СМЕНУ (ХЛЫСТ 6 М) ====================
+
+    public static final double REINFORCEMENT_BAR_LENGTH_MM = 6000.0;
+
+    public static final class ReinforcementItem {
+        public final String key;
+        public final String article;
+        public final double totalMm;
+        public final double totalMeters;
+        public final int pieces;
+        public final int bars;
+
+        public ReinforcementItem(String key, String article, double totalMm, int pieces, int bars) {
+            this.key = key;
+            this.article = article;
+            this.totalMm = totalMm;
+            this.totalMeters = totalMm / 1000.0;
+            this.pieces = pieces;
+            this.bars = bars;
+        }
+    }
+
+    public static final class ReinforcementResult {
+        public final List<ReinforcementItem> items;
+        public final int totalFiles;
+        public final int failedCount;
+
+        public ReinforcementResult(List<ReinforcementItem> items, int totalFiles, int failedCount) {
+            this.items = items;
+            this.totalFiles = totalFiles;
+            this.failedCount = failedCount;
+        }
+    }
+
+    public interface ReinforcementProgressListener {
+        void onProgress(int done, int total);
+    }
+
+    private final Map<String, ReinforcementResult> reinforcementCache = new HashMap<>();
+
+    public static String normalizeReinforcementKey(String article) {
+        if (article == null) return "";
+        return article.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", " ").replace('Х', 'X');
+    }
+
+    private String getReinforcementCacheKey(ShiftBlock block) {
+        if (block == null) return "";
+        int sz = block.files != null ? block.files.size() : 0;
+        if (block.packId != null && !block.packId.isEmpty()) {
+            return "pack|" + block.packId + "|" + sz;
+        }
+        return "dir|" + (block.sourcePath != null ? block.sourcePath : "")
+                + "|" + (block.folderName != null ? block.folderName : "")
+                + "|" + (block.dayNight != null ? block.dayNight : "")
+                + "|" + sz;
+    }
+
+    public synchronized ReinforcementResult getCachedReinforcement(ShiftBlock block) {
+        return reinforcementCache.get(getReinforcementCacheKey(block));
+    }
+
+    private static final class ReinfAcc {
+        final String key;
+        final String article;
+        double totalMm = 0.0;
+        int pieces = 0;
+
+        ReinfAcc(String key, String article) {
+            this.key = key;
+            this.article = article;
+        }
+    }
+
+    private static void parseReinforcementFromCsvText(String csvText, Map<String, ReinfAcc> accMap) {
+        if (csvText == null || csvText.isEmpty() || accMap == null) return;
+        String[] lines = csvText.split("\\r?\\n");
+        for (String rawLine : lines) {
+            if (rawLine == null) continue;
+            String trimmed = rawLine.trim();
+            if (trimmed.length() < 8 || !trimmed.regionMatches(true, 0, "BARCODE", 0, 7)) continue;
+
+            String delim = trimmed.indexOf(';') >= 0 ? ";" : ",";
+            String[] cols = trimmed.split(delim, -1);
+            if (cols.length <= 12) continue;
+
+            String col1 = cols[1] != null ? cols[1].trim() : "";
+            String col7 = cols[7] != null ? cols[7].trim() : "";
+            if (col7.isEmpty() && (col1.isEmpty() || "0".equals(col1))) continue;
+
+            String lenStr = cols[11] != null ? cols[11].trim() : "";
+            String artRaw = cols[12] != null ? cols[12].trim() : "";
+            if (artRaw.isEmpty() || "0".equals(artRaw) || "-".equals(artRaw) || lenStr.isEmpty()) continue;
+
+            double lenMm;
+            try {
+                lenMm = Double.parseDouble(lenStr.replace(',', '.'));
+            } catch (Exception ignored) {
+                continue;
+            }
+            if (!Double.isFinite(lenMm) || lenMm <= 0.0) continue;
+
+            String key = normalizeReinforcementKey(artRaw);
+            if (key.isEmpty()) continue;
+
+            ReinfAcc acc = accMap.get(key);
+            if (acc == null) {
+                acc = new ReinfAcc(key, artRaw);
+                accMap.put(key, acc);
+            }
+            acc.totalMm += lenMm;
+            acc.pieces += 1;
+        }
+    }
+
+    public ReinforcementResult computeReinforcementBlocking(ShiftBlock block, ReinforcementProgressListener listener) {
+        if (block == null || block.files == null || block.files.isEmpty()) {
+            return new ReinforcementResult(Collections.emptyList(), 0, 0);
+        }
+        ReinforcementResult cached = getCachedReinforcement(block);
+        if (cached != null) return cached;
+
+        int total = block.files.size();
+        Map<String, ReinfAcc> accMap = new HashMap<>();
+        int done = 0;
+        int failedCount = 0;
+
+        for (ShiftFileItem fi : block.files) {
+            try {
+                String txt = fetchCsvContentBlocking(block, fi);
+                if (txt != null && !txt.isEmpty()) {
+                    parseReinforcementFromCsvText(txt, accMap);
+                } else {
+                    failedCount++;
+                }
+            } catch (Exception ignored) {
+                failedCount++;
+            }
+            done++;
+            if (listener != null) {
+                listener.onProgress(done, total);
+            }
+        }
+
+        List<ReinforcementItem> items = new ArrayList<>();
+        for (ReinfAcc acc : accMap.values()) {
+            double roundedMm = Math.round(acc.totalMm * 10.0) / 10.0;
+            int bars = (int) Math.ceil(roundedMm / REINFORCEMENT_BAR_LENGTH_MM);
+            items.add(new ReinforcementItem(acc.key, acc.article, roundedMm, acc.pieces, bars));
+        }
+        items.sort((a, b) -> {
+            int c = Integer.compare(b.bars, a.bars);
+            if (c != 0) return c;
+            c = Double.compare(b.totalMm, a.totalMm);
+            if (c != 0) return c;
+            return a.article.compareToIgnoreCase(b.article);
+        });
+
+        ReinforcementResult res = new ReinforcementResult(items, total, failedCount);
+        if (failedCount < total) {
+            synchronized (this) {
+                reinforcementCache.put(getReinforcementCacheKey(block), res);
+            }
+        }
+        return res;
     }
 
     // ==================== ПАРСИНГ И СОРТИРОВКА БЛОКОВ ====================
