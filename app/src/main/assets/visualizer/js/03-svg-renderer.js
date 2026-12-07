@@ -745,6 +745,34 @@ function buildEntityContour(item) {
     return { isPolygon, isArch, isTriangle, hasLV, hasPV, hasFlatTop, topStartX, topEndX, mmPts, topYAt, archRiseMm };
 }
 
+function isSpanOccupiedBySash(sp, comparison) {
+    if (!sp || !comparison) return false;
+    const spans = comparison.spans || [];
+    for (let i = 0; i < spans.length; i++) {
+        const orig = spans[i];
+        if (!orig || (!orig.hasSash && !orig.assignedSash)) continue;
+        if (Math.abs(orig.x1 - sp.x1) <= 1.5
+            && Math.abs(orig.y1 - sp.y1) <= 1.5
+            && Math.abs(orig.x2 - sp.x2) <= 1.5
+            && Math.abs(orig.y2 - sp.y2) <= 1.5) {
+            return true;
+        }
+    }
+    const matches = comparison.matches || [];
+    for (let i = 0; i < matches.length; i++) {
+        const mSp = matches[i] && matches[i].span;
+        if (!mSp) continue;
+        const ovX = Math.min(sp.x2, mSp.x2) - Math.max(sp.x1, mSp.x1);
+        const ovY = Math.min(sp.y2, mSp.y2) - Math.max(sp.y1, mSp.y1);
+        const mW = Math.max(1, mSp.x2 - mSp.x1);
+        const mH = Math.max(1, mSp.y2 - mSp.y1);
+        if (ovX > mW * 0.45 && ovY > mH * 0.45) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function createEntitySvg(item) {
     const uid = 'w' + (++realisticSvgUidCounter);
     const svgW = 360;
@@ -856,31 +884,42 @@ function createEntitySvg(item) {
     }
 
     // 1. Заполнение проёмов стеклопакетами (или сэндвич-панелью в нижней части дверной створки)
+    const isFrameOnly = item.entityType === 'frame';
     const spansForGlass = computeFrameSpans(w, h, mullions);
     const lowestSashHorizY = (isSash && h >= 1600 && horizMullions.length > 0)
         ? Math.max(...horizMullions.map(m => m.posMm))
         : null;
 
     let glassPanesSvg = '';
+    let glazedSpanRectsSvg = '';
+    let hasEmptySashSpan = false;
     const glassSpans = spansForGlass.length > 0
         ? spansForGlass
         : [{ x1: 0, y1: 0, x2: w, y2: h }];
 
     glassSpans.forEach((sp, spIdx) => {
+        // В режимах «Рамы» и «Отдельно рамы и створки» проёмы под створку оставляем пустыми (без стекла)
+        if (isFrameOnly && isSpanOccupiedBySash(sp, item.frameSpanComparison)) {
+            hasEmptySashSpan = true;
+            return;
+        }
+
         const gx1 = rectX + (sp.x1 / w) * drawW + (sp.x1 <= 0.5 ? profileThick : halfMul);
         const gx2 = rectX + (sp.x2 / w) * drawW - (sp.x2 >= w - 0.5 ? profileThick : halfMul);
         const gy1 = rectY + (sp.y1 / h) * drawH + (sp.y1 <= 0.5 ? profileThick : halfMul);
         const gy2 = rectY + (sp.y2 / h) * drawH - (sp.y2 >= h - 0.5 ? botProfileThick : halfMul);
+        const gw = Math.max(1, gx2 - gx1);
+        const gh = Math.max(1, gy2 - gy1);
 
         const isLowerDoorSandwich = isSash
             && lowestSashHorizY !== null
             && sp.y1 >= lowestSashHorizY - 1.5
             && (h - lowestSashHorizY) <= 1050;
 
+        glazedSpanRectsSvg += `<rect x="${gx1.toFixed(1)}" y="${gy1.toFixed(1)}" width="${gw.toFixed(1)}" height="${gh.toFixed(1)}"/>`;
         glassPanesSvg += renderGlassPaneSvg(
             gx1, gy1,
-            Math.max(1, gx2 - gx1),
-            Math.max(1, gy2 - gy1),
+            gw, gh,
             pxPerMm,
             uid,
             'b' + spIdx,
@@ -894,20 +933,29 @@ function createEntitySvg(item) {
     let baseWindowSvg = '';
     if (contour.isPolygon) {
         const polyClipId = `${uid}_polyInnerClip`;
+        const polyGlazedClipId = `${uid}_polyGlazedClip`;
+        const ringPolyPath = `${outerPolyPath} ${innerPolyPath}`;
         const aluPolyStrip = hasAluThreshold
             ? renderAluThresholdSvg(rectX, threshY, drawW, botProfileThick, uid)
             : '';
+        const polySpacerSvg = !glazedSpanRectsSvg
+            ? ''
+            : (hasEmptySashSpan
+                ? `<clipPath id="${polyGlazedClipId}">${glazedSpanRectsSvg}</clipPath><path d="${spacerPolyPath}" fill="none" stroke="#8a97a6" stroke-width="0.75" opacity="0.58" clip-path="url(#${polyGlazedClipId})"/>`
+                : `<path d="${spacerPolyPath}" fill="none" stroke="#8a97a6" stroke-width="0.75" opacity="0.58"/>`);
+
         baseWindowSvg = `
             <clipPath id="${polyClipId}">
                 <path d="${innerPolyPath}"/>
             </clipPath>
-            <path d="${outerPolyPath}" fill="url(#${uid}_pvcPoly)" stroke="${isLaminated ? '#311a0d' : '#7b8795'}" stroke-width="1.15" stroke-linejoin="round"/>
-            ${isLaminated ? `<path d="${outerPolyPath}" fill="url(#${uid}_woodD)" stroke="none"/>` : ''}
+            <path d="${ringPolyPath}" fill="url(#${uid}_pvcPoly)" fill-rule="evenodd" stroke="none"/>
+            ${isLaminated ? `<path d="${ringPolyPath}" fill="url(#${uid}_woodD)" fill-rule="evenodd" stroke="none"/>` : ''}
+            <path d="${outerPolyPath}" fill="none" stroke="${isLaminated ? '#311a0d' : '#7b8795'}" stroke-width="1.15" stroke-linejoin="round"/>
             <path d="${beadPolyPath}" fill="none" stroke="${isLaminated ? '#3b2011' : '#c0cad5'}" stroke-width="0.7" stroke-linejoin="round" opacity="0.88"/>
             ${polyMiterLinesSvg}
             <g clip-path="url(#${polyClipId})">
                 ${glassPanesSvg}
-                <path d="${spacerPolyPath}" fill="none" stroke="#8a97a6" stroke-width="0.75" opacity="0.58"/>
+                ${polySpacerSvg}
             </g>
             <path d="${innerPolyPath}" fill="none" stroke="#1f252d" stroke-width="${gasketPx.toFixed(2)}" stroke-linejoin="round"/>
             ${aluPolyStrip}

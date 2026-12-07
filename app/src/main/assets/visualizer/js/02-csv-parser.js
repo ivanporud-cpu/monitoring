@@ -362,6 +362,7 @@ function matchSashesToFrameSpans(frameItem, sashItems) {
 
             if (bestPair && (hasStulpBar || sortedSashes.length > spans.length)) {
                 usedSpans.add(si);
+                sp.hasSash = true;
                 let [sLeft, sRight] = bestPair;
                 // Если у одной створки ручка слева (Л) — ставим её справа; если ручка справа (П) — слева
                 if (sLeft.handleSide === 'Л' && sRight.handleSide !== 'Л') {
@@ -421,6 +422,7 @@ function matchSashesToFrameSpans(frameItem, sashItems) {
             const sp = spans[bestIdx];
             const info = { sash: s, span: sp };
             sp.assignedSash = info;
+            sp.hasSash = true;
             matches.push(info);
         } else {
             matches.push({ sash: s, span: null });
@@ -999,6 +1001,7 @@ function parseCsvContent(text, fileName, sourcePath) {
         }
 
         const comparison = matchSashesToFrameSpans(fr, matchedSashes);
+        fr.frameSpanComparison = comparison;
         const anyTooLarge = fr.isTooLarge || matchedSashes.some(s => s.isTooLarge);
         const anyTooSmall = fr.isTooSmall || matchedSashes.some(s => s.isTooSmall);
         const anyOversize = anyTooLarge || anyTooSmall;
