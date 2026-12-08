@@ -181,6 +181,10 @@ public class TvWindowTileView extends LinearLayout {
         return Math.round(v * density);
     }
 
+    private float dp(float v) {
+        return v * density;
+    }
+
     public void setPhaseOffset(float offset) {
         this.phaseOffset = offset;
     }
