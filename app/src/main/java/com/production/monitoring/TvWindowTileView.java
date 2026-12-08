@@ -64,6 +64,7 @@ public class TvWindowTileView extends LinearLayout {
     private final Paint weatherStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF weatherOval = new RectF();
     private final Path moonPath = new Path();
+    private final Path snowCapPath = new Path();
 
     private final LinearLayout topSection;
     private final View impostBarView;
@@ -610,6 +611,80 @@ public class TvWindowTileView extends LinearLayout {
         strokePaint.setStrokeWidth(Math.max(2f, density * 1.8f));
         strokePaint.setColor(darkTheme ? Color.parseColor("#090D14") : Color.parseColor("#1A1F26"));
         canvas.drawRect(glassRect, strokePaint);
+
+        if ("snow".equals(weatherCond)) {
+            drawSnowCapAndFrost(canvas, outerRect, glassRect);
+        }
+    }
+
+    /**
+     * Рисует снежную шапку на верхнем крае ПВХ-рамы и лёгкий морозный иней в правом нижнем углу стекла,
+     * когда по погоде на улице идёт снег.
+     */
+    private void drawSnowCapAndFrost(Canvas canvas, RectF frameR, RectF glassR) {
+        float left = frameR.left + dp(4);
+        float right = frameR.right - dp(4);
+        float span = right - left;
+        if (span < dp(24)) return;
+
+        float baseY = frameR.top + dp(5.5f);
+        float peakH = dp(6.5f);
+        int steps = 10;
+        float stepW = span / steps;
+
+        snowCapPath.reset();
+        snowCapPath.moveTo(left, baseY);
+        for (int i = 0; i < steps; i++) {
+            float x0 = left + i * stepW;
+            float x1 = x0 + stepW;
+            float xm = (x0 + x1) * 0.5f;
+            float edgeFade = (i == 0 || i == steps - 1) ? 0.55f : 1.0f;
+            float wave = (float) (0.72 + 0.28 * Math.sin(i * 1.75 + phaseOffset * 6.283));
+            float cy = frameR.top - dp(1.5f) - peakH * 0.35f * wave * edgeFade;
+            float yEnd = frameR.top + dp(1.2f) + (i == steps - 1 ? dp(4.3f) : dp(1.4f) * (i % 2));
+            snowCapPath.quadTo(xm, cy, x1, yEnd);
+        }
+        // Нижняя кромка сугроба слегка волнистая, ложится на верхнюю грань рамы
+        for (int i = steps - 1; i >= 0; i--) {
+            float x1 = left + (i + 1) * stepW;
+            float x0 = left + i * stepW;
+            float xm = (x0 + x1) * 0.5f;
+            float sag = (i % 2 == 0 ? dp(1.6f) : dp(0.6f));
+            snowCapPath.quadTo(xm, baseY + sag, x0, baseY);
+        }
+        snowCapPath.close();
+
+        // Мягкая тень под снежной шапкой
+        fillPaint.setShader(null);
+        fillPaint.setStyle(Paint.Style.FILL);
+        fillPaint.setColor(darkTheme ? Color.argb(72, 130, 195, 255) : Color.argb(46, 15, 35, 65));
+        canvas.save();
+        canvas.translate(0f, dp(1.5f));
+        canvas.drawPath(snowCapPath, fillPaint);
+        canvas.restore();
+
+        // Основной белый сугроб с лёгким ледяным оттенком
+        fillPaint.setColor(Color.argb(244, 245, 251, 255));
+        canvas.drawPath(snowCapPath, fillPaint);
+
+        // Яркий верхний блик снега
+        strokePaint.setStrokeWidth(Math.max(1.2f, density * 1.25f));
+        strokePaint.setColor(Color.argb(235, 255, 255, 255));
+        canvas.drawLine(left + dp(6), frameR.top + dp(0.8f), right - dp(6), frameR.top + dp(0.8f), strokePaint);
+
+        // Лёгкий иней в правом нижнем углу стекла
+        float frostW = Math.min(glassR.width() * 0.34f, dp(68));
+        float frostH = Math.min(glassR.height() * 0.28f, dp(48));
+        weatherStrokePaint.setStrokeWidth(Math.max(1f, density * 0.9f));
+        weatherStrokePaint.setColor(Color.argb(darkTheme ? 54 : 76, 232, 246, 255));
+        for (int i = 0; i < 6; i++) {
+            float frac = (i + 1) / 7f;
+            float sx = glassR.right - frostW * frac;
+            float sy = glassR.bottom - dp(2);
+            float ex = glassR.right - dp(2);
+            float ey = glassR.bottom - frostH * frac;
+            canvas.drawLine(sx, sy, ex, ey, weatherStrokePaint);
+        }
     }
 
     /**

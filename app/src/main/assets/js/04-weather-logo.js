@@ -227,6 +227,13 @@ function applySaratovWeatherVisuals() {
     logo.classList.add('weather-' + saratovWeather.condition);
     logo.classList.toggle('is-windy', !!saratovWeather.isWindy);
     logo.classList.toggle('is-freezing', typeof saratovWeather.tempC === 'number' && saratovWeather.tempC <= 0);
+
+    const isSnowing = saratovWeather.condition === 'snow';
+    document.documentElement.classList.toggle('weather-snow', isSnowing);
+    document.documentElement.classList.toggle('weather-windy', !!saratovWeather.isWindy);
+    if (isSnowing && typeof ensureNySnowFlakes === 'function') {
+        ensureNySnowFlakes();
+    }
 }
 
 function formatSaratovWeatherSummary() {
