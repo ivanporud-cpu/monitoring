@@ -2676,13 +2676,136 @@ public class TvNativeScreenController {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Значение штрих-кода (Code 128)"));
-        final EditText codeEdit = NativeModalStyler.createInput(
-                activity, dark, "Например: C1/18467/1", "C1/", InputType.TYPE_CLASS_TEXT);
-        codeEdit.setSelection(codeEdit.getText().length());
-        root.addView(codeEdit);
+        final String[] selType = {"C"};
+        final String[] selSub = {""};
+        final String[] selItem = {"1"};
 
-        LinearLayout previewCard = NativeModalStyler.createCard(activity, dark);
+        final java.util.List<TextView> typePills = new ArrayList<>();
+        final java.util.List<TextView> subPills = new ArrayList<>();
+        final java.util.List<TextView> itemPills = new ArrayList<>();
+
+        final Runnable[] renderHolder = new Runnable[1];
+
+        java.util.function.BiConsumer<TextView, Boolean> stylePill = (btn, active) -> {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(18));
+            if (active) {
+                bg.setColor(dark ? Color.parseColor("#3498DB") : Color.parseColor("#F69841"));
+                bg.setStroke(Math.max(1, dp(1)), dark ? Color.parseColor("#5DADE2") : Color.parseColor("#E07E24"));
+                btn.setTextColor(Color.WHITE);
+            } else {
+                bg.setColor(dark ? Color.parseColor("#1B2432") : Color.parseColor("#EEF2F6"));
+                bg.setStroke(Math.max(1, dp(1)), dark ? Color.parseColor("#314054") : Color.parseColor("#CBD5E1"));
+                btn.setTextColor(NativeModalStyler.textPrimary(dark));
+            }
+            btn.setBackground(bg);
+        };
+
+        // 1. Элемент: C — Створка | P — Рама | I — Импост
+        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Элемент"));
+        HorizontalScrollView typeScroll = new HorizontalScrollView(activity);
+        typeScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout typeRow = new LinearLayout(activity);
+        typeRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] typeDefs = {{"C", "C — Створка"}, {"P", "P — Рама"}, {"I", "I — Импост"}};
+        for (int i = 0; i < typeDefs.length; i++) {
+            final String code = typeDefs[i][0];
+            TextView pill = new TextView(activity);
+            pill.setText(typeDefs[i][1]);
+            pill.setTag(code);
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            pill.setPadding(dp(12), dp(7), dp(12), dp(7));
+            pill.setClickable(true);
+            pill.setFocusable(true);
+            stylePill.accept(pill, code.equals(selType[0]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(8);
+            typeRow.addView(pill, lp);
+            typePills.add(pill);
+        }
+        typeScroll.addView(typeRow);
+        LinearLayout.LayoutParams typeScrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        typeScrollLp.bottomMargin = dp(10);
+        root.addView(typeScroll, typeScrollLp);
+
+        // 2. Индекс: Без № | 1 | 2 | 3 | 4 (скрывается для P — Рама)
+        final LinearLayout subSection = new LinearLayout(activity);
+        subSection.setOrientation(LinearLayout.VERTICAL);
+        subSection.addView(NativeModalStyler.createFieldLabel(activity, dark, "Индекс"));
+        HorizontalScrollView subScroll = new HorizontalScrollView(activity);
+        subScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout subRow = new LinearLayout(activity);
+        subRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] subDefs = {{"", "Без №"}, {"1", "1"}, {"2", "2"}, {"3", "3"}, {"4", "4"}};
+        for (int i = 0; i < subDefs.length; i++) {
+            final String subCode = subDefs[i][0];
+            TextView pill = new TextView(activity);
+            pill.setText(subDefs[i][1]);
+            pill.setTag(subCode);
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            pill.setPadding(dp(13), dp(7), dp(13), dp(7));
+            pill.setClickable(true);
+            pill.setFocusable(true);
+            stylePill.accept(pill, subCode.equals(selSub[0]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(8);
+            subRow.addView(pill, lp);
+            subPills.add(pill);
+        }
+        subScroll.addView(subRow);
+        LinearLayout.LayoutParams subScrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subScrollLp.bottomMargin = dp(10);
+        subSection.addView(subScroll, subScrollLp);
+        root.addView(subSection);
+
+        // 3. Заказ
+        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Заказ"));
+        final EditText orderEdit = NativeModalStyler.createInput(
+                activity, dark, "Номер заказа (напр. 34930)", "", InputType.TYPE_CLASS_NUMBER);
+        LinearLayout.LayoutParams orderLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        orderLp.bottomMargin = dp(10);
+        root.addView(orderEdit, orderLp);
+
+        // 4. Изделие: 1 | 2 | 3 | 4 + поле ручного ввода
+        root.addView(NativeModalStyler.createFieldLabel(activity, dark, "Изделие"));
+        LinearLayout itemContainer = new LinearLayout(activity);
+        itemContainer.setOrientation(LinearLayout.HORIZONTAL);
+        itemContainer.setGravity(Gravity.CENTER_VERTICAL);
+        String[] itemDefs = {"1", "2", "3", "4"};
+        for (int i = 0; i < itemDefs.length; i++) {
+            final String itemCode = itemDefs[i];
+            TextView pill = new TextView(activity);
+            pill.setText(itemCode);
+            pill.setTag(itemCode);
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            pill.setPadding(dp(14), dp(7), dp(14), dp(7));
+            pill.setClickable(true);
+            pill.setFocusable(true);
+            stylePill.accept(pill, itemCode.equals(selItem[0]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(8);
+            itemContainer.addView(pill, lp);
+            itemPills.add(pill);
+        }
+        final EditText itemEdit = NativeModalStyler.createInput(
+                activity, dark, "№", "1", InputType.TYPE_CLASS_NUMBER);
+        itemEdit.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams itemEditLp = new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT);
+        itemEditLp.leftMargin = dp(10);
+        itemContainer.addView(itemEdit, itemEditLp);
+        root.addView(itemContainer);
+
+        // Превью штрих-кода
+        final LinearLayout previewCard = NativeModalStyler.createCard(activity, dark);
         LinearLayout.LayoutParams pLp = (LinearLayout.LayoutParams) previewCard.getLayoutParams();
         pLp.topMargin = dp(12);
         previewCard.setLayoutParams(pLp);
@@ -2692,7 +2815,7 @@ public class TvNativeScreenController {
         imgView.setPadding(dp(14), dp(14), dp(14), dp(14));
         imgView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         previewCard.addView(imgView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(164)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(156)));
 
         final TextView codeText = new TextView(activity);
         codeText.setGravity(Gravity.CENTER);
@@ -2703,15 +2826,35 @@ public class TvNativeScreenController {
         previewCard.addView(codeText);
         root.addView(previewCard);
 
-        Runnable renderBarcode = () -> {
-            String val = codeEdit.getText().toString().trim();
-            codeText.setText(val);
-            if (val.isEmpty()) {
+        final TextView emptyHint = NativeModalStyler.createHint(
+                activity, dark, "Введите номер заказа, чтобы сформировать штрих-код");
+        emptyHint.setGravity(Gravity.CENTER);
+        emptyHint.setPadding(dp(8), dp(16), dp(8), dp(8));
+        root.addView(emptyHint);
+
+        final boolean[] syncingItem = {false};
+
+        renderHolder[0] = () -> {
+            subSection.setVisibility("P".equals(selType[0]) ? View.GONE : View.VISIBLE);
+            String orderVal = orderEdit.getText().toString().trim().replaceAll("\\s+", "");
+            String itemVal = itemEdit.getText().toString().trim().replaceAll("\\s+", "");
+            if (itemVal.isEmpty()) itemVal = "1";
+
+            if (orderVal.isEmpty()) {
+                previewCard.setVisibility(View.GONE);
+                emptyHint.setVisibility(View.VISIBLE);
                 imgView.setImageBitmap(null);
+                codeText.setText("");
                 return;
             }
+
+            String prefix = "P".equals(selType[0]) ? "P" : (selType[0] + selSub[0]);
+            String fullCode = prefix + "/" + orderVal + "/" + itemVal;
+            codeText.setText(fullCode);
+            previewCard.setVisibility(View.VISIBLE);
+            emptyHint.setVisibility(View.GONE);
             try {
-                BitMatrix m = new Code128Writer().encode(val, BarcodeFormat.CODE_128, 760, 180);
+                BitMatrix m = new Code128Writer().encode(fullCode, BarcodeFormat.CODE_128, 760, 180);
                 int w = m.getWidth();
                 int h = m.getHeight();
                 int[] pixels = new int[w * h];
@@ -2729,22 +2872,60 @@ public class TvNativeScreenController {
             }
         };
 
-        codeEdit.addTextChangedListener(new TextWatcher() {
+        for (TextView pill : typePills) {
+            pill.setOnClickListener(v -> {
+                selType[0] = String.valueOf(v.getTag());
+                for (TextView p : typePills) stylePill.accept(p, selType[0].equals(p.getTag()));
+                renderHolder[0].run();
+            });
+        }
+        for (TextView pill : subPills) {
+            pill.setOnClickListener(v -> {
+                selSub[0] = String.valueOf(v.getTag());
+                for (TextView p : subPills) stylePill.accept(p, selSub[0].equals(p.getTag()));
+                renderHolder[0].run();
+            });
+        }
+        for (TextView pill : itemPills) {
+            pill.setOnClickListener(v -> {
+                String vStr = String.valueOf(v.getTag());
+                selItem[0] = vStr;
+                for (TextView p : itemPills) stylePill.accept(p, vStr.equals(p.getTag()));
+                syncingItem[0] = true;
+                itemEdit.setText(vStr);
+                itemEdit.setSelection(vStr.length());
+                syncingItem[0] = false;
+                renderHolder[0].run();
+            });
+        }
+
+        orderEdit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) { renderBarcode.run(); }
+            @Override public void afterTextChanged(Editable s) { renderHolder[0].run(); }
+        });
+        itemEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (syncingItem[0]) return;
+                String cur = s.toString().trim();
+                selItem[0] = cur;
+                for (TextView p : itemPills) stylePill.accept(p, cur.equals(p.getTag()));
+                renderHolder[0].run();
+            }
         });
 
         Dialog dialog = NativeModalStyler.createBrandedModal(
                 activity, dark, isTvDevice,
-                "🏷 Генератор штрих-кода",
+                "🏷 Создать штрих-код",
                 "Формат Code 128 для быстрого сканирования",
                 root,
                 null, null,
                 "Закрыть", null,
                 null, null
         );
-        renderBarcode.run();
+        renderHolder[0].run();
         dialog.show();
     }
 
