@@ -750,9 +750,9 @@ function displayBlocks(blocks) {
             html += '<div class="date-header">';
             html += '<div class="date-header-top">';
             html += '<span class="date-title">' + folderName + '</span>';
-            if (lineName) html += '<span class="line-name-tag">' + lineName + '</span>';
+            if (fullWeekday) html += '<span class="date-weekday">' + fullWeekday + '</span>';
             html += '</div>';
-            if (fullWeekday) html += '<div class="date-weekday">' + fullWeekday + '</div>';
+            if (lineName) html += '<div class="line-name-tag">' + lineName + '</div>';
             html += '</div>';
             html += '</div>';
             html += '<div class="win-impost-bar" aria-hidden="true"></div>';

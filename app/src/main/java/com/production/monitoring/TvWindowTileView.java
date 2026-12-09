@@ -97,29 +97,32 @@ public class TvWindowTileView extends LinearLayout {
         int outerPad = dp(13);
         setPadding(outerPad, outerPad, outerPad, outerPad);
 
-        // Верхняя фрамуга (дата сверху; день недели и линия на второй строке слева)
+        // Верхняя фрамуга (дата и день недели на первой строке; название линии на второй строке)
         topSection = new LinearLayout(context);
         topSection.setOrientation(VERTICAL);
         topSection.setPadding(dp(12), dp(10), dp(12), dp(9));
+
+        LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
 
         titleView = new TextView(context);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        topSection.addView(titleView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
-        LinearLayout badgeRow = new LinearLayout(context);
-        badgeRow.setOrientation(HORIZONTAL);
-        badgeRow.setGravity(Gravity.CENTER_VERTICAL);
-        LayoutParams badgeRowLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        badgeRowLp.topMargin = dp(7);
+        LayoutParams titleLp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+        titleRow.addView(titleView, titleLp);
 
         weekdayBadgeView = new TextView(context);
         weekdayBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
         weekdayBadgeView.setTextColor(Color.WHITE);
         weekdayBadgeView.setPadding(dp(10), dp(3), dp(10), dp(3));
         weekdayBadgeView.setSingleLine(true);
-        badgeRow.addView(weekdayBadgeView, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        LayoutParams weekdayLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        weekdayLp.leftMargin = dp(8);
+        titleRow.addView(weekdayBadgeView, weekdayLp);
+
+        topSection.addView(titleRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         lineBadgeView = new TextView(context);
         lineBadgeView.setTypeface(Typeface.DEFAULT_BOLD);
@@ -128,10 +131,8 @@ public class TvWindowTileView extends LinearLayout {
         lineBadgeView.setSingleLine(true);
         lineBadgeView.setEllipsize(TextUtils.TruncateAt.END);
         LayoutParams lineLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        lineLp.leftMargin = dp(10);
-        badgeRow.addView(lineBadgeView, lineLp);
-
-        topSection.addView(badgeRow, badgeRowLp);
+        lineLp.topMargin = dp(7);
+        topSection.addView(lineBadgeView, lineLp);
 
         addView(topSection, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -179,6 +180,10 @@ public class TvWindowTileView extends LinearLayout {
 
     private int dp(int v) {
         return Math.round(v * density);
+    }
+
+    private float dp(float v) {
+        return v * density;
     }
 
     private float dp(float v) {
