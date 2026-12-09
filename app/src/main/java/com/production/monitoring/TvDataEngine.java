@@ -984,22 +984,37 @@ public class TvDataEngine {
         else weather.season = "autumn";
 
         int nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-        if (weather.sunriseMin >= 0 && weather.sunsetMin > weather.sunriseMin) {
-            int morningStart = weather.sunriseMin - 45;
-            int dayStart = weather.sunriseMin + 135;
-            int eveningStart = weather.sunsetMin - 75;
-            int nightStart = weather.sunsetMin + 55;
-            if (nowMin >= morningStart && nowMin < dayStart) weather.timeOfDay = "morning";
-            else if (nowMin >= dayStart && nowMin < eveningStart) weather.timeOfDay = "day";
-            else if (nowMin >= eveningStart && nowMin < nightStart) weather.timeOfDay = "evening";
-            else weather.timeOfDay = "night";
-        } else {
-            int hour = cal.get(Calendar.HOUR_OF_DAY);
-            if (hour >= 5 && hour < 10) weather.timeOfDay = "morning";
-            else if (hour >= 10 && hour < 18) weather.timeOfDay = "day";
-            else if (hour >= 18 && hour < 22) weather.timeOfDay = "evening";
-            else weather.timeOfDay = "night";
+        int sr = weather.sunriseMin;
+        int ss = weather.sunsetMin;
+        if (sr < 0 || ss <= sr) {
+            // Офлайн-оценка восхода/заката для Саратова (51.53°N, UTC+4) по месяцам
+            int[][] saratovSun = {
+                    {532, 1025}, // Янв: ~08:52 - 17:05
+                    {485, 1075}, // Фев: ~08:05 - 17:55
+                    {425, 1130}, // Мар: ~07:05 - 18:50
+                    {355, 1185}, // Апр: ~05:55 - 19:45
+                    {300, 1235}, // Май: ~05:00 - 20:35
+                    {280, 1265}, // Июн: ~04:40 - 21:05
+                    {300, 1250}, // Июл: ~05:00 - 20:50
+                    {345, 1200}, // Авг: ~05:45 - 20:00
+                    {400, 1135}, // Сен: ~06:40 - 18:55
+                    {455, 1070}, // Окт: ~07:35 - 17:50
+                    {502, 1016}, // Ноя: ~08:22 - 16:56
+                    {530, 1008}  // Дек: ~08:50 - 16:48
+            };
+            int idx = Math.max(0, Math.min(11, m - 1));
+            sr = saratovSun[idx][0];
+            ss = saratovSun[idx][1];
         }
+        // Границы по реальным гражданским сумеркам Саратова (~35 мин до восхода / после заката)
+        int morningStart = sr - 35;
+        int dayStart = sr + 75;
+        int eveningStart = ss - 60;
+        int nightStart = ss + 35;
+        if (nowMin >= morningStart && nowMin < dayStart) weather.timeOfDay = "morning";
+        else if (nowMin >= dayStart && nowMin < eveningStart) weather.timeOfDay = "day";
+        else if (nowMin >= eveningStart && nowMin < nightStart) weather.timeOfDay = "evening";
+        else weather.timeOfDay = "night";
         weather.moonPhase01 = computeMoonPhase01();
         weather.moonPhaseRu = getMoonPhaseNameRu(weather.moonPhase01);
     }

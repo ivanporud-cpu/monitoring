@@ -97,9 +97,10 @@ public class TvWeatherBackdropView extends View {
             int cBot = darkTheme ? Color.parseColor("#241B2F") : Color.parseColor("#D8A488");
             cachedBgShader = new LinearGradient(0, 0, 0, h, new int[]{cTop, cMid, cBot}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
         } else if ("morning".equals(timeOfDay)) {
-            int cTop = darkTheme ? Color.parseColor("#13233D") : Color.parseColor("#DCEBFB");
-            int cBot = darkTheme ? Color.parseColor("#242942") : Color.parseColor("#FBEAD6");
-            cachedBgShader = new LinearGradient(0, 0, 0, h, cTop, cBot, Shader.TileMode.CLAMP);
+            int cTop = darkTheme ? Color.parseColor("#101D34") : Color.parseColor("#768FB2");
+            int cMid = darkTheme ? Color.parseColor("#1E2942") : Color.parseColor("#A3A8BC");
+            int cBot = darkTheme ? Color.parseColor("#2E2B3E") : Color.parseColor("#D4C2B2");
+            cachedBgShader = new LinearGradient(0, 0, 0, h, new int[]{cTop, cMid, cBot}, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
         } else if (darkTheme) {
             int cTop = "storm".equals(weatherCond) ? Color.parseColor("#0B1120") : Color.parseColor("#0D1526");
             int cBot = "new_year".equals(holidayId) ? Color.parseColor("#16213E") : Color.parseColor("#18133A");

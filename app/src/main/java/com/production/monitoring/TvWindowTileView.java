@@ -452,8 +452,8 @@ public class TvWindowTileView extends LinearLayout {
                     : new int[]{Color.parseColor("#354C7C"), Color.parseColor("#5B638E"), Color.parseColor("#A46E74"), Color.parseColor("#4A4462")};
         } else if ("morning".equals(weatherTimeOfDay)) {
             glassCols = darkTheme
-                    ? new int[]{Color.parseColor("#1E3354"), Color.parseColor("#28436A"), Color.parseColor("#464D6B"), Color.parseColor("#1A2942")}
-                    : new int[]{Color.parseColor("#D5ECFC"), Color.parseColor("#E6F2FA"), Color.parseColor("#FCE7D2"), Color.parseColor("#C9E2F5")};
+                    ? new int[]{Color.parseColor("#182A46"), Color.parseColor("#233758"), Color.parseColor("#3C4260"), Color.parseColor("#142136")}
+                    : new int[]{Color.parseColor("#8CA6C6"), Color.parseColor("#A8B9CE"), Color.parseColor("#D4C2B6"), Color.parseColor("#7D97B8")};
         } else if ("rain".equals(weatherCond) || "fog".equals(weatherCond) || "cloudy".equals(weatherCond)) {
             glassCols = darkTheme
                     ? new int[]{Color.parseColor("#1B2A3E"), Color.parseColor("#162336"), Color.parseColor("#21324A"), Color.parseColor("#121D2D")}

@@ -43,7 +43,7 @@ function computeRealSeasonForMonth(month1to12) {
 function estimateSaratovSunMinutes(month1to12, dayOfMonth) {
     // Приближённые средние по месяцам для Саратова (в минутах от 00:00 SAMT)
     const table = [
-        [535, 1020], // Янв: ~08:55 - 17:00
+        [532, 1025], // Янв: ~08:52 - 17:05
         [485, 1075], // Фев: ~08:05 - 17:55
         [425, 1130], // Мар: ~07:05 - 18:50
         [355, 1185], // Апр: ~05:55 - 19:45
@@ -53,8 +53,8 @@ function estimateSaratovSunMinutes(month1to12, dayOfMonth) {
         [345, 1200], // Авг: ~05:45 - 20:00
         [400, 1135], // Сен: ~06:40 - 18:55
         [455, 1070], // Окт: ~07:35 - 17:50
-        [510, 1015], // Ноя: ~08:30 - 16:55
-        [545, 995]   // Дек: ~09:05 - 16:35
+        [502, 1016], // Ноя: ~08:22 - 16:56
+        [530, 1008]  // Дек: ~08:50 - 16:48
     ];
     const idx = Math.max(0, Math.min(11, (month1to12 || 1) - 1));
     return { sunriseMin: table[idx][0], sunsetMin: table[idx][1] };
@@ -173,11 +173,11 @@ function refreshSaratovSeasonAndTimeOfDay() {
     const ss = (typeof saratovWeather.sunsetMin === 'number') ? saratovWeather.sunsetMin : est.sunsetMin;
     const m = p.minsOfDay;
 
-    if (m >= sr - 45 && m < sr + 105) {
+    if (m >= sr - 35 && m < sr + 75) {
         saratovWeather.timeOfDay = 'morning';
-    } else if (m >= sr + 105 && m < ss - 90) {
+    } else if (m >= sr + 75 && m < ss - 60) {
         saratovWeather.timeOfDay = 'day';
-    } else if (m >= ss - 90 && m <= ss + 45) {
+    } else if (m >= ss - 60 && m < ss + 35) {
         saratovWeather.timeOfDay = 'evening';
     } else {
         saratovWeather.timeOfDay = 'night';
