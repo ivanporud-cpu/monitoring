@@ -301,11 +301,6 @@ public class TvWindowTileView extends LinearLayout {
         } else {
             weekdayBadgeView.setVisibility(GONE);
         }
-        LayoutParams lineLp = (LayoutParams) lineBadgeView.getLayoutParams();
-        if (lineLp != null) {
-            lineLp.leftMargin = hasWd ? dp(10) : 0;
-            lineBadgeView.setLayoutParams(lineLp);
-        }
 
         rowValueViews[0].setText(String.valueOf(block.imposts));
         rowValueViews[1].setText(String.valueOf(block.sashes));
