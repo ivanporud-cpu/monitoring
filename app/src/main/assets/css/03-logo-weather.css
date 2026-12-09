@@ -379,11 +379,11 @@ html.weather-snow .win-pane-top::after {
     opacity: 0.9;
 }
 html.weather-snow .win-pane-body::after {
-    height: 0.72rem;
+    height: 0.86rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 22' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23FFFFFF' stop-opacity='0.94'/%3E%3Cstop offset='65%25' stop-color='%23E8F3FF' stop-opacity='0.90'/%3E%3Cstop offset='100%25' stop-color='%23C2DAF0' stop-opacity='0.88'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 14 C12 9, 26 8, 42 11 C58 14, 72 6, 92 8 C112 10, 126 13, 146 9 C166 5, 184 11, 204 8 C224 6, 240 12, 260 9 C278 6, 298 9, 320 14 L320 22 L0 22 Z' fill='url(%23sb)'/%3E%3C/svg%3E");
 }
 html.weather-snow .win-pane-top::after {
-    height: 0.56rem;
+    height: 0.67rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 20' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='si' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23FFFFFF' stop-opacity='0.92'/%3E%3Cstop offset='68%25' stop-color='%23E6F2FF' stop-opacity='0.88'/%3E%3Cstop offset='100%25' stop-color='%23BED7EE' stop-opacity='0.86'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 13 C18 7, 36 10, 56 8 C76 6, 94 12, 114 9 C134 6, 152 11, 174 8 C196 5, 214 10, 236 8 C258 6, 278 11, 298 8 C308 7, 315 10, 320 13 L320 20 L0 20 Z' fill='url(%23si)'/%3E%3C/svg%3E");
 }
 html.weather-snow .date-block:nth-child(2n) .win-pane-body::after,

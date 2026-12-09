@@ -628,12 +628,12 @@ public class TvWindowTileView extends LinearLayout {
         if (right - left < dp(24)) return;
 
         // 1. Сугроб в нижней внутренней части плитки (лежит на нижнем штапике за стеклом)
-        drawSnowDriftStrip(canvas, left, right, glassR.bottom + dp(0.5f), dp(8.5f), phaseOffset);
+        drawSnowDriftStrip(canvas, left, right, glassR.bottom + dp(0.5f), dp(10.2f), phaseOffset);
 
         // 2. Сугроб на горизонтальном импосте (лежит на верхней грани импоста за стеклом)
         float impTop = impostBarView.getTop();
         if (impTop > glassR.top + dp(8) && impTop < glassR.bottom - dp(8)) {
-            drawSnowDriftStrip(canvas, left, right, impTop + dp(0.5f), dp(6.5f), phaseOffset + 0.37f);
+            drawSnowDriftStrip(canvas, left, right, impTop + dp(0.5f), dp(7.8f), phaseOffset + 0.37f);
         }
 
         // 3. Лёгкий иней в правом нижнем углу стекла
