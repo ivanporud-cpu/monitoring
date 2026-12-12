@@ -94,16 +94,24 @@ function renderNotificationsModalList() {
         box.innerHTML = '<div class="notif-empty">Уведомлений пока нет.<br><span style="font-size:0.8rem;">Здесь будут появляться оповещения о новых сменах, объявлениях и обновлениях.</span></div>';
         return;
     }
-    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    box.innerHTML = list.map(n => `
-        <div class="notif-item kind-${esc(n.kind || 'info')} ${n.read ? '' : 'unread'}">
+    const esc = s => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    box.innerHTML = list.map(n => {
+        const safeKind = String(n.kind || 'info').replace(/[^a-zA-Z0-9_-]/g, '') || 'info';
+        return `
+        <div class="notif-item kind-${safeKind} ${n.read ? '' : 'unread'}">
             <div class="notif-item-head">
                 <div class="notif-item-title">${esc(n.title)}</div>
                 <div class="notif-item-time">${esc(formatNotifTime(n.ts))}</div>
             </div>
             ${n.body ? `<div class="notif-item-body">${esc(n.body)}</div>` : ''}
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function showNotificationsModal() {

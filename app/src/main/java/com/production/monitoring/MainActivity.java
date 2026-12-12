@@ -17,6 +17,7 @@ import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -366,7 +367,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 view.postDelayed(() -> {
-                    if (!bootUiHealthy && !isFinishing() && !isDestroyed()) {
+                    if (!bootUiHealthy && !isFinishing() && !isDestroyed() && webView != null) {
                         view.evaluateJavascript(
                                 "(function(){ return (typeof initializeApp==='function' || (document.body && document.body.children.length>0)) ? 'ok' : ''; })()",
                                 val -> {
@@ -549,6 +550,9 @@ public class MainActivity extends Activity {
         if (visualizerWebView != null) {
             try {
                 visualizerWebView.stopLoading();
+                visualizerWebView.removeJavascriptInterface("AndroidVisualizer");
+                visualizerWebView.setWebChromeClient(null);
+                visualizerWebView.setWebViewClient(new WebViewClient());
                 visualizerWebView.loadUrl("about:blank");
                 if (rootContainer != null) {
                     rootContainer.removeView(visualizerWebView);
@@ -560,6 +564,25 @@ public class MainActivity extends Activity {
             visualizerPageReady = false;
         }
         cachedVisualizerHtml = null;
+    }
+
+    private void destroyMainWebView() {
+        if (webView == null) return;
+        WebView wv = webView;
+        webView = null;
+        try {
+            wv.stopLoading();
+            wv.removeJavascriptInterface("AndroidApp");
+            wv.setWebChromeClient(null);
+            wv.setWebViewClient(new WebViewClient());
+            wv.loadUrl("about:blank");
+            ViewParent parent = wv.getParent();
+            if (parent instanceof ViewGroup) {
+                ((ViewGroup) parent).removeView(wv);
+            }
+            wv.destroy();
+        } catch (Exception ignored) {
+        }
     }
 
     private void hideVisualizerOverlay() {
@@ -660,7 +683,14 @@ public class MainActivity extends Activity {
         if (appUpdater != null) {
             appUpdater.onActivityResume();
         }
-        if (tvNativeController != null) {
+        if (webView != null) {
+            webView.onResume();
+        }
+        if (visualizerWebView != null) {
+            visualizerWebView.onResume();
+        }
+        boolean visVisible = visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE;
+        if (tvNativeController != null && !visVisible) {
             tvNativeController.onResume();
         }
         if (webView != null) {
@@ -680,6 +710,12 @@ public class MainActivity extends Activity {
         super.onPause();
         if (tvNativeController != null) {
             tvNativeController.onPause();
+        }
+        if (webView != null) {
+            webView.onPause();
+        }
+        if (visualizerWebView != null) {
+            visualizerWebView.onPause();
         }
     }
 
@@ -757,10 +793,14 @@ public class MainActivity extends Activity {
                 } else if (webView != null) {
                     final String safeTarget = JSONObject.quote(targetVal);
                     final String safeCode = JSONObject.quote(trimmedCode);
-                    runOnUiThread(() -> webView.evaluateJavascript(
-                            "if (window.__onBarcodeScanned) window.__onBarcodeScanned(" + safeTarget + ", " + safeCode + ");",
-                            null
-                    ));
+                    runOnUiThread(() -> {
+                        if (webView != null) {
+                            webView.evaluateJavascript(
+                                    "if (window.__onBarcodeScanned) window.__onBarcodeScanned(" + safeTarget + ", " + safeCode + ");",
+                                    null
+                            );
+                        }
+                    });
                 }
             }
             return;
@@ -1008,7 +1048,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        super.onDestroy();
         watchdogHandler.removeCallbacksAndMessages(null);
         if (!bootUiHealthy && isFinishing() && !isChangingConfigurations()) {
             StartupWatchdog.clearPendingOnCleanExit(this);
@@ -1016,10 +1055,14 @@ public class MainActivity extends Activity {
         if (tvNativeController != null) {
             tvNativeController.onDestroy();
         }
+        destroyVisualizerWebViewIfUnused();
+        destroyMainWebView();
+        asyncResults.clear();
         try {
             bannerMediaPool.shutdownNow();
         } catch (Exception ignored) {
         }
+        super.onDestroy();
     }
 
     // ==================== JS-МОСТ ОСНОВНОГО ПРИЛОЖЕНИЯ ====================

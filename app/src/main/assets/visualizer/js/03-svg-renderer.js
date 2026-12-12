@@ -1,5 +1,13 @@
 let realisticSvgUidCounter = 0;
 
+function shouldUseSvgShadows() {
+    return !(typeof isTvModeActive === 'function' && isTvModeActive());
+}
+
+function svgFilterAttr(filterId) {
+    return shouldUseSvgShadows() ? ` filter="url(#${filterId})"` : '';
+}
+
 // Реальные видимые ширины ПВХ-профилей (мм) для точного соблюдения пропорций
 function getFrameFaceMm(article) {
     const a = String(article || '').toUpperCase();
@@ -172,6 +180,7 @@ function buildRealisticDefs(uid, isLaminated) {
 
     return `
         <defs>
+            ${shouldUseSvgShadows() ? `
             <filter id="${uid}_winShadow" x="-15%" y="-15%" width="135%" height="135%">
                 <feDropShadow dx="1.8" dy="3.2" stdDeviation="3.0" flood-color="#0b1220" flood-opacity="0.30"/>
             </filter>
@@ -180,7 +189,7 @@ function buildRealisticDefs(uid, isLaminated) {
             </filter>
             <filter id="${uid}_hwShadow" x="-40%" y="-40%" width="190%" height="190%">
                 <feDropShadow dx="0.9" dy="1.2" stdDeviation="0.9" flood-color="#0f172a" flood-opacity="0.38"/>
-            </filter>
+            </filter>` : ''}
 
             ${woodPatterns}
             ${pvcGradients}
@@ -418,7 +427,7 @@ function renderRealisticHingesSvg(x, y, w, h, handleSide, scale, sashHeightMm, u
 
     function drawVertHinge(hx, hy) {
         return `
-            <g filter="url(#${uid}_hwShadow)">
+            <g${svgFilterAttr(`${uid}_hwShadow`)}>
                 <rect x="${hx.toFixed(1)}" y="${hy.toFixed(1)}" width="${hingeW.toFixed(1)}" height="${hingeH.toFixed(1)}" rx="${(hingeW * 0.42).toFixed(1)}" fill="url(#${uid}_hwMetal)" stroke="${hStroke}" stroke-width="0.7"/>
                 <line x1="${hx.toFixed(1)}" y1="${(hy + hingeH * 0.48).toFixed(1)}" x2="${(hx + hingeW).toFixed(1)}" y2="${(hy + hingeH * 0.48).toFixed(1)}" stroke="${hLine}" stroke-width="0.6"/>
             </g>
@@ -427,7 +436,7 @@ function renderRealisticHingesSvg(x, y, w, h, handleSide, scale, sashHeightMm, u
 
     function drawHorizHinge(hx, hy) {
         return `
-            <g filter="url(#${uid}_hwShadow)">
+            <g${svgFilterAttr(`${uid}_hwShadow`)}>
                 <rect x="${hx.toFixed(1)}" y="${hy.toFixed(1)}" width="${hingeH.toFixed(1)}" height="${hingeW.toFixed(1)}" rx="${(hingeW * 0.42).toFixed(1)}" fill="url(#${uid}_hwMetal)" stroke="${hStroke}" stroke-width="0.7"/>
                 <line x1="${(hx + hingeH * 0.48).toFixed(1)}" y1="${hy.toFixed(1)}" x2="${(hx + hingeH * 0.48).toFixed(1)}" y2="${(hy + hingeW).toFixed(1)}" stroke="${hLine}" stroke-width="0.6"/>
             </g>
@@ -492,7 +501,7 @@ function renderSashHandleOverlay(x, y, w, h, profThick, handleSide, scale, sashH
             Q ${hx.toFixed(1)} ${(ly + leverL + 1.2).toFixed(1)} ${(hx - leverW * 0.42).toFixed(1)} ${(ly + leverL - 1.5).toFixed(1)} Z`;
 
         return `
-            <g filter="url(#${uidSafe}_hwShadow)">
+            <g${svgFilterAttr(`${uidSafe}_hwShadow`)}>
                 <rect x="${px.toFixed(1)}" y="${py.toFixed(1)}" width="${plateW.toFixed(1)}" height="${plateH.toFixed(1)}" rx="${(plateW * 0.46).toFixed(1)}" fill="url(#${uidSafe}_hwMetal)" stroke="${plateStroke}" stroke-width="0.8"/>
                 <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="${(leverW * 0.62).toFixed(1)}" fill="${pivotFill}" stroke="${pivotStroke}" stroke-width="0.65"/>
                 <path d="${leverPath}" fill="url(#${uidSafe}_hwMetal)" stroke="${leverStroke}" stroke-width="0.8" stroke-linejoin="round"/>
@@ -513,7 +522,7 @@ function renderSashHandleOverlay(x, y, w, h, profThick, handleSide, scale, sashH
             L ${lx.toFixed(1)} ${(hy + leverW * 0.52).toFixed(1)} Z`;
 
         return `
-            <g filter="url(#${uidSafe}_hwShadow)">
+            <g${svgFilterAttr(`${uidSafe}_hwShadow`)}>
                 <rect x="${px.toFixed(1)}" y="${py.toFixed(1)}" width="${plateH.toFixed(1)}" height="${plateW.toFixed(1)}" rx="${(plateW * 0.46).toFixed(1)}" fill="url(#${uidSafe}_hwMetal)" stroke="${plateStroke}" stroke-width="0.8"/>
                 <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="${(leverW * 0.62).toFixed(1)}" fill="${pivotFill}" stroke="${pivotStroke}" stroke-width="0.65"/>
                 <path d="${leverPath}" fill="url(#${uidSafe}_hwMetal)" stroke="${leverStroke}" stroke-width="0.8" stroke-linejoin="round"/>
@@ -1096,7 +1105,7 @@ function createEntitySvg(item) {
                 }
 
                 combinedSashesSvg += `
-                    <g filter="url(#${uid}_sashShadow)">
+                    <g${svgFilterAttr(`${uid}_sashShadow`)}>
                         <clipPath id="${sPolyClip}"><path d="${sInnerPath}"/></clipPath>
                         <path d="${sOuterPath}" fill="url(#${uid}_pvcPoly)" stroke="${isLaminated ? '#2a160b' : '#6d7a89'}" stroke-width="1.15" stroke-linejoin="round"/>
                         ${isLaminated ? `<path d="${sOuterPath}" fill="url(#${uid}_woodD)" stroke="none"/>` : ''}
@@ -1170,7 +1179,7 @@ function createEntitySvg(item) {
                 }
 
                 combinedSashesSvg += `
-                    <g filter="url(#${uid}_sashShadow)">
+                    <g${svgFilterAttr(`${uid}_sashShadow`)}>
                         ${sashGlassSvg}
                         ${sashMullionsSvg}
                         ${renderMiteredProfileFrameSvg(
@@ -1309,7 +1318,7 @@ function createEntitySvg(item) {
             <text x="${dimRightX + 7}" y="${rightMidY + 4}" text-anchor="start" fill="var(--dim-text)" font-size="13" font-weight="700" font-family="system-ui, -apple-system, sans-serif">${hText}</text>
 
             <!-- Реалистичное окно (рама, стеклопакеты, импосты, створки, фурнитура) -->
-            <g filter="url(#${uid}_winShadow)">
+            <g${svgFilterAttr(`${uid}_winShadow`)}>
                 ${baseWindowSvg}
                 ${clippedMullionsSvg}
             </g>

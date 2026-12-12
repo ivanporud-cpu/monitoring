@@ -283,6 +283,7 @@ function openBarcodeZoomModal(codeText, titleText) {
     svgWrap.innerHTML = buildCode128Svg(codeText, 110);
     if (codeEl) codeEl.textContent = codeText;
     modal.classList.add('open');
+    if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
 }
 
 function showBarcodeGenModal() {
@@ -308,6 +309,7 @@ function hideBarcodeGenModal() {
 function closeBarcodeZoomModal() {
     const modal = document.getElementById('barcodeZoomModal');
     if (modal) modal.classList.remove('open');
+    if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
 }
 
 window.closeTopModalIfOpen = function() {

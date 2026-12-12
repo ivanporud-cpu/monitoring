@@ -279,7 +279,12 @@ public class RecoveryActivity extends Activity {
 
         new Thread(() -> {
             try {
-                File apkFile = new File(getCacheDir(), APK_RECOVERY_FILENAME);
+                File updatesDir = new File(getCacheDir(), "apk_updates");
+                if (!updatesDir.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    updatesDir.mkdirs();
+                }
+                File apkFile = new File(updatesDir, APK_RECOVERY_FILENAME);
                 if (apkFile.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     apkFile.delete();

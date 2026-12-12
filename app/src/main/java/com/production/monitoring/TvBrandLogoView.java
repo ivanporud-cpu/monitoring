@@ -23,12 +23,29 @@ import android.view.animation.LinearInterpolator;
  */
 public class TvBrandLogoView extends View {
 
+    private static final int COL_RAY_TOP = 0xFFFFD15C;          // #FFD15C
+    private static final int COL_RAY_BOTTOM = 0xFFEA8225;       // #EA8225
+    private static final int COL_ORANGE_SHADOW_0 = 0xFFB45309;  // #B45309
+    private static final int COL_ORANGE_SHADOW_1 = 0xFF7C2D12;  // #7C2D12
+    private static final int COL_ORANGE_0 = 0xFFFFD25A;         // #FFD25A
+    private static final int COL_ORANGE_1 = 0xFFFB963B;         // #FB963B
+    private static final int COL_ORANGE_2 = 0xFFD96B16;         // #D96B16
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Path clipCircle = new Path();
     private final Path leafPath = new Path();
     private final Path tmpPath = new Path();
+
+    private float shaderCacheU = -1f;
+    private Shader rayShader, orangeShadowShader, orangeShader;
+    private Shader skyShader;
+    private int skyC0, skyC1;
+    private Shader leafShader;
+    private int leafC0, leafC1;
+    private Shader sashGlassShader;
+    private int sashGlassAlpha = Integer.MIN_VALUE;
 
     private boolean isDark = false;
     private boolean isLoading = false;
@@ -205,6 +222,31 @@ public class TvBrandLogoView extends View {
         super.onDetachedFromWindow();
     }
 
+    private void ensureShaders(float u) {
+        if (u != shaderCacheU) {
+            rayShader = new LinearGradient(
+                    48f * u, 4f * u, 52f * u, 17f * u,
+                    new int[]{COL_RAY_TOP, COL_RAY_BOTTOM},
+                    null, Shader.TileMode.CLAMP
+            );
+            orangeShadowShader = new LinearGradient(
+                    22f * u, 22f * u, 78f * u, 78f * u,
+                    new int[]{COL_ORANGE_SHADOW_0, COL_ORANGE_SHADOW_1},
+                    null, Shader.TileMode.CLAMP
+            );
+            orangeShader = new LinearGradient(
+                    22f * u, 22f * u, 78f * u, 78f * u,
+                    new int[]{COL_ORANGE_0, COL_ORANGE_1, COL_ORANGE_2},
+                    new float[]{0f, 0.48f, 1f},
+                    Shader.TileMode.CLAMP
+            );
+            skyShader = null;
+            leafShader = null;
+            sashGlassShader = null;
+            shaderCacheU = u;
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -249,6 +291,7 @@ public class TvBrandLogoView extends View {
 
         // Коэффициент координат 100x100 SVG -> px
         float u = (outerR * 2.0f) / 100f;
+        ensureShaders(u);
         canvas.save();
         canvas.translate(cx - 50f * u, cy - 50f * u);
 
@@ -276,11 +319,7 @@ public class TvBrandLogoView extends View {
             canvas.drawRoundRect(rect, 1.0f * u, 1.0f * u, paint);
             canvas.restore();
         }
-        paint.setShader(new LinearGradient(
-                48f * u, 4f * u, 52f * u, 17f * u,
-                new int[]{Color.parseColor("#FFD15C"), Color.parseColor("#EA8225")},
-                null, Shader.TileMode.CLAMP
-        ));
+        paint.setShader(rayShader);
         for (int i = 0; i < 24; i++) {
             canvas.save();
             canvas.rotate(i * 15f, 50f * u, 50f * u);
@@ -299,10 +338,15 @@ public class TvBrandLogoView extends View {
         canvas.clipPath(clipCircle);
 
         int[] skyColors = resolveSkyColors();
-        paint.setShader(new LinearGradient(
-                50f * u, 25f * u, 50f * u, 75f * u,
-                skyColors[0], skyColors[1], Shader.TileMode.CLAMP
-        ));
+        if (skyShader == null || skyColors[0] != skyC0 || skyColors[1] != skyC1) {
+            skyC0 = skyColors[0];
+            skyC1 = skyColors[1];
+            skyShader = new LinearGradient(
+                    50f * u, 25f * u, 50f * u, 75f * u,
+                    skyC0, skyC1, Shader.TileMode.CLAMP
+            );
+        }
+        paint.setShader(skyShader);
         canvas.drawRect(25f * u, 25f * u, 75f * u, 75f * u, paint);
         paint.setShader(null);
 
@@ -319,17 +363,8 @@ public class TvBrandLogoView extends View {
         drawSwingingWindowSashes(canvas, u, winR);
 
         // 5. Объёмная 3D-рама окна (тень основания + скошенный 3D профиль + глянцевая фаска)
-        Shader orangeShadowGrad = new LinearGradient(
-                22f * u, 22f * u, 78f * u, 78f * u,
-                new int[]{Color.parseColor("#B45309"), Color.parseColor("#7C2D12")},
-                null, Shader.TileMode.CLAMP
-        );
-        Shader orangeGrad = new LinearGradient(
-                22f * u, 22f * u, 78f * u, 78f * u,
-                new int[]{Color.parseColor("#FFD25A"), Color.parseColor("#FB963B"), Color.parseColor("#D96B16")},
-                new float[]{0f, 0.48f, 1f},
-                Shader.TileMode.CLAMP
-        );
+        Shader orangeShadowGrad = orangeShadowShader;
+        Shader orangeGrad = orangeShader;
         // Вертикальный и горизонтальный 3D импосты (перекрестие полностью исчезает при открытии створок)
         float crossFade = Math.max(0f, 1f - sashOpenProg * 2.4f);
         int impostAlpha = Math.round(255f * crossFade);
@@ -388,10 +423,15 @@ public class TvBrandLogoView extends View {
         canvas.restore();
 
         int[] leafColors = resolveLeafColors();
-        paint.setShader(new LinearGradient(
-                54f * u, 22f * u, 79f * u, 47f * u,
-                leafColors[0], leafColors[1], Shader.TileMode.CLAMP
-        ));
+        if (leafShader == null || leafColors[0] != leafC0 || leafColors[1] != leafC1) {
+            leafC0 = leafColors[0];
+            leafC1 = leafColors[1];
+            leafShader = new LinearGradient(
+                    54f * u, 22f * u, 79f * u, 47f * u,
+                    leafC0, leafC1, Shader.TileMode.CLAMP
+            );
+        }
+        paint.setShader(leafShader);
         canvas.drawPath(leafPath, paint);
         paint.setShader(null);
 
@@ -475,11 +515,15 @@ public class TvBrandLogoView extends View {
 
         // Полупрозрачный глянцевый стеклопакет створки
         int glassAlpha = Math.round(126f - sashOpenProg * 34f);
-        paint.setShader(new LinearGradient(
-                cxWin - sashR, cyWin - sashR, cxWin + sashR, cyWin + sashR,
-                new int[]{Color.argb(glassAlpha + 26, 255, 255, 255), Color.argb(glassAlpha, 194, 232, 255)},
-                null, Shader.TileMode.CLAMP
-        ));
+        if (sashGlassShader == null || glassAlpha != sashGlassAlpha) {
+            sashGlassAlpha = glassAlpha;
+            sashGlassShader = new LinearGradient(
+                    cxWin - sashR, cyWin - sashR, cxWin + sashR, cyWin + sashR,
+                    new int[]{Color.argb(glassAlpha + 26, 255, 255, 255), Color.argb(glassAlpha, 194, 232, 255)},
+                    null, Shader.TileMode.CLAMP
+            );
+        }
+        paint.setShader(sashGlassShader);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawPath(tmpPath, paint);
         paint.setShader(null);

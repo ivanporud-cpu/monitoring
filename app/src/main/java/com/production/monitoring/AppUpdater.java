@@ -14,6 +14,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -39,6 +41,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -583,9 +587,61 @@ public class AppUpdater {
             PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
             if (info == null) return false;
             String pkg = info.packageName;
-            return pkg == null || pkg.isEmpty() || pkg.equals(ctx.getPackageName());
+            if (pkg == null || pkg.isEmpty() || !pkg.equals(ctx.getPackageName())) {
+                return false;
+            }
+            return signaturesMatchInstalled(ctx, apkFile.getAbsolutePath());
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean signaturesMatchInstalled(Context ctx, String apkPath) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            Signature[] archSigs;
+            Signature[] instSigs;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageInfo archInfo = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES);
+                PackageInfo instInfo = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                SigningInfo archSi = archInfo != null ? archInfo.signingInfo : null;
+                SigningInfo instSi = instInfo != null ? instInfo.signingInfo : null;
+                archSigs = archSi != null
+                        ? (archSi.hasMultipleSigners() ? archSi.getApkContentsSigners() : archSi.getSigningCertificateHistory())
+                        : null;
+                instSigs = instSi != null
+                        ? (instSi.hasMultipleSigners() ? instSi.getApkContentsSigners() : instSi.getSigningCertificateHistory())
+                        : null;
+            } else {
+                PackageInfo archInfo = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES);
+                PackageInfo instInfo = pm.getPackageInfo(ctx.getPackageName(), PackageManager.GET_SIGNATURES);
+                archSigs = archInfo != null ? archInfo.signatures : null;
+                instSigs = instInfo != null ? instInfo.signatures : null;
+            }
+            if (archSigs == null || archSigs.length == 0 || instSigs == null || instSigs.length == 0) {
+                return true;
+            }
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            List<byte[]> instDigests = new ArrayList<>(instSigs.length);
+            for (Signature s : instSigs) {
+                if (s != null) {
+                    instDigests.add(md.digest(s.toByteArray()));
+                }
+            }
+            if (instDigests.isEmpty()) return true;
+            for (Signature s : archSigs) {
+                if (s == null) continue;
+                byte[] archDigest = md.digest(s.toByteArray());
+                for (byte[] instDigest : instDigests) {
+                    if (MessageDigest.isEqual(archDigest, instDigest)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return true;
         }
     }
 
@@ -613,7 +669,13 @@ public class AppUpdater {
                 if (loc == null || loc.trim().isEmpty()) {
                     throw new IOException("Пустой редирект HTTP " + code);
                 }
-                currentUrl = new URL(url, loc.trim()).toString();
+                String prevProtocol = url.getProtocol();
+                String nextUrl = new URL(url, loc.trim()).toString();
+                String nextProtocol = new URL(nextUrl).getProtocol();
+                if ("https".equalsIgnoreCase(prevProtocol) && !"https".equalsIgnoreCase(nextProtocol)) {
+                    throw new IOException("Небезопасный редирект HTTPS→HTTP запрещён");
+                }
+                currentUrl = nextUrl;
                 continue;
             }
             if (code != HttpURLConnection.HTTP_OK) {
@@ -632,8 +694,9 @@ public class AppUpdater {
     public void downloadAndInstallApk(final String apkUrl, final String tag) {
         if (apkUrl == null || apkUrl.trim().isEmpty()) return;
 
+        final boolean hasTag = tag != null && !tag.trim().isEmpty();
         final File targetApk = getTargetApkFile(tag);
-        if (isValidApkFile(targetApk)) {
+        if (hasTag && isValidApkFile(targetApk)) {
             if (!isDownloading.get()) {
                 postInstallLaunch(targetApk, 120L);
             }
@@ -643,6 +706,10 @@ public class AppUpdater {
         if (!isDownloading.compareAndSet(false, true)) {
             Toast.makeText(activity, "Загрузка обновления уже идёт...", Toast.LENGTH_SHORT).show();
             return;
+        }
+        if (!hasTag && targetApk.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            targetApk.delete();
         }
 
         final AlertDialog progressDialog = new AlertDialog.Builder(activity)

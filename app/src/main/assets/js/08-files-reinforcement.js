@@ -4,7 +4,8 @@ function escapeHtmlSimple(str) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function extractOrdersFromCsvText(csvText) {
@@ -664,6 +665,7 @@ function launchVisualizerPayload(payload) {
     overlay.style.background = (curVisTheme === 'dark' ? '#0d1117' : '#F2F2F2');
     frame.style.background = (curVisTheme === 'dark' ? '#0d1117' : '#F2F2F2');
     overlay.style.display = 'block';
+    if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
 
     if (!frame.getAttribute('src')) {
         frame.setAttribute('src', '/frame_visualizer-v7.html?embedded=1&theme=' + encodeURIComponent(curVisTheme));
@@ -683,6 +685,7 @@ window.addEventListener('message', function(event) {
     } else if (msg.type === 'CLOSE_VISUALIZER') {
         const overlay = document.getElementById('browserVisualizerOverlay');
         if (overlay) overlay.style.display = 'none';
+        if (typeof updateBodyScrollLock === 'function') updateBodyScrollLock();
     }
 });
 

@@ -68,6 +68,9 @@ public class NewDayWorker extends Worker {
     public static final int URGENT_NOTIFICATION_ID = 7702;
     public static final String KEY_LAST_URGENT_BC_KEY = "last_urgent_bc_key";
     private static final String FOLLOWUP_WORK_NAME = "new_day_followup_work";
+    private static final int ACCESS_DENIED = 0;
+    private static final int ACCESS_APPROVED = 1;
+    private static final int ACCESS_UNKNOWN = -1;
 
     private static final String[] MONTHS_RU = {
             "январь", "февраль", "март", "апрель", "май", "июнь",
@@ -118,8 +121,12 @@ public class NewDayWorker extends Worker {
             }
         }
 
-        if (!isDeviceAccessApproved(ctx, prefs, serverUrl, cleanToken)) {
+        int access = isDeviceAccessApproved(ctx, prefs, serverUrl, cleanToken);
+        if (access == ACCESS_DENIED) {
             clearPendingNotifications(ctx);
+            return Result.success();
+        }
+        if (access == ACCESS_UNKNOWN) {
             return Result.success();
         }
 
@@ -215,10 +222,10 @@ public class NewDayWorker extends Worker {
         return Result.success();
     }
 
-    private static boolean isDeviceAccessApproved(Context ctx, SharedPreferences prefs, String serverUrl, String yandexToken) {
+    private static int isDeviceAccessApproved(Context ctx, SharedPreferences prefs, String serverUrl, String yandexToken) {
         String clientId = DeviceIdentity.getOrCreateStableClientId(ctx, prefs);
         if (clientId == null || clientId.trim().isEmpty()) {
-            return false;
+            return ACCESS_DENIED;
         }
         String cid = clientId.trim();
 
@@ -230,7 +237,7 @@ public class NewDayWorker extends Worker {
                     JSONObject obj = new JSONObject(resp);
                     String status = obj.optString("status", "");
                     if (!status.isEmpty()) {
-                        return "approved".equalsIgnoreCase(status);
+                        return "approved".equalsIgnoreCase(status) ? ACCESS_APPROVED : ACCESS_DENIED;
                     }
                 }
             } catch (Exception ignored) {
@@ -246,16 +253,16 @@ public class NewDayWorker extends Worker {
                     if (devices != null) {
                         JSONObject dev = devices.optJSONObject(cid);
                         if (dev != null) {
-                            return "approved".equalsIgnoreCase(dev.optString("status", ""));
+                            return "approved".equalsIgnoreCase(dev.optString("status", "")) ? ACCESS_APPROVED : ACCESS_DENIED;
                         }
-                        return false;
+                        return ACCESS_DENIED;
                     }
                 }
             } catch (Exception ignored) {
             }
         }
 
-        return false;
+        return ACCESS_UNKNOWN;
     }
 
     private List<String> extractDayFoldersFromYandexCache(JSONObject cacheJson, String lineName, String basePath, String pattern) {
@@ -489,16 +496,18 @@ public class NewDayWorker extends Worker {
             List<DirItem> targetDirs = dirs;
 
             String parentPath = info.optString("parent_path", "");
+            int curMonthIdx = Calendar.getInstance().get(Calendar.MONTH);
             if (ownMonthIdx >= 0 && !parentPath.isEmpty()) {
                 JSONObject parentInfo = requestFilesApi(serverUrl, parentPath);
                 if (parentInfo != null) {
                     List<DirItem> parentDirs = extractDirs(parentInfo);
-                    int bestMonthIdx = ownMonthIdx;
+                    int bestScore = monthRecencyScore(ownMonthIdx, curMonthIdx);
                     String bestMonthPath = basePath;
                     for (DirItem d : parentDirs) {
                         int mIdx = getMonthIndexFromName(d.name);
-                        if (mIdx > bestMonthIdx) {
-                            bestMonthIdx = mIdx;
+                        int score = monthRecencyScore(mIdx, curMonthIdx);
+                        if (score > bestScore) {
+                            bestScore = score;
                             bestMonthPath = d.path;
                         }
                     }
@@ -510,12 +519,13 @@ public class NewDayWorker extends Worker {
                     }
                 }
             } else {
-                int bestMonthIdx = -1;
+                int bestScore = -1;
                 String bestMonthPath = null;
                 for (DirItem d : dirs) {
                     int mIdx = getMonthIndexFromName(d.name);
-                    if (mIdx > bestMonthIdx) {
-                        bestMonthIdx = mIdx;
+                    int score = monthRecencyScore(mIdx, curMonthIdx);
+                    if (score > bestScore) {
+                        bestScore = score;
                         bestMonthPath = d.path;
                     }
                 }
@@ -604,6 +614,12 @@ public class NewDayWorker extends Worker {
                 .replace("{YEAR}", String.valueOf(year))
                 .replace("{MONTH}", monthName)
                 .replace("{MONTH_NUM}", monthNum);
+    }
+
+    private static int monthRecencyScore(int monthIdx, int currentMonthIdx) {
+        if (monthIdx < 0) return -1;
+        int diff = (monthIdx - currentMonthIdx + 12) % 12;
+        return diff <= 1 ? (12 + diff) : diff;
     }
 
     private int getMonthIndexFromName(String name) {

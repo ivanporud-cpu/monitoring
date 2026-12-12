@@ -107,10 +107,24 @@ public class TvNativeScreenController {
 
     private boolean isDarkTheme;
     private int activeLineIndex = 0;
-    private boolean isRefreshing = false;
+    private final AtomicBoolean isRefreshing = new AtomicBoolean(false);
+    private final AtomicBoolean isUiConfigPolling = new AtomicBoolean(false);
     private boolean isPaused = false;
     private boolean focusIdleHidden = false;
     private boolean isLineAnimating = false;
+    private final Runnable lineAnimFailsafe = new Runnable() {
+        @Override
+        public void run() {
+            if (!isLineAnimating) return;
+            isLineAnimating = false;
+            if (lineStageContent != null) {
+                lineStageContent.animate().cancel();
+                lineStageContent.setTranslationX(0f);
+                lineStageContent.setAlpha(1f);
+                lineStageContent.setLayerType(View.LAYER_TYPE_NONE, null);
+            }
+        }
+    };
 
     // Корневые контейнеры
     private FrameLayout rootView;
@@ -206,9 +220,10 @@ public class TvNativeScreenController {
     private final Runnable oneSecTicker = new Runnable() {
         @Override
         public void run() {
-            if (!isPaused && !activity.isFinishing()) {
-                tickTimers();
+            if (isPaused || activity.isFinishing() || activity.isDestroyed()) {
+                return;
             }
+            tickTimers();
             mainHandler.postDelayed(this, 1000L);
         }
     };
@@ -223,6 +238,7 @@ public class TvNativeScreenController {
     }
 
     private String bcDismissedWindowId = "";
+    private String lastBannerCleanupSig = null;
     private String bcLastWindowId = "";
     private String bcActiveRunKey = "";
     private int bcSlideGen = 0;
@@ -479,6 +495,8 @@ public class TvNativeScreenController {
 
     public void onResume() {
         isPaused = false;
+        mainHandler.removeCallbacks(oneSecTicker);
+        mainHandler.postDelayed(oneSecTicker, 1000L);
         startGlassReflectAnimator();
         if (brandLogoView != null) brandLogoView.setAnimationActive(true);
         if (isTvDevice) {
@@ -503,6 +521,7 @@ public class TvNativeScreenController {
 
     public void onPause() {
         isPaused = true;
+        mainHandler.removeCallbacks(oneSecTicker);
         stopGlassReflectAnimator();
         if (brandLogoView != null) brandLogoView.setAnimationActive(false);
     }
@@ -1279,7 +1298,7 @@ public class TvNativeScreenController {
 
         if (blocks == null || blocks.isEmpty()) {
             TextView empty = new TextView(activity);
-            empty.setText(isRefreshing ? "Загрузка данных с сервера..." : "Нет данных по линии «" + engine.getLineName(activeLineIndex) + "».\nНажмите «Обновить».");
+            empty.setText(isRefreshing.get() ? "Загрузка данных с сервера..." : "Нет данных по линии «" + engine.getLineName(activeLineIndex) + "».\nНажмите «Обновить».");
             empty.setGravity(Gravity.CENTER);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
             empty.setTextColor(isDarkTheme ? Color.parseColor("#CBD5E1") : Color.parseColor("#57534E"));
@@ -1469,6 +1488,8 @@ public class TvNativeScreenController {
     private void switchLineAnimated(final int targetLineIdx, final int dir, final boolean showLineToast) {
         if (isLineAnimating || targetLineIdx == activeLineIndex) return;
         isLineAnimating = true;
+        mainHandler.removeCallbacks(lineAnimFailsafe);
+        mainHandler.postDelayed(lineAnimFailsafe, 1500L);
         final float stageW = Math.max(dp(280), lineStageContainer != null ? lineStageContainer.getWidth() : dp(600));
         final float outShiftPx = stageW * 0.45f;
         final float inShiftPx = stageW * 0.28f;
@@ -1505,6 +1526,7 @@ public class TvNativeScreenController {
                                 .setDuration(210L)
                                 .setInterpolator(new DecelerateInterpolator(1.6f))
                                 .withEndAction(() -> {
+                                    mainHandler.removeCallbacks(lineAnimFailsafe);
                                     lineStageContent.setLayerType(View.LAYER_TYPE_NONE, null);
                                     isLineAnimating = false;
                                 })
@@ -1651,32 +1673,44 @@ public class TvNativeScreenController {
         if (uiConfigPollCounter % 3 == 0) {
             evaluateAndRenderBroadcast();
         }
-        if (uiConfigPollCounter >= 12) {
+        int uiConfigIntervalSec = "local".equals(engine.lastDataSource) ? 12 : 60;
+        if (uiConfigPollCounter >= uiConfigIntervalSec) {
             uiConfigPollCounter = 0;
-            ioPool.execute(() -> {
-                boolean changed = engine.fetchUiConfigBlocking();
-                if (changed) {
-                    mainHandler.post(() -> {
-                        updateWeatherAndHolidayUi();
-                        evaluateAndRenderBroadcast();
-                        renderActiveLineContent(false);
-                    });
-                }
-            });
+            if (isUiConfigPolling.compareAndSet(false, true)) {
+                ioPool.execute(() -> {
+                    boolean changed = false;
+                    try {
+                        changed = engine.fetchUiConfigBlocking();
+                    } finally {
+                        isUiConfigPolling.set(false);
+                    }
+                    if (changed) {
+                        mainHandler.post(() -> {
+                            updateWeatherAndHolidayUi();
+                            evaluateAndRenderBroadcast();
+                            renderActiveLineContent(false);
+                        });
+                    }
+                });
+            }
         }
     }
 
     public void triggerDataRefresh(boolean userInitiated) {
-        if (isRefreshing) return;
-        isRefreshing = true;
+        if (!isRefreshing.compareAndSet(false, true)) return;
         mainHandler.post(() -> {
             if (brandLogoView != null) brandLogoView.setLoading(true);
             updateStatusLineText();
         });
         ioPool.execute(() -> {
-            boolean ok = engine.refreshAllDataBlocking();
+            boolean ok = false;
+            try {
+                ok = engine.refreshAllDataBlocking();
+            } finally {
+                isRefreshing.set(false);
+            }
+            final boolean refreshOk = ok;
             mainHandler.post(() -> {
-                isRefreshing = false;
                 refreshCountdownSec = Math.max(60, engine.settings.refreshIntervalMin * 60);
                 if (brandLogoView != null) brandLogoView.setLoading(false);
                 updateWeatherAndHolidayUi();
@@ -1684,7 +1718,7 @@ public class TvNativeScreenController {
                 renderActiveLineContent(true);
                 evaluateAndRenderBroadcast();
                 if (userInitiated) {
-                    showToast(ok ? "Данные обновлены" : "Нет связи с сервером — показан кэш");
+                    showToast(refreshOk ? "Данные обновлены" : "Нет связи с сервером — показан кэш");
                 }
             });
         });
@@ -1701,9 +1735,26 @@ public class TvNativeScreenController {
         return tvBroadcastOverlay != null && tvBroadcastOverlay.getVisibility() == View.VISIBLE;
     }
 
+    private void scheduleBannerCacheCleanupIfNeeded(TvDataEngine.BroadcastState bc) {
+        if (mediaCache == null || bc == null) return;
+        JSONArray arr = new JSONArray();
+        if (bc.allMediaNames != null) {
+            for (String name : bc.allMediaNames) {
+                if (name != null && !name.trim().isEmpty()) {
+                    arr.put(name.trim());
+                }
+            }
+        }
+        final String activeJson = arr.toString();
+        if (activeJson.equals(lastBannerCleanupSig)) return;
+        lastBannerCleanupSig = activeJson;
+        ioPool.execute(() -> mediaCache.cleanupCache(activeJson));
+    }
+
     private void evaluateAndRenderBroadcast() {
         TvDataEngine.BroadcastEval ev = engine.evaluateBroadcastWindowNow();
         TvDataEngine.BroadcastState bc = engine.broadcast;
+        scheduleBannerCacheCleanupIfNeeded(bc);
         if (!ev.windowId.isEmpty() && !ev.windowId.equals(bcLastWindowId)) {
             bcDismissedWindowId = "";
         }
@@ -2011,7 +2062,7 @@ public class TvNativeScreenController {
         final float maxPullPx = dp(112);
 
         mainScrollView.setOnTouchListener((v, ev) -> {
-            if (isRefreshing || swipeAxis == 1) return false;
+            if (isRefreshing.get() || swipeAxis == 1) return false;
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
                 if (mainScrollView.getScrollY() <= 0) {

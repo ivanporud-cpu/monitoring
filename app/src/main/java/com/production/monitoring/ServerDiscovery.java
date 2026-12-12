@@ -139,25 +139,36 @@ public final class ServerDiscovery {
     public static List<String> scanAndVerifySubnet(String prefix) {
         final List<String> openUrls = Collections.synchronizedList(new ArrayList<>());
         ExecutorService pool = Executors.newFixedThreadPool(64);
-        for (int i = 1; i <= 254; i++) {
-            final String ip = prefix + i;
-            pool.submit(() -> {
-                try (Socket socket = new Socket()) {
-                    socket.connect(new InetSocketAddress(ip, SCAN_PORT), SOCKET_TIMEOUT_MS);
-                    openUrls.add("http://" + ip + ":" + SCAN_PORT + "/");
-                } catch (Exception ignored) {
-                }
-            });
-        }
-        pool.shutdown();
         try {
-            pool.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ignored) {
+            for (int i = 1; i <= 254; i++) {
+                final String ip = prefix + i;
+                pool.submit(() -> {
+                    try (Socket socket = new Socket()) {
+                        socket.connect(new InetSocketAddress(ip, SCAN_PORT), SOCKET_TIMEOUT_MS);
+                        openUrls.add("http://" + ip + ":" + SCAN_PORT + "/");
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+            pool.shutdown();
+            try {
+                if (!pool.awaitTermination(5, TimeUnit.SECONDS)) {
+                    pool.shutdownNow();
+                }
+            } catch (InterruptedException ignored) {
+                pool.shutdownNow();
+            }
+        } finally {
+            pool.shutdownNow();
         }
 
-        Collections.sort(openUrls);
+        List<String> candidates;
+        synchronized (openUrls) {
+            candidates = new ArrayList<>(openUrls);
+        }
+        Collections.sort(candidates);
         List<String> verified = new ArrayList<>();
-        for (String candidate : openUrls) {
+        for (String candidate : candidates) {
             if (isMonitoringServer(candidate, VERIFY_TIMEOUT_MS)) {
                 verified.add(candidate);
             }
@@ -185,7 +196,7 @@ public final class ServerDiscovery {
                 while ((line = br.readLine()) != null) sb.append(line);
             }
             JSONObject json = new JSONObject(sb.toString());
-            return json.has("items") || json.has("current_path") || json.has("error");
+            return json.has("items") || json.has("current_path");
         } catch (Exception e) {
             return false;
         } finally {
