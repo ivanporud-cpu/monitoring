@@ -2156,7 +2156,6 @@ public class TvNativeScreenController {
     private void openShiftFilesDialog(final TvDataEngine.ShiftBlock block, final String initialQuery) {
         if (block == null) return;
         final boolean dark = isDarkTheme;
-        TvDataEngine.WindowCalcResult calc = engine.calculateConditionalWindows(block);
         TvDataEngine.DailyWeather dw = engine.getWeatherForDateMs(block.dateMs);
 
         StringBuilder sub = new StringBuilder();
@@ -2175,39 +2174,7 @@ public class TvNativeScreenController {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(14), dp(16), dp(14));
 
-        // 1. Карточка сводки показателей смены с цветными чипами
-        LinearLayout metricsCard = NativeModalStyler.createCard(activity, dark);
-        HorizontalScrollView chipsScroll = new HorizontalScrollView(activity);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chipsRow = new LinearLayout(activity);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipsRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        int[] chipBgs = dark
-                ? new int[]{Color.parseColor("#1E3A5F"), Color.parseColor("#3B2F14"), Color.parseColor("#1F3A32"), Color.parseColor("#2E234A"), Color.parseColor("#4A2612")}
-                : new int[]{Color.parseColor("#DBEAFE"), Color.parseColor("#FEF3C7"), Color.parseColor("#D1FAE5"), Color.parseColor("#EDE9FE"), Color.parseColor("#FFEDD5")};
-        int[] chipTxts = dark
-                ? new int[]{Color.parseColor("#93C5FD"), Color.parseColor("#FCD34D"), Color.parseColor("#6EE7B7"), Color.parseColor("#C4B5FD"), Color.parseColor("#FDBA74")}
-                : new int[]{Color.parseColor("#1D4ED8"), Color.parseColor("#B45309"), Color.parseColor("#047857"), Color.parseColor("#6D28D9"), Color.parseColor("#C2410C")};
-        String[] chipLabels = {
-                "Усл. окна: " + calc.windows,
-                "Рамы: " + block.frames,
-                "Створки: " + block.sashes,
-                "Импосты: " + block.imposts,
-                "Файлов: " + block.files.size()
-        };
-        for (int i = 0; i < chipLabels.length; i++) {
-            TextView ch = NativeModalStyler.createChip(activity, chipLabels[i], chipBgs[i], chipTxts[i]);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i < chipLabels.length - 1) clp.rightMargin = dp(6);
-            chipsRow.addView(ch, clp);
-        }
-        chipsScroll.addView(chipsRow);
-        metricsCard.addView(chipsScroll);
-        root.addView(metricsCard);
-
-        // 2. Поиск по номеру заказа/профилю (или артикулу армирования) + кнопки «Все негабариты» и «Армирование»
+        // 1. Поиск по номеру заказа/профилю (или артикулу армирования) + кнопки «Все негабариты» и «Армирование»
         final EditText searchEdit = NativeModalStyler.createInput(
                 activity, dark, "Поиск по номеру заказа или профилю...",
                 initialQuery != null ? initialQuery : "",
@@ -2457,15 +2424,11 @@ public class TvNativeScreenController {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 srLp.topMargin = dp(6);
 
-                TextView cIm = NativeModalStyler.createChip(activity, "И: " + fi.imposts,
-                        dark ? Color.parseColor("#2E234A") : Color.parseColor("#EDE9FE"),
-                        dark ? Color.parseColor("#C4B5FD") : Color.parseColor("#6D28D9"));
-                TextView cSa = NativeModalStyler.createChip(activity, "С: " + (fi.sashes / 4),
-                        dark ? Color.parseColor("#1F3A32") : Color.parseColor("#D1FAE5"),
-                        dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#047857"));
-                TextView cFr = NativeModalStyler.createChip(activity, "Р: " + (fi.frames / 4),
-                        dark ? Color.parseColor("#3B2F14") : Color.parseColor("#FEF3C7"),
-                        dark ? Color.parseColor("#FCD34D") : Color.parseColor("#B45309"));
+                int grayChipBg = dark ? Color.parseColor("#334155") : Color.parseColor("#E2E8F0");
+                int grayChipTxt = dark ? Color.parseColor("#E2E8F0") : Color.parseColor("#334155");
+                TextView cIm = NativeModalStyler.createChip(activity, "И: " + fi.imposts, grayChipBg, grayChipTxt);
+                TextView cSa = NativeModalStyler.createChip(activity, "С: " + (fi.sashes / 4), grayChipBg, grayChipTxt);
+                TextView cFr = NativeModalStyler.createChip(activity, "Р: " + (fi.frames / 4), grayChipBg, grayChipTxt);
 
                 LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
