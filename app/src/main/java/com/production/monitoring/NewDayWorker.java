@@ -4,12 +4,15 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.UiModeManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
@@ -62,9 +65,11 @@ public class NewDayWorker extends Worker {
     public static final String EXTRA_OPEN_LINE_IDX = "extra_open_line_idx";
 
     public static final String DEFAULT_YANDEX_TOKEN = YandexDiskClient.DEFAULT_YANDEX_TOKEN;
-    public static final String CHANNEL_ID = "new_day_channel";
+    private static final String LEGACY_CHANNEL_ID = "new_day_channel";
+    public static final String CHANNEL_ID = "new_day_channel_v2";
     public static final int NOTIFICATION_ID = 7701;
-    public static final String URGENT_CHANNEL_ID = "urgent_broadcast_channel";
+    private static final String LEGACY_URGENT_CHANNEL_ID = "urgent_broadcast_channel";
+    public static final String URGENT_CHANNEL_ID = "urgent_broadcast_channel_v2";
     public static final int URGENT_NOTIFICATION_ID = 7702;
     public static final String KEY_LAST_URGENT_BC_KEY = "last_urgent_bc_key";
     private static final String FOLLOWUP_WORK_NAME = "new_day_followup_work";
@@ -455,6 +460,7 @@ public class NewDayWorker extends Worker {
                 .setContentText(summaryText)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setSound(getNotificationSoundUri(ctx))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(silentUpdate)
                 .setContentIntent(contentPendingIntent)
@@ -688,10 +694,24 @@ public class NewDayWorker extends Worker {
         prefs.edit().putString(key, arr.toString()).apply();
     }
 
+    public static Uri getNotificationSoundUri(Context ctx) {
+        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE
+                + "://" + ctx.getPackageName() + "/" + R.raw.quantum_ping);
+    }
+
     public static void ensureNotificationChannel(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = ctx.getSystemService(NotificationManager.class);
             if (nm != null) {
+                nm.deleteNotificationChannel(LEGACY_CHANNEL_ID);
+                nm.deleteNotificationChannel(LEGACY_URGENT_CHANNEL_ID);
+
+                Uri soundUri = getNotificationSoundUri(ctx);
+                AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .build();
+
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                     NotificationChannel channel = new NotificationChannel(
                             CHANNEL_ID,
@@ -699,6 +719,7 @@ public class NewDayWorker extends Worker {
                             NotificationManager.IMPORTANCE_HIGH
                     );
                     channel.setDescription("Уведомления о появлении новых смен на производстве");
+                    channel.setSound(soundUri, audioAttrs);
                     nm.createNotificationChannel(channel);
                 }
                 if (nm.getNotificationChannel(URGENT_CHANNEL_ID) == null) {
@@ -708,6 +729,7 @@ public class NewDayWorker extends Worker {
                             NotificationManager.IMPORTANCE_HIGH
                     );
                     urgentCh.setDescription("Срочные оповещения от администрации");
+                    urgentCh.setSound(soundUri, audioAttrs);
                     urgentCh.enableLights(true);
                     urgentCh.setLightColor(Color.RED);
                     urgentCh.enableVibration(true);
@@ -896,7 +918,8 @@ public class NewDayWorker extends Worker {
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setSound(getNotificationSoundUri(ctx))
+                .setDefaults(NotificationCompat.DEFAULT_VIBRATE | NotificationCompat.DEFAULT_LIGHTS)
                 .setAutoCancel(true)
                 .setContentIntent(contentPendingIntent);
 

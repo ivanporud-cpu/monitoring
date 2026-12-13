@@ -1006,6 +1006,8 @@ function applyServerUiConfigPayload(d) {
             const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
             if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
                 const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
+                const willTriggerNativeUrgent = !tvNow && currentBroadcastData.style === 'urgent'
+                    && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function';
                 if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevNorm.message || currentBroadcastData.updated_ts > prevNorm.updated_ts)) {
                     lastRecordedBroadcastKey = bcKey;
                     const bcStyle = (currentBroadcastData.style === 'urgent' || currentBroadcastData.style === 'warning') ? currentBroadcastData.style : 'info';
@@ -1016,10 +1018,12 @@ function applyServerUiConfigPayload(d) {
                         ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
                         dedupeKey: 'bc_' + bcKey
                     });
+                    if (!willTriggerNativeUrgent && typeof playNotification === 'function') {
+                        playNotification();
+                    }
                 }
                 // Если в админке выбран стиль «Срочно» — отправляем системное уведомление на телефон
-                if (!tvNow && currentBroadcastData.style === 'urgent'
-                    && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function') {
+                if (willTriggerNativeUrgent) {
                     try {
                         const urgDedupe = currentBroadcastData.updated_ts + '|' + currentBroadcastData.message;
                         window.AndroidApp.showUrgentBroadcastNotification(

@@ -29,6 +29,61 @@ function updateNotificationsBellBadge() {
     }
 }
 
+function playNotification() {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        const now = ctx.currentTime;
+
+        // Пресет: Квантовый Сигнал (Quantum Ping)
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(1.00, now);
+        master.connect(ctx.destination);
+
+        // Эффект космического эха (Delay + Feedback)
+        const delay = ctx.createDelay();
+        delay.delayTime.setValueAtTime(0.18, now);
+        const feedback = ctx.createGain();
+        feedback.gain.setValueAtTime(0.38, now);
+
+        delay.connect(feedback);
+        feedback.connect(delay);
+        delay.connect(master);
+
+        const notes = [
+            { freq: 1977.76, time: 0.0 },
+            { freq: 2963.30, time: 0.11 }
+        ];
+
+        notes.forEach(({ freq, time }) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + time);
+
+            g.gain.setValueAtTime(0.001, now + time);
+            g.gain.linearRampToValueAtTime(0.45, now + time + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, now + time + 0.38);
+
+            osc.connect(g);
+            g.connect(master);
+            g.connect(delay);
+
+            osc.start(now + time);
+            osc.stop(now + time + 0.4);
+        });
+
+        setTimeout(() => {
+            try { ctx.close(); } catch (e) {}
+        }, 2000);
+    } catch (e) {}
+}
+window.playNotification = playNotification;
+
 function pushAppNotification(entry) {
     if (!entry || (!entry.title && !entry.body)) return;
     const list = loadNotificationsHistory();
