@@ -1,0 +1,17 @@
+{
+  "buildCommand": "",
+  "outputDirectory": "app/src/main/assets",
+  "functions": {
+    "api/ios-page.js": {
+      "includeFiles": "app/src/main/assets/*.html"
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/ios-page?file=index.html" },
+    { "source": "/index.html", "destination": "/api/ios-page?file=index.html" },
+    { "source": "/frame_visualizer-v7.html", "destination": "/api/ios-page?file=frame_visualizer-v7.html" },
+    { "source": "/yd/download", "destination": "/api/yd-proxy?op=download" },
+    { "source": "/yd/upload", "destination": "/api/yd-proxy?op=upload" },
+    { "source": "/yd/media", "destination": "/api/yd-proxy?op=media" }
+  ]
+}
