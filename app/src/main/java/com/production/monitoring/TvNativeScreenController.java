@@ -23,6 +23,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -225,6 +226,8 @@ public class TvNativeScreenController {
     private String bcDismissedWindowId = "";
     private String bcLastWindowId = "";
     private String bcActiveRunKey = "";
+    private boolean bcUserExpandedFullscreen = false;
+    private int bcPendingSeekMs = 0;
     private int bcSlideGen = 0;
     private final List<PreparedSlide> bcSlides = new ArrayList<>();
     private int bcSlideIndex = 0;
@@ -232,6 +235,10 @@ public class TvNativeScreenController {
     private MediaPlayer activeMediaPlayer = null;
     private boolean videoMuted = false;
     private final Runnable nextSlideRunnable = () -> stepBroadcastSlide(1);
+    private GestureDetector bcBannerTapDetector;
+    private GestureDetector bcVideoTapDetector;
+    private View.OnTouchListener bcBannerTouchListener;
+    private View.OnTouchListener bcVideoTouchListener;
 
     private int lastGridColumns = 0;
     private int lastRootWidthPx = 0;
@@ -256,6 +263,39 @@ public class TvNativeScreenController {
         this.isDarkTheme = "dark".equals(prefs.getString("app_theme", "light"));
         this.switchCountdownSec = engine.settings.switchIntervalSec;
         this.refreshCountdownSec = engine.settings.refreshIntervalMin * 60;
+
+        this.bcBannerTapDetector = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                toggleBroadcastFullscreenByUser();
+                return true;
+            }
+        });
+        this.bcVideoTapDetector = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                toggleBroadcastVideoMute();
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                toggleBroadcastFullscreenByUser();
+                return true;
+            }
+        });
+        this.bcBannerTouchListener = (v, event) -> bcBannerTapDetector.onTouchEvent(event);
+        this.bcVideoTouchListener = (v, event) -> bcVideoTapDetector.onTouchEvent(event);
     }
 
     public View buildRootView() {
@@ -466,7 +506,7 @@ public class TvNativeScreenController {
             engine.fetchSaratovWeatherBlocking();
             boolean accessOk = engine.verifyAccessBlocking();
             engine.fetchUiConfigBlocking();
-            mainHandler.post(() -> {
+            postToUi(() -> {
                 updateWeatherAndHolidayUi();
                 updateAuthOverlayState();
                 evaluateAndRenderBroadcast();
@@ -480,14 +520,17 @@ public class TvNativeScreenController {
     public void onResume() {
         isPaused = false;
         startGlassReflectAnimator();
-        if (brandLogoView != null) brandLogoView.setAnimationActive(true);
+        if (brandLogoView != null && !isBroadcastFullscreenVisible()) {
+            brandLogoView.setAnimationActive(true);
+        }
+        resumeBroadcastPlaybackIfNeeded();
         if (isTvDevice) {
             showRemoteHintTemporarily();
         }
         ioPool.execute(() -> {
             boolean changed = engine.fetchUiConfigBlocking();
             boolean accessOk = engine.verifyAccessBlocking();
-            mainHandler.post(() -> {
+            postToUi(() -> {
                 updateAuthOverlayState();
                 updateWeatherAndHolidayUi();
                 evaluateAndRenderBroadcast();
@@ -505,6 +548,19 @@ public class TvNativeScreenController {
         isPaused = true;
         stopGlassReflectAnimator();
         if (brandLogoView != null) brandLogoView.setAnimationActive(false);
+        pauseBroadcastPlayback();
+    }
+
+    private boolean isActivityInvalid() {
+        return activity == null || activity.isFinishing() || activity.isDestroyed();
+    }
+
+    private void postToUi(final Runnable task) {
+        if (task == null || isActivityInvalid()) return;
+        mainHandler.post(() -> {
+            if (isActivityInvalid()) return;
+            task.run();
+        });
     }
 
     public void onDestroy() {
@@ -521,7 +577,7 @@ public class TvNativeScreenController {
     }
 
     public void onServerUrlChanged() {
-        mainHandler.post(() -> {
+        postToUi(() -> {
             if (activeSettingsServerInfoTv != null) {
                 activeSettingsServerInfoTv.setText(formatServerStatusLabel());
             }
@@ -538,7 +594,7 @@ public class TvNativeScreenController {
     }
 
     public void showUpdateBanner(String versionTag, String changelog) {
-        mainHandler.post(() -> {
+        postToUi(() -> {
             if (updateBannerBox == null) return;
             updateBannerTitle.setText("🆕 Доступно обновление " + (versionTag != null ? versionTag : ""));
             updateBannerNotes.setText(changelog != null ? changelog : "Улучшена стабильность и исправлены ошибки");
@@ -547,7 +603,7 @@ public class TvNativeScreenController {
     }
 
     public void onOpenLineFromNotification(final int lineIdx) {
-        mainHandler.post(() -> {
+        postToUi(() -> {
             if (lineIdx >= 0 && engine.getConfiguredLineIndexes().contains(lineIdx) && lineIdx != activeLineIndex) {
                 switchLineAnimated(lineIdx, lineIdx > activeLineIndex ? 1 : -1, false);
             }
@@ -557,7 +613,7 @@ public class TvNativeScreenController {
     public void onBarcodeScanned(final String target, final String code) {
         final String clean = code != null ? code.trim() : "";
         if (clean.isEmpty()) return;
-        mainHandler.post(() -> {
+        postToUi(() -> {
             if ("date".equals(target) && pendingScanDateBlock != null) {
                 TvDataEngine.ShiftBlock b = pendingScanDateBlock;
                 pendingScanDateBlock = null;
@@ -733,17 +789,20 @@ public class TvNativeScreenController {
         inlineBroadcastBox.setGravity(Gravity.CENTER_HORIZONTAL);
         inlineBroadcastBox.setPadding(dp(16), dp(12), dp(16), dp(12));
         inlineBroadcastBox.setVisibility(View.GONE);
+        inlineBroadcastBox.setOnTouchListener(bcBannerTouchListener);
 
         inlineBroadcastText = new TextView(activity);
         inlineBroadcastText.setTypeface(Typeface.DEFAULT_BOLD);
         inlineBroadcastText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
         inlineBroadcastText.setGravity(Gravity.CENTER);
         inlineBroadcastText.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        inlineBroadcastText.setOnTouchListener(bcBannerTouchListener);
         inlineBroadcastBox.addView(inlineBroadcastText, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         inlineBroadcastMediaHost = new FrameLayout(activity);
         inlineBroadcastMediaHost.setVisibility(View.GONE);
+        inlineBroadcastMediaHost.setOnTouchListener(bcBannerTouchListener);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(isTvDevice ? 360 : 210));
         mLp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -830,12 +889,14 @@ public class TvNativeScreenController {
         tvBroadcastOverlay.setBackgroundColor(Color.parseColor("#020617"));
         tvBroadcastOverlay.setVisibility(View.GONE);
         tvBroadcastOverlay.setClickable(true);
+        tvBroadcastOverlay.setOnTouchListener(bcBannerTouchListener);
 
         LinearLayout col = new LinearLayout(activity);
         col.setOrientation(LinearLayout.VERTICAL);
 
         tvBroadcastStage = new FrameLayout(activity);
         tvBroadcastStage.setBackgroundColor(Color.BLACK);
+        tvBroadcastStage.setOnTouchListener(bcBannerTouchListener);
         col.addView(tvBroadcastStage, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -844,6 +905,7 @@ public class TvNativeScreenController {
         tvBroadcastCaptionBar.setPadding(dp(24), dp(14), dp(24), dp(14));
         tvBroadcastCaptionBar.setBackgroundColor(Color.argb(238, 2, 6, 23));
         tvBroadcastCaptionBar.setVisibility(View.GONE);
+        tvBroadcastCaptionBar.setOnTouchListener(bcBannerTouchListener);
 
         tvBroadcastCaptionText = new TextView(activity);
         tvBroadcastCaptionText.setTypeface(Typeface.DEFAULT_BOLD);
@@ -875,7 +937,9 @@ public class TvNativeScreenController {
         card.setBackground(bg);
 
         TextView title = new TextView(activity);
-        title.setText("Авторизация телевизора МСК-Технологии");
+        title.setText(isTvDevice
+                ? "Авторизация телевизора МСК-Технологии"
+                : "Авторизация сотрудника МСК-Технологии");
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
@@ -890,8 +954,12 @@ public class TvNativeScreenController {
         authFormBox = new LinearLayout(activity);
         authFormBox.setOrientation(LinearLayout.VERTICAL);
 
-        authLastNameEdit = createStyledEditText("Фамилия (напр. Цех / Иванов)", engine.auth.lastName);
-        authFirstNameEdit = createStyledEditText("Имя (напр. ТВ-1 / Иван)", engine.auth.firstName);
+        authLastNameEdit = createStyledEditText(
+                isTvDevice ? "Фамилия (напр. Цех / Иванов)" : "Фамилия (напр. Иванов)",
+                engine.auth.lastName);
+        authFirstNameEdit = createStyledEditText(
+                isTvDevice ? "Имя (напр. ТВ-1 / Иван)" : "Имя (напр. Иван)",
+                engine.auth.firstName);
         authDeptEdit = createStyledEditText("Участок / Линия (необязательно)", engine.auth.department);
         authFormBox.addView(authLastNameEdit);
         authFormBox.addView(authFirstNameEdit);
@@ -911,7 +979,7 @@ public class TvNativeScreenController {
             showToast("Проверка доступа...");
             ioPool.execute(() -> {
                 boolean ok = engine.verifyAccessBlocking();
-                mainHandler.post(() -> {
+                postToUi(() -> {
                     updateAuthOverlayState();
                     if (ok) {
                         showToast("Доступ подтверждён!");
@@ -957,7 +1025,7 @@ public class TvNativeScreenController {
         authStatusText.setText("Отправка заявки на сервер...");
         ioPool.execute(() -> {
             String res = engine.submitRegistrationBlocking(ln, fn, dep);
-            mainHandler.post(() -> {
+            postToUi(() -> {
                 if (res.startsWith("error:")) {
                     authStatusText.setText("Ошибка: " + res.substring(6));
                 } else {
@@ -1645,7 +1713,7 @@ public class TvNativeScreenController {
             weatherUiRefreshSec = 0;
             ioPool.execute(() -> {
                 engine.fetchSaratovWeatherBlocking();
-                mainHandler.post(this::updateWeatherAndHolidayUi);
+                postToUi(this::updateWeatherAndHolidayUi);
             });
         }
         if (uiConfigPollCounter % 3 == 0) {
@@ -1656,7 +1724,7 @@ public class TvNativeScreenController {
             ioPool.execute(() -> {
                 boolean changed = engine.fetchUiConfigBlocking();
                 if (changed) {
-                    mainHandler.post(() -> {
+                    postToUi(() -> {
                         updateWeatherAndHolidayUi();
                         evaluateAndRenderBroadcast();
                         renderActiveLineContent(false);
@@ -1669,13 +1737,13 @@ public class TvNativeScreenController {
     public void triggerDataRefresh(boolean userInitiated) {
         if (isRefreshing) return;
         isRefreshing = true;
-        mainHandler.post(() -> {
+        postToUi(() -> {
             if (brandLogoView != null) brandLogoView.setLoading(true);
             updateStatusLineText();
         });
         ioPool.execute(() -> {
             boolean ok = engine.refreshAllDataBlocking();
-            mainHandler.post(() -> {
+            postToUi(() -> {
                 isRefreshing = false;
                 refreshCountdownSec = Math.max(60, engine.settings.refreshIntervalMin * 60);
                 if (brandLogoView != null) brandLogoView.setLoading(false);
@@ -1702,15 +1770,22 @@ public class TvNativeScreenController {
     }
 
     private void evaluateAndRenderBroadcast() {
+        evaluateAndRenderBroadcast(false);
+    }
+
+    private void evaluateAndRenderBroadcast(boolean preservePreparedSlides) {
         TvDataEngine.BroadcastEval ev = engine.evaluateBroadcastWindowNow();
         TvDataEngine.BroadcastState bc = engine.broadcast;
         if (!ev.windowId.isEmpty() && !ev.windowId.equals(bcLastWindowId)) {
             bcDismissedWindowId = "";
+            bcUserExpandedFullscreen = false;
         }
         bcLastWindowId = ev.windowId;
 
         boolean shouldShow = ev.active && (bcDismissedWindowId.isEmpty() || !bcDismissedWindowId.equals(ev.windowId));
         if (!shouldShow) {
+            bcUserExpandedFullscreen = false;
+            bcPendingSeekMs = 0;
             if (isBroadcastVisibleNow()) {
                 stopBroadcastPlayback();
                 tvBroadcastOverlay.setVisibility(View.GONE);
@@ -1722,8 +1797,9 @@ public class TvNativeScreenController {
             return;
         }
 
+        boolean effectiveFullscreen = bc.fullscreen || bcUserExpandedFullscreen;
         StringBuilder sig = new StringBuilder();
-        sig.append(bc.fullscreen ? "fs|" : "in|").append(bc.style).append('|').append(bc.fontSize).append('|')
+        sig.append(effectiveFullscreen ? "fs|" : "in|").append(bc.style).append('|').append(bc.fontSize).append('|')
                 .append(bc.message).append('|').append(ev.windowId).append('|');
         for (TvDataEngine.BroadcastMediaItem m : bc.media) {
             sig.append(m.type).append(':').append(m.name).append(':').append(m.durationSec).append(';');
@@ -1737,7 +1813,8 @@ public class TvNativeScreenController {
         int accent = "urgent".equals(bc.style) ? Color.parseColor("#EF4444")
                 : ("warning".equals(bc.style) ? Color.parseColor("#F59E0B") : Color.parseColor("#3B82F6"));
 
-        if (bc.fullscreen) {
+        if (effectiveFullscreen) {
+            inlineBroadcastMediaHost.removeAllViews();
             inlineBroadcastBox.setVisibility(View.GONE);
             tvBroadcastOverlay.setVisibility(View.VISIBLE);
             if (brandLogoView != null) brandLogoView.setAnimationActive(false);
@@ -1746,6 +1823,7 @@ public class TvNativeScreenController {
                 stopBroadcastPlayback();
                 tvBroadcastCaptionBar.setVisibility(View.GONE);
                 tvBroadcastStage.removeAllViews();
+                tvBroadcastStage.setOnTouchListener(bcBannerTouchListener);
 
                 TextView card = new TextView(activity);
                 card.setText(bc.message);
@@ -1759,6 +1837,7 @@ public class TvNativeScreenController {
                 gd.setColor(Color.parseColor("#0F172A"));
                 gd.setStroke(dp(3), accent);
                 card.setBackground(gd);
+                card.setOnTouchListener(bcBannerTouchListener);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
                 lp.leftMargin = dp(48);
@@ -1773,11 +1852,18 @@ public class TvNativeScreenController {
                 } else {
                     tvBroadcastCaptionBar.setVisibility(View.GONE);
                 }
-                startPreparedBroadcastSlides(bc.media, tvBroadcastStage);
+                if (preservePreparedSlides && !bcSlides.isEmpty()) {
+                    int myGen = ++bcSlideGen;
+                    showBroadcastSlide(tvBroadcastStage, myGen);
+                } else {
+                    startPreparedBroadcastSlides(bc.media, tvBroadcastStage);
+                }
             }
         } else {
+            tvBroadcastStage.removeAllViews();
             tvBroadcastOverlay.setVisibility(View.GONE);
             inlineBroadcastBox.setVisibility(View.VISIBLE);
+            if (brandLogoView != null) brandLogoView.setAnimationActive(true);
             GradientDrawable gd = new GradientDrawable();
             gd.setCornerRadius(dp(12));
             gd.setColor(isDarkTheme ? Color.parseColor("#1E293B") : Color.WHITE);
@@ -1789,13 +1875,40 @@ public class TvNativeScreenController {
             inlineBroadcastText.setVisibility(bc.message.isEmpty() ? View.GONE : View.VISIBLE);
             if (!bc.media.isEmpty()) {
                 inlineBroadcastMediaHost.setVisibility(View.VISIBLE);
-                startPreparedBroadcastSlides(bc.media, inlineBroadcastMediaHost);
+                if (preservePreparedSlides && !bcSlides.isEmpty()) {
+                    int myGen = ++bcSlideGen;
+                    showBroadcastSlide(inlineBroadcastMediaHost, myGen);
+                } else {
+                    startPreparedBroadcastSlides(bc.media, inlineBroadcastMediaHost);
+                }
             } else {
                 stopBroadcastPlayback();
                 inlineBroadcastMediaHost.setVisibility(View.GONE);
             }
-            smoothScrollToView(inlineBroadcastBox);
+            if (!preservePreparedSlides) {
+                smoothScrollToView(inlineBroadcastBox);
+            }
         }
+    }
+
+    private void toggleBroadcastFullscreenByUser() {
+        if (!isBroadcastVisibleNow()) return;
+        if (engine.broadcast.fullscreen) return;
+        setUserBroadcastFullscreen(!bcUserExpandedFullscreen);
+    }
+
+    private void setUserBroadcastFullscreen(boolean expand) {
+        if (bcUserExpandedFullscreen == expand) return;
+        int resumePosMs = 0;
+        if (activeVideoView != null) {
+            try {
+                int pos = activeVideoView.getCurrentPosition();
+                if (pos > 0) resumePosMs = pos;
+            } catch (Exception ignored) {}
+        }
+        bcPendingSeekMs = resumePosMs;
+        bcUserExpandedFullscreen = expand;
+        evaluateAndRenderBroadcast(true);
     }
 
     private void startPreparedBroadcastSlides(final List<TvDataEngine.BroadcastMediaItem> items, final FrameLayout hostStage) {
@@ -1847,7 +1960,7 @@ public class TvNativeScreenController {
                 } catch (Exception ignored) {
                 }
             }
-            mainHandler.post(() -> {
+            postToUi(() -> {
                 if (myGen != bcSlideGen) return;
                 bcSlides.clear();
                 bcSlides.addAll(ready);
@@ -1875,38 +1988,51 @@ public class TvNativeScreenController {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
             stage.addView(vv, lp);
 
-            TextView sndBadge = new TextView(activity);
-            sndBadge.setText(videoMuted ? "🔇 Нажмите на видео для звука" : "🔊 Звук включён");
-            sndBadge.setTextColor(Color.WHITE);
-            sndBadge.setTypeface(Typeface.DEFAULT_BOLD);
-            sndBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            sndBadge.setPadding(dp(12), dp(6), dp(12), dp(6));
-            GradientDrawable sbg = new GradientDrawable();
-            sbg.setCornerRadius(dp(18));
-            sbg.setColor(Color.argb(185, 15, 23, 42));
-            sbg.setStroke(dp(1), Color.argb(140, 255, 255, 255));
-            sndBadge.setBackground(sbg);
-            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-            blp.rightMargin = dp(10);
-            blp.bottomMargin = dp(10);
-            stage.addView(sndBadge, blp);
-            videoSoundBadge = sndBadge;
-
-            View.OnClickListener soundTap = v -> toggleBroadcastVideoMute();
             vv.setClickable(true);
-            vv.setOnClickListener(soundTap);
-            sndBadge.setOnClickListener(soundTap);
+            vv.setOnTouchListener(bcVideoTouchListener);
             stage.setClickable(true);
-            stage.setOnClickListener(soundTap);
+            stage.setOnTouchListener(bcVideoTouchListener);
+
+            if (isTvDevice) {
+                TextView sndBadge = new TextView(activity);
+                sndBadge.setText(videoMuted ? "🔇 Нажмите на видео для звука" : "🔊 Звук включён");
+                sndBadge.setTextColor(Color.WHITE);
+                sndBadge.setTypeface(Typeface.DEFAULT_BOLD);
+                sndBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                sndBadge.setPadding(dp(12), dp(6), dp(12), dp(6));
+                GradientDrawable sbg = new GradientDrawable();
+                sbg.setCornerRadius(dp(18));
+                sbg.setColor(Color.argb(185, 15, 23, 42));
+                sbg.setStroke(dp(1), Color.argb(140, 255, 255, 255));
+                sndBadge.setBackground(sbg);
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+                blp.rightMargin = dp(10);
+                blp.bottomMargin = dp(10);
+                stage.addView(sndBadge, blp);
+                sndBadge.setOnClickListener(v -> toggleBroadcastVideoMute());
+                videoSoundBadge = sndBadge;
+            } else {
+                videoSoundBadge = null;
+            }
 
             vv.setVideoURI(Uri.fromFile(slide.file));
             vv.setOnPreparedListener(mp -> {
                 if (myGen != bcSlideGen) return;
                 activeMediaPlayer = mp;
                 mp.setLooping(bcSlides.size() == 1);
+                if (isPaused) {
+                    try { mp.setVolume(0f, 0f); } catch (Exception ignored) {}
+                    try { vv.pause(); } catch (Exception ignored) {}
+                    return;
+                }
                 float vol = videoMuted ? 0f : 1f;
                 try { mp.setVolume(vol, vol); } catch (Exception ignored) {}
+                if (bcPendingSeekMs > 0) {
+                    int seek = bcPendingSeekMs;
+                    bcPendingSeekMs = 0;
+                    try { vv.seekTo(seek); } catch (Exception ignored) {}
+                }
                 vv.start();
             });
             vv.setOnCompletionListener(mp -> {
@@ -1923,22 +2049,28 @@ public class TvNativeScreenController {
         } else {
             ioPool.execute(() -> {
                 Bitmap bmp = decodeSampledBitmap(slide.file, 1920, 1080);
+                if (isActivityInvalid()) {
+                    if (bmp != null) bmp.recycle();
+                    return;
+                }
                 mainHandler.post(() -> {
-                    if (myGen != bcSlideGen) {
+                    if (isActivityInvalid() || myGen != bcSlideGen) {
                         if (bmp != null) bmp.recycle();
                         return;
                     }
                     stage.removeAllViews();
+                    stage.setOnTouchListener(bcBannerTouchListener);
                     if (bmp != null) {
                         ImageView iv = new ImageView(activity);
                         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                         iv.setImageBitmap(bmp);
                         iv.setAlpha(0f);
+                        iv.setOnTouchListener(bcBannerTouchListener);
                         stage.addView(iv, new FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                         iv.animate().alpha(1f).setDuration(320L).start();
                     }
-                    if (bcSlides.size() > 1) {
+                    if (bcSlides.size() > 1 && !isPaused) {
                         mainHandler.postDelayed(nextSlideRunnable, Math.max(2, slide.durationSec) * 1000L);
                     }
                 });
@@ -2072,12 +2204,63 @@ public class TvNativeScreenController {
     }
 
     private void dismissFullscreenBroadcast() {
+        bcUserExpandedFullscreen = false;
+        bcPendingSeekMs = 0;
         bcDismissedWindowId = !bcLastWindowId.isEmpty() ? bcLastWindowId : "always";
         stopBroadcastPlayback();
         tvBroadcastOverlay.setVisibility(View.GONE);
         bcActiveRunKey = "";
         if (brandLogoView != null) brandLogoView.setAnimationActive(true);
         ensureValidFocus(false);
+    }
+
+    private void pauseBroadcastPlayback() {
+        mainHandler.removeCallbacks(nextSlideRunnable);
+        if (activeVideoView != null) {
+            try {
+                int pos = activeVideoView.getCurrentPosition();
+                if (pos > 0) bcPendingSeekMs = pos;
+            } catch (Exception ignored) {}
+            try {
+                if (activeVideoView.isPlaying()) {
+                    activeVideoView.pause();
+                }
+            } catch (Exception ignored) {}
+        }
+        if (activeMediaPlayer != null) {
+            try { activeMediaPlayer.setVolume(0f, 0f); } catch (Exception ignored) {}
+            try {
+                if (activeMediaPlayer.isPlaying()) {
+                    activeMediaPlayer.pause();
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void resumeBroadcastPlaybackIfNeeded() {
+        if (isPaused || !isBroadcastVisibleNow() || bcSlides.isEmpty()) return;
+        PreparedSlide cur = bcSlides.get(((bcSlideIndex % bcSlides.size()) + bcSlides.size()) % bcSlides.size());
+        if ("video".equals(cur.type)) {
+            if (activeMediaPlayer != null) {
+                float vol = videoMuted ? 0f : 1f;
+                try { activeMediaPlayer.setVolume(vol, vol); } catch (Exception ignored) {}
+            }
+            if (activeVideoView != null) {
+                if (bcPendingSeekMs > 0) {
+                    int seek = bcPendingSeekMs;
+                    bcPendingSeekMs = 0;
+                    try { activeVideoView.seekTo(seek); } catch (Exception ignored) {}
+                }
+                try {
+                    if (!activeVideoView.isPlaying()) {
+                        activeVideoView.start();
+                    }
+                } catch (Exception ignored) {}
+            }
+        } else if (bcSlides.size() > 1) {
+            mainHandler.removeCallbacks(nextSlideRunnable);
+            mainHandler.postDelayed(nextSlideRunnable, Math.max(2, cur.durationSec) * 1000L);
+        }
     }
 
     private void releaseActiveVideo() {
@@ -2475,7 +2658,7 @@ public class TvNativeScreenController {
                         calcInProgress[0] = true;
                         ioPool.execute(() -> {
                             TvDataEngine.ReinforcementResult res = engine.computeReinforcementBlocking(block, (done, total) ->
-                                    mainHandler.post(() -> {
+                                    postToUi(() -> {
                                         if (!dialog.isShowing() || !inReinforcementMode[0] || loadedReinf[0] != null) return;
                                         listBox.removeAllViews();
                                         TextView progTv = NativeModalStyler.createHint(activity, dark,
@@ -2485,7 +2668,7 @@ public class TvNativeScreenController {
                                         listBox.addView(progTv);
                                     })
                             );
-                            mainHandler.post(() -> {
+                            postToUi(() -> {
                                 calcInProgress[0] = false;
                                 loadedReinf[0] = res;
                                 if (dialog.isShowing() && inReinforcementMode[0]) {
@@ -2532,6 +2715,7 @@ public class TvNativeScreenController {
             final String title,
             final String initialExtraFilter
     ) {
+        if (isActivityInvalid()) return;
         final AlertDialog prog = new AlertDialog.Builder(activity)
                 .setTitle("Загрузка чертежей")
                 .setMessage("Чтение файлов раскроя (" + files.size() + ")...")
@@ -2541,13 +2725,13 @@ public class TvNativeScreenController {
         ioPool.execute(() -> {
             try {
                 String payload = engine.buildVisualizerPayloadJson(block, files, query, title, isDarkTheme, initialExtraFilter);
-                mainHandler.post(() -> {
-                    try { prog.dismiss(); } catch (Exception ignored) {}
+                postToUi(() -> {
+                    try { if (prog.isShowing()) prog.dismiss(); } catch (Exception ignored) {}
                     host.onOpenWebVisualizer(payload);
                 });
             } catch (Exception e) {
-                mainHandler.post(() -> {
-                    try { prog.dismiss(); } catch (Exception ignored) {}
+                postToUi(() -> {
+                    try { if (prog.isShowing()) prog.dismiss(); } catch (Exception ignored) {}
                     Toast.makeText(activity, "Ошибка открытия чертежа: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }
@@ -3049,7 +3233,7 @@ public class TvNativeScreenController {
                     ioPool.execute(() -> {
                         String err = engine.sendFeedbackBlocking(
                                 types[selIdx[0]], authName, txt, host.getFormattedAppVersion());
-                        mainHandler.post(() -> showToast(err.isEmpty() ? "✅ Спасибо! Отзыв отправлен." : ("⚠ " + err)));
+                        postToUi(() -> showToast(err.isEmpty() ? "✅ Спасибо! Отзыв отправлен." : ("⚠ " + err)));
                     });
                 },
                 "Отмена", null,
@@ -3159,7 +3343,7 @@ public class TvNativeScreenController {
             showToast("Проверка доступа...");
             ioPool.execute(() -> {
                 engine.verifyAccessBlocking();
-                mainHandler.post(() -> {
+                postToUi(() -> {
                     updateAuthText.run();
                     updateAuthOverlayState();
                     showToast("Статус доступа обновлён");
@@ -3299,7 +3483,7 @@ public class TvNativeScreenController {
             showToast("Автопоиск папок линий...");
             ioPool.execute(() -> {
                 boolean ok = engine.forceLoadFromYandexBlocking(true);
-                mainHandler.post(() -> {
+                postToUi(() -> {
                     for (int i = 0; i < TvDataEngine.LINE_COUNT; i++) {
                         if (edLineDirs[i] != null) edLineDirs[i].setText(engine.settings.lineDirs[i]);
                     }
@@ -3431,7 +3615,7 @@ public class TvNativeScreenController {
             showToast("Загрузка с Яндекс.Диска...");
             ioPool.execute(() -> {
                 boolean ok = engine.forceLoadFromYandexBlocking(false);
-                mainHandler.post(() -> {
+                postToUi(() -> {
                     if (ok) {
                         renderLineTabs();
                         renderActiveLineContent(true);
@@ -3460,7 +3644,7 @@ public class TvNativeScreenController {
             showToast("Запрос погоды Open-Meteo...");
             ioPool.execute(() -> {
                 boolean ok = engine.fetchSaratovWeatherBlocking();
-                mainHandler.post(() -> {
+                postToUi(() -> {
                     weatherInfoTv.setText("Open-Meteo (Саратов): " + engine.weather.conditionRu
                             + (engine.weather.tempC != null ? (", " + engine.weather.tempC + "°C") : "")
                             + "  •  Дней в прогнозе: " + engine.dailyWeatherByDate.size());
@@ -3488,7 +3672,7 @@ public class TvNativeScreenController {
             showToast("Отправка метки...");
             ioPool.execute(() -> {
                 String err = engine.sendUserPresenceBlocking(host.getFormattedAppVersion());
-                mainHandler.post(() -> showToast(err.isEmpty() ? "✅ Метка устройства отправлена" : ("⚠ " + err)));
+                postToUi(() -> showToast(err.isEmpty() ? "✅ Метка устройства отправлена" : ("⚠ " + err)));
             });
         });
         devCard.addView(btnPresence, new LinearLayout.LayoutParams(
@@ -3741,7 +3925,11 @@ public class TvNativeScreenController {
 
     public boolean handleBackPress() {
         if (isBroadcastFullscreenVisible()) {
-            dismissFullscreenBroadcast();
+            if (bcUserExpandedFullscreen && !engine.broadcast.fullscreen) {
+                setUserBroadcastFullscreen(false);
+            } else {
+                dismissFullscreenBroadcast();
+            }
             return true;
         }
         return false;
@@ -3880,7 +4068,7 @@ public class TvNativeScreenController {
 
     private void showToast(String msg) {
         if (toastPill == null || msg == null) return;
-        mainHandler.post(() -> {
+        postToUi(() -> {
             toastPill.setText(msg);
             toastPill.animate().alpha(1f).setDuration(180L).start();
             mainHandler.removeCallbacks(hideToastRunnable);

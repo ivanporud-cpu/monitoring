@@ -606,7 +606,11 @@ async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleTex
                     if (statusEl) statusEl.textContent = msg;
                 });
                 if (content) {
-                    filesPayload.push({ name: f.filename || 'file.csv', content: content });
+                    filesPayload.push({
+                        name: f.filename || 'file.csv',
+                        content: content,
+                        path: f.path || f.file_path || ''
+                    });
                 }
             } catch (e) {
                 lastErrMsg = e.message || String(e);
@@ -620,6 +624,11 @@ async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleTex
 
         const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
         const activeLineTitle = (typeof getLineName === 'function' && typeof activeIndex === 'number') ? getLineName(activeIndex) : '';
+        const blockFolderPath = (blockData && (blockData.source_path || blockData.folder_path || blockData.path)) ? String(blockData.source_path || blockData.folder_path || blockData.path) : '';
+        const isBlockLaminated = !!(
+            (blockData && (blockData.is_laminated === true || blockData.isLaminated === true))
+            || /(ламинац|ламинир|laminat|laminac)/i.test([activeLineTitle, blockFolderPath, blockData && blockData.folder_name].filter(Boolean).join('/'))
+        );
         const curServerUrl = (window.AndroidApp && typeof window.AndroidApp.getServerUrl === 'function')
             ? (window.AndroidApp.getServerUrl() || '') : '';
         const payload = {
@@ -634,6 +643,8 @@ async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleTex
             newYearTheme: !!newYearActive,
             lineName: activeLineTitle || '',
             shiftDate: (blockData && blockData.folder_name) ? String(blockData.folder_name) : '',
+            folderPath: blockFolderPath,
+            isLaminated: isBlockLaminated,
             yandexToken: (typeof getEffectiveYandexToken === 'function') ? getEffectiveYandexToken() : '',
             serverUrl: curServerUrl
         };

@@ -660,7 +660,8 @@ public class MainActivity extends Activity {
         if (appUpdater != null) {
             appUpdater.onActivityResume();
         }
-        if (tvNativeController != null) {
+        boolean visualizerOpen = visualizerWebView != null && visualizerWebView.getVisibility() == View.VISIBLE;
+        if (tvNativeController != null && !visualizerOpen) {
             tvNativeController.onResume();
         }
         if (webView != null) {

@@ -1445,6 +1445,12 @@ public class TvDataEngine {
                 JSONObject fo = new JSONObject();
                 fo.put("name", fi.filename.isEmpty() ? "file.csv" : fi.filename);
                 fo.put("content", csv);
+                if (fi.filePath != null && !fi.filePath.isEmpty()) {
+                    fo.put("path", fi.filePath);
+                }
+                if (block != null && block.isLaminated) {
+                    fo.put("isLaminated", true);
+                }
                 filesArr.put(fo);
             }
         }
@@ -1464,6 +1470,8 @@ public class TvDataEngine {
         payload.put("newYearTheme", "new_year".equals(holidayEffective));
         payload.put("lineName", block != null ? block.lineName : "");
         payload.put("shiftDate", block != null ? block.folderName : "");
+        payload.put("folderPath", block != null ? block.sourcePath : "");
+        payload.put("isLaminated", block != null && block.isLaminated);
         payload.put("yandexToken", getYandexToken());
         payload.put("serverUrl", ServerDiscovery.displayUrl(getServerBaseUrl()));
         return payload.toString();

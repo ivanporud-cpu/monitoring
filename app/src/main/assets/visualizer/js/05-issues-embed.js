@@ -355,7 +355,7 @@ window.loadExternalCsvData = function(payload) {
 
         const parsedAll = [];
         const names = [];
-        const payloadSourceHint = [payload.folderPath, payload.path, payload.dir, payload.title].filter(Boolean).join('/');
+        const payloadSourceHint = [payload.lineName, payload.folderPath, payload.path, payload.dir, payload.title].filter(Boolean).join('/');
         for (const f of payload.files) {
             if (!f || !f.content) continue;
             const fileSourcePath = [payloadSourceHint, f.path, f.folder, f.dir, f.name].filter(Boolean).join('/');

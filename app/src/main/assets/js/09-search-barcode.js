@@ -133,7 +133,18 @@ async function openAllGlobalMatchesInVisualizer() {
                 });
                 if (content) {
                     const labelName = (m.block.folder_name ? (m.block.folder_name + ' / ') : '') + (m.file.filename || 'file.csv');
-                    filesPayload.push({ name: labelName, content: content });
+                    const mLineName = m.lineName || ((typeof getLineName === 'function' && typeof m.lineIndex === 'number') ? getLineName(m.lineIndex) : '');
+                    const mFolderPath = (m.block && (m.block.source_path || m.block.folder_path || m.block.path)) || '';
+                    const mIsLam = !!(
+                        (m.block && (m.block.is_laminated === true || m.block.isLaminated === true))
+                        || /(ламинац|ламинир|laminat|laminac)/i.test([mLineName, mFolderPath, m.block && m.block.folder_name].filter(Boolean).join('/'))
+                    );
+                    filesPayload.push({
+                        name: labelName,
+                        content: content,
+                        path: (m.file && (m.file.path || m.file.file_path)) || mFolderPath,
+                        isLaminated: mIsLam
+                    });
                 }
             } catch (e) {
                 lastErrMsg = e.message || String(e);
@@ -143,13 +154,20 @@ async function openAllGlobalMatchesInVisualizer() {
             throw new Error(lastErrMsg || 'Не удалось загрузить файлы раскроя');
         }
         const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+        const curServerUrl = (window.AndroidApp && typeof window.AndroidApp.getServerUrl === 'function')
+            ? (window.AndroidApp.getServerUrl() || '') : '';
         launchVisualizerPayload({
             type: 'LOAD_CSV_DATA',
             files: filesPayload,
             initialQuery: q,
             title: 'Заказ ' + q + ' (все найденные)',
             embedded: true,
-            theme: curTheme
+            theme: curTheme,
+            holidayTheme: (typeof currentHolidayRaw !== 'undefined' && currentHolidayRaw) ? currentHolidayRaw : 'none',
+            effectiveHolidayTheme: (typeof currentHolidayEffective !== 'undefined' && currentHolidayEffective) ? currentHolidayEffective : 'none',
+            newYearTheme: (typeof newYearActive !== 'undefined') ? !!newYearActive : false,
+            yandexToken: (typeof getEffectiveYandexToken === 'function') ? getEffectiveYandexToken() : '',
+            serverUrl: curServerUrl
         });
     } catch (e) {
         alert(e.message || 'Ошибка открытия чертежей');

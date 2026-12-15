@@ -108,6 +108,11 @@ public class NewDayWorker extends Worker {
         String cleanToken = yandexToken.trim();
         boolean yandexAllowed = prefs.getBoolean(KEY_YANDEX_ENABLED, true);
 
+        if (!isDeviceAccessApproved(ctx, prefs, serverUrl, cleanToken)) {
+            clearPendingNotifications(ctx);
+            return Result.success();
+        }
+
         if (serverUrl == null && yandexAllowed) {
             try {
                 String raw = YandexDiskClient.downloadStringOrThrow("app:/cache.json", cleanToken);
@@ -116,11 +121,6 @@ public class NewDayWorker extends Worker {
                 }
             } catch (Exception ignored) {
             }
-        }
-
-        if (!isDeviceAccessApproved(ctx, prefs, serverUrl, cleanToken)) {
-            clearPendingNotifications(ctx);
-            return Result.success();
         }
 
         checkUrgentBroadcastInBackground(ctx, prefs, serverUrl, yandexAllowed ? cleanToken : "", yandexCache);

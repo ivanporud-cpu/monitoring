@@ -1083,7 +1083,7 @@ function buildEntitiesFromRows(rows, entityType) {
 
         subEntities.forEach((bars, subIdx) => {
             const first = bars[0];
-            const mullions = computeMullionsForEntity(bars, first.widthMm, first.heightMm);
+            const mullions = computeMullionsForEntity(bars, first.widthMm, first.heightMm, entityType);
             const oversize = checkOversize(first.widthMm, first.heightMm);
 
             let handleSide = '';
@@ -1225,10 +1225,10 @@ function splitRowsIntoQuadruples(rows) {
     return entities;
 }
 
-function computeMullionsForEntity(bars, widthMm, heightMm) {
+function computeMullionsForEntity(bars, widthMm, heightMm, entityType) {
     if (widthMm <= 0 || heightMm <= 0) return [];
     const topGeom = computeTopBarGeometry(bars, widthMm, heightMm);
-    const aluInfo = detectAluThresholdFromBars(bars, 'frame');
+    const aluInfo = detectAluThresholdFromBars(bars, entityType || 'frame');
     const topXs = [];
     const botXs = [];
     const leftYs = [];
