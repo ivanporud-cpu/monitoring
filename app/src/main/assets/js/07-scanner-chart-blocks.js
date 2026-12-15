@@ -606,17 +606,17 @@ async function loadDirectoryContents(path) {
         const response = await fetchWithTimeout(url, {}, 15000);
         const data = await response.json();
         if (data.error) {
-            contentDiv.innerHTML = '<div class="error-message">' + data.error + '</div>';
+            contentDiv.innerHTML = '<div class="error-message">' + escapeHtmlSimple(data.error) + '</div>';
             return;
         }
         pathDiv.textContent = 'Текущая папка: ' + data.current_path;
         let html = '';
         if (data.parent_path) {
-            html += '<div class="folder-item" data-path="' + data.parent_path + '"><span class="folder-icon">↩</span><strong>Назад</strong></div>';
+            html += '<div class="folder-item" data-path="' + escapeHtmlSimple(data.parent_path) + '"><span class="folder-icon">↩</span><strong>Назад</strong></div>';
         }
         data.items.forEach(item => {
             if (item.is_directory) {
-                html += '<div class="folder-item" data-path="' + item.path + '"><span class="folder-icon">📁</span>' + item.name + '</div>';
+                html += '<div class="folder-item" data-path="' + escapeHtmlSimple(item.path) + '"><span class="folder-icon">📁</span>' + escapeHtmlSimple(item.name) + '</div>';
             }
         });
         if (!html) {
@@ -670,7 +670,7 @@ async function loadDirectoryContents(path) {
             };
         }
     } catch (error) {
-        contentDiv.innerHTML = '<div class="error-message">Ошибка: ' + error.message + '</div>';
+        contentDiv.innerHTML = '<div class="error-message">Ошибка: ' + escapeHtmlSimple(error && error.message ? error.message : String(error || '')) + '</div>';
     }
 }
 
@@ -727,7 +727,7 @@ function displayBlocks(blocks) {
             }
         }
         if (block.error) {
-            html += '<div class="date-block"><div class="win-frame-bead"><div class="win-glass-pane"><div class="error-message">' + block.folder_name + ': ' + block.error + '</div></div></div></div>';
+            html += '<div class="date-block"><div class="win-frame-bead"><div class="win-glass-pane"><div class="error-message">' + escapeHtmlSimple(block.folder_name) + ': ' + escapeHtmlSimple(block.error) + '</div></div></div></div>';
         } else if (block.processed) {
             const counts = {
                 Ипостов: getBlockImpostCount(block),
@@ -743,16 +743,16 @@ function displayBlocks(blocks) {
             const isLaminatedLine = (lineIdx === 2) || /ламинац/i.test(String(lineName || ''));
 
             const blockDate = getBlockDate(block);
-            html += '<div class="date-block' + (isLaminatedLine ? ' win-laminated' : '') + '" data-folder="' + block.folder_name + '" data-source="' + (block.sourcePath || '') + '" data-ts="' + (blockDate ? blockDate.getTime() : '') + '">';
+            html += '<div class="date-block' + (isLaminatedLine ? ' win-laminated' : '') + '" data-folder="' + escapeHtmlSimple(block.folder_name) + '" data-source="' + escapeHtmlSimple(block.sourcePath || '') + '" data-ts="' + (blockDate ? blockDate.getTime() : '') + '">';
             html += '<div class="win-frame-bead">';
             html += '<div class="win-glass-pane">';
             html += '<div class="win-pane-section win-pane-top">';
             html += '<div class="date-header">';
             html += '<div class="date-header-top">';
-            html += '<span class="date-title">' + folderName + '</span>';
-            if (fullWeekday) html += '<span class="date-weekday">' + fullWeekday + '</span>';
+            html += '<span class="date-title">' + escapeHtmlSimple(folderName) + '</span>';
+            if (fullWeekday) html += '<span class="date-weekday">' + escapeHtmlSimple(fullWeekday) + '</span>';
             html += '</div>';
-            if (lineName) html += '<div class="line-name-tag">' + lineName + '</div>';
+            if (lineName) html += '<div class="line-name-tag">' + escapeHtmlSimple(lineName) + '</div>';
             html += '</div>';
             html += '</div>';
             html += '<div class="win-impost-bar" aria-hidden="true"></div>';

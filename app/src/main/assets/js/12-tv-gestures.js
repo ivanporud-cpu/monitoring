@@ -2,7 +2,20 @@
 function isAnyModalOpen() {
     const authOv = document.getElementById('employeeAuthOverlay');
     if (authOv && authOv.classList.contains('active')) return true;
-    const ids = ['fileManager', 'filesModal', 'settingsModal', 'globalSearchModal', 'barcodeGenModal', 'feedbackModal'];
+    const bcZoom = document.getElementById('barcodeZoomModal');
+    if (bcZoom && bcZoom.classList.contains('open')) return true;
+    const ids = [
+        'fileManager',
+        'filesModal',
+        'settingsModal',
+        'globalSearchModal',
+        'barcodeGenModal',
+        'feedbackModal',
+        'onboardingModal',
+        'devPinModal',
+        'notificationsModal',
+        'browserVisualizerOverlay'
+    ];
     return ids.some(id => {
         const el = document.getElementById(id);
         return el && el.style.display === 'block';

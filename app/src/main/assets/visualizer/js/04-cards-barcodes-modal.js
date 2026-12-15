@@ -204,7 +204,7 @@ function renderEntities() {
                     <span class="frame-index">#${idx + 1}</span>
                 </div>
                 ${sourceFileHtml}
-                <div class="svg-stage">${createEntitySvg(item)}</div>
+                <div class="svg-stage">${item.__cardSvgCache || (item.__cardSvgCache = createEntitySvg(item))}</div>
                 <div class="frame-card-footer">
                     <div class="dim-summary-line">
                         <span>Ш × В: ${formatMm(item.widthMm)} × ${formatMm(item.heightMm)} мм</span>
@@ -226,15 +226,20 @@ function renderEntities() {
         `;
     });
 
+    grid.__renderedFiltered = filtered;
     grid.innerHTML = html;
 
-    grid.querySelectorAll('.frame-card').forEach(card => {
-        card.addEventListener('click', () => {
+    if (!grid.dataset.delegatedCardClickBound) {
+        grid.dataset.delegatedCardClickBound = '1';
+        grid.addEventListener('click', e => {
+            const card = e.target && e.target.closest ? e.target.closest('.frame-card[data-item-idx]') : null;
+            if (!card) return;
             const idx = parseInt(card.getAttribute('data-item-idx'), 10);
-            const item = filtered[idx];
+            const list = grid.__renderedFiltered;
+            const item = list && list[idx];
             if (item) openItemModal(item, card);
         });
-    });
+    }
 
     if (typeof isTvModeActive === 'function' && isTvModeActive()) {
         if (!tvFocusEl || !document.contains(tvFocusEl) || !isElementFocusableVisible(tvFocusEl)) {
@@ -881,7 +886,14 @@ document.querySelectorAll('#entityModeGroup .seg-btn').forEach(btn => {
     });
 });
 
-document.getElementById('searchInput').addEventListener('input', renderEntities);
+let searchDebounceTimer = null;
+document.getElementById('searchInput').addEventListener('input', () => {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        searchDebounceTimer = null;
+        renderEntities();
+    }, 180);
+});
 document.getElementById('viewModeSelect').addEventListener('change', () => { saveUiPrefs(); renderEntities(); });
 document.getElementById('extraFilterSelect').addEventListener('change', () => { saveUiPrefs(); renderEntities(); });
 document.getElementById('sortSelect').addEventListener('change', () => { saveUiPrefs(); renderEntities(); });

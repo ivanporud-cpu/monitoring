@@ -3,6 +3,7 @@ package com.production.monitoring;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.util.LruCache;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -55,6 +57,7 @@ public class TvDataEngine {
     private static final String KEY_TV_HOLIDAY_TS = "tv_native_holiday_ts_v1";
     private static final String KEY_TV_BROADCAST_JSON = "tv_native_broadcast_v1";
     private static final String KEY_TV_BROADCAST_CYCLE = "tv_native_bc_cycle_v1";
+    private static final TimeZone TZ_SARATOV = TimeZone.getTimeZone("Europe/Saratov");
 
     private static final String[] MONTHS_RU = {
             "январь", "февраль", "март", "апрель", "май", "июнь",
@@ -191,7 +194,7 @@ public class TvDataEngine {
     public final boolean isTvDevice;
     public final TvSettings settings = new TvSettings();
     public final double[][] weights = new double[LINE_COUNT][4];
-    public final List<List<ShiftBlock>> blocksByLine = new ArrayList<>();
+    public final List<List<ShiftBlock>> blocksByLine = new CopyOnWriteArrayList<>();
     public final long[] lastScanMs = new long[LINE_COUNT];
     public final WeatherState weather = new WeatherState();
     public final ConcurrentHashMap<String, DailyWeather> dailyWeatherByDate = new ConcurrentHashMap<>();
@@ -205,8 +208,8 @@ public class TvDataEngine {
     public volatile String holidayEffective = "none";
     public volatile BroadcastState broadcast = new BroadcastState();
 
-    private final ConcurrentHashMap<String, JSONObject> packCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, String> csvCache = new ConcurrentHashMap<>();
+    private final LruCache<String, JSONObject> packCache = new LruCache<>(8);
+    private final LruCache<String, String> csvCache = new LruCache<>(60);
 
     // Состояние цикла interval-оповещения
     private String bcCycleSig = "";
@@ -220,9 +223,10 @@ public class TvDataEngine {
         this.isTvDevice = NewDayWorker.isAndroidTvContext(this.context);
         for (int i = 0; i < LINE_COUNT; i++) {
             System.arraycopy(DEFAULT_WEIGHTS[i], 0, weights[i], 0, 4);
-            blocksByLine.add(new ArrayList<>());
+            blocksByLine.add(Collections.emptyList());
         }
         loadSettings();
+        syncNotificationWorkerConfig();
         loadSavedWeights();
         loadSavedHolidayAndBroadcast();
         loadSavedAuth();
@@ -325,6 +329,97 @@ public class TvDataEngine {
             prefs.edit().putString(KEY_TV_SETTINGS_JSON, o.toString()).apply();
         } catch (Exception ignored) {
         }
+        syncNotificationWorkerConfig();
+    }
+
+    /**
+     * Синхронизирует конфигурацию линий в формат SharedPreferences для фонового NewDayWorker.
+     */
+    public void syncNotificationWorkerConfig() {
+        try {
+            JSONArray newArr = new JSONArray();
+            String[] newNames = new String[LINE_COUNT];
+            String[] newPaths = new String[LINE_COUNT];
+            for (int i = 0; i < LINE_COUNT; i++) {
+                String name = getLineName(i);
+                String path = settings.lineDirs[i] != null ? settings.lineDirs[i].trim() : "";
+                newNames[i] = name;
+                newPaths[i] = path;
+                JSONObject item = new JSONObject();
+                item.put("idx", i);
+                item.put("name", name);
+                item.put("path", path);
+                item.put("pattern", "");
+                newArr.put(item);
+            }
+            String newJson = newArr.toString();
+            String oldJson = prefs.getString(NewDayWorker.KEY_LINES_CONFIG, "");
+            if (newJson.equals(oldJson)) {
+                return;
+            }
+            SharedPreferences.Editor ed = prefs.edit();
+            if (oldJson != null && !oldJson.trim().isEmpty()) {
+                try {
+                    JSONArray oldArr = new JSONArray(oldJson);
+                    Map<Integer, JSONObject> oldByIdx = new HashMap<>();
+                    for (int i = 0; i < oldArr.length(); i++) {
+                        JSONObject o = oldArr.optJSONObject(i);
+                        if (o != null) {
+                            oldByIdx.put(o.optInt("idx", i), o);
+                        }
+                    }
+                    for (int i = 0; i < LINE_COUNT; i++) {
+                        JSONObject oldObj = oldByIdx.get(i);
+                        String oldName = oldObj != null ? oldObj.optString("name", "").trim() : "";
+                        String oldPath = oldObj != null ? oldObj.optString("path", "").trim() : "";
+                        if (!newNames[i].equals(oldName) || !newPaths[i].equals(oldPath)) {
+                            ed.remove("known_days_" + i);
+                            ed.putBoolean("baseline_ready_" + i, false);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            ed.putString(NewDayWorker.KEY_LINES_CONFIG, newJson);
+            ed.apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Помечает уже загруженные в нативном режиме папки смен как известные для NewDayWorker,
+     * чтобы при первом фоновом проходе не приходили ложные уведомления по старым сменам.
+     */
+    public void syncKnownFoldersForWorker() {
+        try {
+            for (int i = 0; i < LINE_COUNT; i++) {
+                List<ShiftBlock> snap;
+                try {
+                    snap = new ArrayList<>(blocksByLine.get(i));
+                } catch (Exception e) {
+                    continue;
+                }
+                if (snap.isEmpty()) continue;
+
+                String knownKey = "known_days_" + i;
+                String baselineKey = "baseline_ready_" + i;
+                Set<String> known = NewDayWorker.loadStringSet(prefs, knownKey);
+                boolean changed = false;
+                for (ShiftBlock b : snap) {
+                    if (b == null || b.folderName == null) continue;
+                    String norm = b.folderName.trim().toLowerCase(Locale.ROOT);
+                    if (!norm.isEmpty() && known.add(norm)) {
+                        changed = true;
+                    }
+                }
+                boolean baselineReady = prefs.getBoolean(baselineKey, false);
+                if (changed || !baselineReady) {
+                    NewDayWorker.saveStringSet(prefs, knownKey, known);
+                    prefs.edit().putBoolean(baselineKey, true).apply();
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void loadSavedWeights() {
@@ -410,11 +505,11 @@ public class TvDataEngine {
     }
 
     public void clearBlocksDiskCache() {
-        packCache.clear();
-        csvCache.clear();
-        reinforcementCache.clear();
+        packCache.evictAll();
+        csvCache.evictAll();
+        reinforcementCache.evictAll();
         for (int i = 0; i < LINE_COUNT; i++) {
-            blocksByLine.get(i).clear();
+            blocksByLine.set(i, Collections.emptyList());
             lastScanMs[i] = 0L;
         }
         try {
@@ -481,7 +576,7 @@ public class TvDataEngine {
                         if (bo != null) list.add(parseBlockFromJson(bo, getLineName(i), i, ""));
                     }
                 }
-                blocksByLine.set(i, list);
+                blocksByLine.set(i, Collections.unmodifiableList(list));
             }
         } catch (Exception ignored) {
         }
@@ -794,6 +889,8 @@ public class TvDataEngine {
 
         if (ok) {
             saveCachedBlocksToDisk();
+            syncNotificationWorkerConfig();
+            syncKnownFoldersForWorker();
         }
         return ok;
     }
@@ -809,6 +906,7 @@ public class TvDataEngine {
             lastDataSource = "yandex";
             saveSettings();
             saveCachedBlocksToDisk();
+            syncKnownFoldersForWorker();
         }
         return ydOk;
     }
@@ -856,7 +954,7 @@ public class TvDataEngine {
                             JSONObject bo = arr.optJSONObject(k);
                             if (bo != null) parsed.add(parseBlockFromJson(bo, lName, i, dir));
                         }
-                        blocksByLine.set(i, trimAndSortBlocks(parsed, settings.blockLimit));
+                        blocksByLine.set(i, Collections.unmodifiableList(trimAndSortBlocks(parsed, settings.blockLimit)));
                         lastScanMs[i] = now;
                         any = true;
                     }
@@ -915,7 +1013,7 @@ public class TvDataEngine {
                     }
                 }
                 if (!collected.isEmpty()) {
-                    blocksByLine.set(idx, trimAndSortBlocks(collected, settings.blockLimit));
+                    blocksByLine.set(idx, Collections.unmodifiableList(trimAndSortBlocks(collected, settings.blockLimit)));
                     lastScanMs[idx] = now;
                     matchedAny = true;
                 }
@@ -1156,7 +1254,7 @@ public class TvDataEngine {
             payload.put("platform", (isTvDevice ? "Android TV " : "Android ") + Build.VERSION.RELEASE);
             payload.put("app_version", appVersion != null ? appVersion : "");
             payload.put("employee_name", auth.employeeName);
-            payload.put("last_seen", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
+            payload.put("last_seen", formatUtcIsoNow());
             YandexDiskClient.uploadStringOrThrow("app:/users/" + cid + ".json", payload.toString(2), getYandexToken());
             return "";
         } catch (Exception e) {
@@ -1342,8 +1440,12 @@ public class TvDataEngine {
                     return ev;
                 }
                 if (endSec > 86400 && secOfDay < (endSec - 86400)) {
+                    Calendar prev = (Calendar) cal.clone();
+                    prev.add(Calendar.DAY_OF_MONTH, -1);
+                    String prevYmd = String.format(Locale.US, "%04d-%02d-%02d",
+                            prev.get(Calendar.YEAR), prev.get(Calendar.MONTH) + 1, prev.get(Calendar.DAY_OF_MONTH));
                     ev.active = true;
-                    ev.windowId = ymd + "|daily_wrap|" + t;
+                    ev.windowId = prevYmd + "|daily|" + t;
                     return ev;
                 }
             }
@@ -1371,8 +1473,8 @@ public class TvDataEngine {
 
     public String fetchCsvContentBlocking(ShiftBlock block, ShiftFileItem file) throws IOException {
         if (file == null) throw new IOException("Файл не выбран");
-        String cacheKey = (block != null ? block.packId : "") + "|" + (!file.fileKey.isEmpty() ? file.fileKey : (!file.filePath.isEmpty() ? file.filePath : file.filename));
-        String cached = csvCache.get(cacheKey);
+        String cacheKey = (block != null && block.packId != null ? block.packId : "") + "|" + (!file.fileKey.isEmpty() ? file.fileKey : (!file.filePath.isEmpty() ? file.filePath : file.filename));
+        String cached = !cacheKey.isEmpty() ? csvCache.get(cacheKey) : null;
         if (cached != null) return cached;
 
         // 1. Локальный сервер /api/read-file
@@ -1387,7 +1489,7 @@ public class TvDataEngine {
                 JSONObject o = new JSONObject(raw);
                 String content = o.optString("content", "");
                 if (!content.isEmpty()) {
-                    csvCache.put(cacheKey, content);
+                    if (!cacheKey.isEmpty()) csvCache.put(cacheKey, content);
                     return content;
                 }
             } catch (Exception ignored) {
@@ -1421,7 +1523,7 @@ public class TvDataEngine {
                         }
                     }
                     if (!text.isEmpty()) {
-                        csvCache.put(cacheKey, text);
+                        if (!cacheKey.isEmpty()) csvCache.put(cacheKey, text);
                         return text;
                     }
                 }
@@ -1515,7 +1617,7 @@ public class TvDataEngine {
         void onProgress(int done, int total);
     }
 
-    private final Map<String, ReinforcementResult> reinforcementCache = new HashMap<>();
+    private final LruCache<String, ReinforcementResult> reinforcementCache = new LruCache<>(32);
 
     public static String normalizeReinforcementKey(String article) {
         if (article == null) return "";
@@ -1535,7 +1637,8 @@ public class TvDataEngine {
     }
 
     public synchronized ReinforcementResult getCachedReinforcement(ShiftBlock block) {
-        return reinforcementCache.get(getReinforcementCacheKey(block));
+        String key = getReinforcementCacheKey(block);
+        return key.isEmpty() ? null : reinforcementCache.get(key);
     }
 
     private static final class ReinfAcc {
@@ -1636,8 +1739,11 @@ public class TvDataEngine {
 
         ReinforcementResult res = new ReinforcementResult(items, total, failedCount);
         if (failedCount < total) {
-            synchronized (this) {
-                reinforcementCache.put(getReinforcementCacheKey(block), res);
+            String key = getReinforcementCacheKey(block);
+            if (!key.isEmpty()) {
+                synchronized (this) {
+                    reinforcementCache.put(key, res);
+                }
             }
         }
         return res;
@@ -1803,7 +1909,7 @@ public class TvDataEngine {
         if (m.find()) return makeDateMs(2000 + Integer.parseInt(m.group(3)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1)));
         m = PAT_DM.matcher(folderName);
         if (m.find()) {
-            Calendar now = Calendar.getInstance();
+            Calendar now = Calendar.getInstance(TZ_SARATOV);
             int y = hintYear > 0 ? hintYear : now.get(Calendar.YEAR);
             long ts = makeDateMs(y, Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1)));
             if (hintYear == 0 && ts > now.getTimeInMillis() + 45L * 86400_000L) {
@@ -1816,7 +1922,7 @@ public class TvDataEngine {
 
     private static long makeDateMs(int y, int mo, int d) {
         if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0L;
-        Calendar c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance(TZ_SARATOV);
         c.setLenient(false);
         try {
             c.set(y, mo - 1, d, 0, 0, 0);
@@ -1856,6 +1962,12 @@ public class TvDataEngine {
         return Math.round(v * 10000.0) / 10000.0;
     }
 
+    private static String formatUtcIsoNow() {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return sdf.format(new Date());
+    }
+
     private static String baseName(String p) {
         if (p == null) return "";
         int s = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
@@ -1892,7 +2004,7 @@ public class TvDataEngine {
 
             JSONObject payload = new JSONObject();
             payload.put("id", fbId);
-            payload.put("created_at", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date()));
+            payload.put("created_at", formatUtcIsoNow());
             payload.put("type", (type != null && !type.isEmpty()) ? type : "idea");
             payload.put("author", (author != null && !author.trim().isEmpty()) ? author.trim() : "Аноним");
             payload.put("message", message != null ? message.trim() : "");

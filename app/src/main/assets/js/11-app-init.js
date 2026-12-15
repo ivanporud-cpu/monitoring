@@ -494,11 +494,13 @@ function initializeApp() {
     syncNativeNotificationHistory();
     updateNotificationsBellBadge();
     setTimeout(maybeShowFirstLaunchOnboarding, 900);
-    setTimeout(fetchServerUiConfig, 350);
-    setInterval(fetchServerUiConfig, isTvMode() ? 15000 : 10000);
+    setTimeout(() => fetchServerUiConfig(true), 350);
+    setInterval(() => {
+        if (!document.hidden) fetchServerUiConfig(false);
+    }, isTvMode() ? 15000 : 10000);
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden) {
-            fetchServerUiConfig();
+            fetchServerUiConfig(true);
             renderBroadcastBanner();
         }
     });

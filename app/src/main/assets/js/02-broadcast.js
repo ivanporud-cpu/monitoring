@@ -653,7 +653,13 @@ function showCurrentBroadcastSlide(myGen) {
     } else if (slide.type === 'pdf') {
         const fr = document.createElement('iframe');
         fr.className = 'broadcast-pdf-frame bc-slide-el';
-        fr.src = slide.src + (slide.src.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
+        const rawSrc = String(slide.src || '').trim();
+        const isSafePdfUrl = /^(\/(?!\/)|https?:\/\/)/i.test(rawSrc);
+        if (isSafePdfUrl) {
+            fr.src = rawSrc + (rawSrc.includes('#') ? '' : '#toolbar=0&navpanes=0&view=FitH');
+        } else {
+            fr.src = 'about:blank';
+        }
         const holdMs = Math.max(2, slide.duration || 8) * 1000;
         transitionBroadcastSlideElement(box, fr, myGen, () => {
             broadcastActiveVideoEl = null;
@@ -1000,6 +1006,8 @@ function applyServerUiConfigPayload(d) {
             const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
             if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
                 const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
+                const willTriggerNativeUrgent = !tvNow && currentBroadcastData.style === 'urgent'
+                    && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function';
                 if (bcKey !== lastRecordedBroadcastKey && (currentBroadcastData.message !== prevNorm.message || currentBroadcastData.updated_ts > prevNorm.updated_ts)) {
                     lastRecordedBroadcastKey = bcKey;
                     const bcStyle = (currentBroadcastData.style === 'urgent' || currentBroadcastData.style === 'warning') ? currentBroadcastData.style : 'info';
@@ -1010,10 +1018,12 @@ function applyServerUiConfigPayload(d) {
                         ts: currentBroadcastData.updated_ts ? currentBroadcastData.updated_ts * 1000 : Date.now(),
                         dedupeKey: 'bc_' + bcKey
                     });
+                    if (!willTriggerNativeUrgent && typeof playNotification === 'function') {
+                        playNotification();
+                    }
                 }
                 // Если в админке выбран стиль «Срочно» — отправляем системное уведомление на телефон
-                if (!tvNow && currentBroadcastData.style === 'urgent'
-                    && window.AndroidApp && typeof window.AndroidApp.showUrgentBroadcastNotification === 'function') {
+                if (willTriggerNativeUrgent) {
                     try {
                         const urgDedupe = currentBroadcastData.updated_ts + '|' + currentBroadcastData.message;
                         window.AndroidApp.showUrgentBroadcastNotification(
@@ -1032,27 +1042,41 @@ function applyServerUiConfigPayload(d) {
     }
 }
 
-async function fetchServerUiConfig() {
-    // 1. Локальный сервер /api/ui-config
-    if (isLocalNetworkAvailable()) {
-        try {
-            const r = await fetchWithTimeout('/api/ui-config', {}, 2200);
-            if (r && r.ok) {
-                const d = await r.json();
-                applyServerUiConfigPayload(d);
+let isFetchingServerUiConfig = false;
+let lastYandexUiConfigPollMs = 0;
+
+async function fetchServerUiConfig(forceCloud) {
+    if (isFetchingServerUiConfig) return;
+    isFetchingServerUiConfig = true;
+    try {
+        // 1. Локальный сервер /api/ui-config
+        if (isLocalNetworkAvailable()) {
+            try {
+                const r = await fetchWithTimeout('/api/ui-config', {}, 2200);
+                if (r && r.ok) {
+                    const d = await r.json();
+                    applyServerUiConfigPayload(d);
+                    return;
+                }
+            } catch (e) {}
+        }
+        // 2. Облачный быстрый файл app:/ui_config.json (если вне LAN или сервер недоступен)
+        if (typeof yandexDiskEnabled !== 'undefined' && yandexDiskEnabled && typeof yandexDownloadText === 'function') {
+            const now = Date.now();
+            if (!forceCloud && (now - lastYandexUiConfigPollMs) < 60000) {
                 return;
             }
-        } catch (e) {}
-    }
-    // 2. Облачный быстрый файл app:/ui_config.json (если вне LAN или сервер недоступен)
-    if (typeof yandexDiskEnabled !== 'undefined' && yandexDiskEnabled && typeof yandexDownloadText === 'function') {
-        try {
-            const raw = await yandexDownloadText('app:/ui_config.json');
-            if (raw) {
-                const d = JSON.parse(raw);
-                applyServerUiConfigPayload(d);
-            }
-        } catch (e) {}
+            lastYandexUiConfigPollMs = now;
+            try {
+                const raw = await yandexDownloadText('app:/ui_config.json');
+                if (raw) {
+                    const d = JSON.parse(raw);
+                    applyServerUiConfigPayload(d);
+                }
+            } catch (e) {}
+        }
+    } finally {
+        isFetchingServerUiConfig = false;
     }
 }
 

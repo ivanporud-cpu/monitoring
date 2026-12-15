@@ -248,14 +248,6 @@ async function submitProductIssueReport() {
         }
     }
 
-    // 4. Уведомим родительское окно (если открыто в iframe)
-    if (!sent && window.parent && window.parent !== window) {
-        try {
-            window.parent.postMessage({ type: 'REPORT_PRODUCT_ISSUE', payload: issuePayload }, '*');
-            sent = true;
-        } catch (e) {}
-    }
-
     if (sent) {
         if (statusEl) {
             statusEl.textContent = 'Сообщение отправлено!';
