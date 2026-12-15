@@ -11,10 +11,12 @@
     --bg-auto-scan: #eef7e3;
 
     --text-primary: #2b2927;
+    --text-secondary: #4a4540;
     --text-strong: #232120;
     --text-muted: #66615c;
     --text-on-color: #ffffff;
 
+    --border-color: #dad5ce;
     --border-soft: #eae6e0;
     --border-input: #dad5ce;
     --border-folder-group: #e2ddd6;
@@ -63,10 +65,12 @@ html[data-theme="dark"]{
     --bg-auto-scan: #163a20;
 
     --text-primary: #e6ecf5;
+    --text-secondary: #cbd5e1;
     --text-strong: #d8e1ee;
     --text-muted: #8b98ab;
     --text-on-color: #ffffff;
 
+    --border-color: #2f3a4a;
     --border-soft: #2b3543;
     --border-input: #2f3a4a;
     --border-folder-group: #2f3a4a;

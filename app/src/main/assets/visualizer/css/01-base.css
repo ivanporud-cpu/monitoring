@@ -1198,3 +1198,13 @@ table.bars-table th {
     font-weight: 600;
 }
 
+/* Безопасные зоны iPhone (Dynamic Island / вырез и нижняя полоса) */
+@supports (padding: env(safe-area-inset-top)) {
+    body {
+        padding-top: max(0.625rem, env(safe-area-inset-top));
+        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        padding-left: max(0.625rem, env(safe-area-inset-left));
+        padding-right: max(0.625rem, env(safe-area-inset-right));
+    }
+}
+

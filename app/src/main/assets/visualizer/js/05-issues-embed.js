@@ -101,6 +101,17 @@ function closeIssueReportModal() {
 }
 
 async function uploadIssueToYandexFallback(issuePayload) {
+    if (!window.AndroidVisualizer && location.protocol === 'https:') {
+        const remotePath = `app:/issues/${issuePayload.id}.json`;
+        const resp = await fetch('/yd/upload?path=' + encodeURIComponent(remotePath), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            body: JSON.stringify(issuePayload)
+        });
+        if (!resp.ok) throw new Error('Ошибка отправки: HTTP ' + resp.status);
+        return true;
+    }
+
     let token = currentExternalMeta.yandexToken || '';
     if (!token) {
         try { token = localStorage.getItem('monitoring_yandex_token') || ''; } catch (e) {}

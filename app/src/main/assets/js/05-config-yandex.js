@@ -221,7 +221,10 @@ window.__onAndroidAsyncResult = function(callbackId, success) {
     else entry.reject(new Error(payload || 'Ошибка запроса'));
 };
 
+const IS_WEB_YD_PROXY = !window.AndroidApp && location.protocol === 'https:';
+
 function getEffectiveYandexToken() {
+    if (IS_WEB_YD_PROXY) return 'proxy';
     const t = String(yandexToken || '').trim();
     return t || DEFAULT_YANDEX_TOKEN;
 }
@@ -245,6 +248,16 @@ async function yandexDownloadText(remotePath) {
             });
             window.AndroidApp.yandexDownloadAsync(remotePath, token, cbId);
         });
+    }
+
+    if (IS_WEB_YD_PROXY) {
+        const resp = await fetchWithTimeout(
+            '/yd/download?path=' + encodeURIComponent(remotePath),
+            {},
+            30000
+        );
+        if (!resp.ok) throw new Error('Ошибка сервера HTTP ' + resp.status);
+        return await resp.text();
     }
 
     // Резервный вариант для обычного браузера
@@ -271,6 +284,7 @@ async function yandexDownloadText(remotePath) {
 }
 
 async function yandexEnsureFolderBrowser(folderPath) {
+    if (IS_WEB_YD_PROXY) return;
     const token = getEffectiveYandexToken();
     if (!token) return;
     const encPath = encodeURIComponent(folderPath).replace(/%3A/g, ':').replace(/%2F/g, '/');
@@ -305,6 +319,20 @@ async function yandexUploadText(remotePath, content) {
             });
             window.AndroidApp.yandexUploadAsync(remotePath, content, token, cbId);
         });
+    }
+
+    if (IS_WEB_YD_PROXY) {
+        const resp = await fetchWithTimeout(
+            '/yd/upload?path=' + encodeURIComponent(remotePath),
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: content
+            },
+            25000
+        );
+        if (!resp.ok) throw new Error('Ошибка отправки HTTP ' + resp.status);
+        return true;
     }
 
     const encPath = encodeURIComponent(remotePath).replace(/%3A/g, ':').replace(/%2F/g, '/');

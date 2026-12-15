@@ -1,0 +1,16 @@
+{
+  "name": "МСК-Технологии — Мониторинг",
+  "short_name": "МСК-Тех",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2F2F2",
+  "theme_color": "#E07A22",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -339,6 +339,13 @@ function prepareBroadcastMediaItemNative(it) {
     if (!it.path || !yandexDiskEnabled || !token) {
         return Promise.reject(new Error('media unavailable'));
     }
+    if (!window.AndroidApp && location.protocol === 'https:' && it.path) {
+        return Promise.resolve({
+            type: it.type,
+            url: '/yd/media?path=' + encodeURIComponent(it.path),
+            name: it.name
+        });
+    }
     const encPath = encodeURIComponent(it.path).replace(/%3A/g, ':').replace(/%2F/g, '/');
     return fetchWithTimeout(
         'https://cloud-api.yandex.net/v1/disk/resources/download?path=' + encPath,
