@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const APK_RELEASE_URL = 'https://github.com/ivanporud-cpu/monitoring/releases/latest';
+const GITHUB_LATEST_API = 'https://api.github.com/repos/ivanporud-cpu/monitoring/releases/latest';
 const ALLOWED_FILES = new Set(['index.html', 'frame_visualizer-v7.html']);
 
 function isIphoneRequest(req) {
@@ -33,14 +34,44 @@ function buildBlockedHtml() {
   <div class="card">
     <h1>Эта ссылка работает только на iPhone</h1>
     <p>Для телефонов и планшетов Android установите официальное приложение МСК-Технологии.</p>
-    <a class="btn" href="${APK_RELEASE_URL}">Скачать Android APK</a>
+    <a class="btn" href="/download-apk">Скачать Android APK</a>
     <div class="hint">Если вы открыли ссылку на iPhone, но видите это окно: нажмите <b>аА</b> в адресной строке Safari и выберите «Запросить мобильный веб-сайт».</div>
   </div>
 </body>
 </html>`;
 }
 
-module.exports = (req, res) => {
+async function handleApkDownload(res) {
+  let targetUrl = APK_RELEASE_URL;
+  try {
+    const resp = await fetch(GITHUB_LATEST_API, {
+      headers: {
+        'User-Agent': 'msk-monitoring-ios',
+        'Accept': 'application/vnd.github+json'
+      }
+    });
+    if (resp.ok) {
+      const release = await resp.json();
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const apkAsset = assets.find(a => a && typeof a.name === 'string' && /\.apk$/i.test(a.name) && a.browser_download_url);
+      if (apkAsset) {
+        targetUrl = apkAsset.browser_download_url;
+      }
+    }
+  } catch (e) {}
+
+  res.status(302);
+  res.setHeader('Location', targetUrl);
+  res.setHeader('Cache-Control', 'no-store');
+  res.end();
+}
+
+module.exports = async (req, res) => {
+  if (req.query && req.query.download === 'apk') {
+    await handleApkDownload(res);
+    return;
+  }
+
   if (!isIphoneRequest(req)) {
     res.status(403);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
