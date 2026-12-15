@@ -10,6 +10,49 @@ function isIphoneRequest(req) {
   return /\biPhone\b/i.test(ua) && !/Android|Windows|Linux/i.test(ua);
 }
 
+function buildLandingHtml() {
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>МСК-Технологии — Мониторинг</title>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+      background:#0f1626; color:#e6ecf5; padding:20px; }
+    .card { max-width:420px; width:100%; background:#1a212e; border:1px solid #2b3543;
+      border-radius:18px; padding:28px 22px; text-align:center; box-shadow:0 12px 32px rgba(0,0,0,.35); }
+    .logo { width:72px; height:72px; border-radius:16px; margin:0 auto 14px; display:block; }
+    h1 { margin:0 0 8px; font-size:21px; }
+    p { margin:0 0 20px; font-size:14px; line-height:1.5; color:#94a3b8; }
+    .actions { display:flex; flex-direction:column; gap:12px; }
+    .btn { display:block; width:100%; text-decoration:none; font-weight:700;
+      padding:14px 18px; border-radius:12px; font-size:15px; transition:opacity .15s; }
+    .btn:active { opacity:.85; }
+    .btn-ios { background:#2563eb; color:#fff; }
+    .btn-android { background:#E07A22; color:#fff; }
+    .hint { margin-top:16px; font-size:12px; line-height:1.45; color:#64748b; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="/apple-touch-icon.png" alt="МСК-Технологии">
+    <h1>МСК-Технологии — Мониторинг</h1>
+    <p>Выберите версию для вашего устройства:</p>
+    <div class="actions">
+      <a class="btn btn-ios" href="/app">Открыть в Safari (только iPhone)</a>
+      <a class="btn btn-android" href="/download-apk">Скачать приложение APK (Android)</a>
+    </div>
+    <div class="hint">На iPhone откройте в Safari, затем нажмите <b>Поделиться → На экран «Домой»</b>.</div>
+  </div>
+</body>
+</html>`;
+}
+
 function buildBlockedHtml() {
   return `<!DOCTYPE html>
 <html lang="ru">
@@ -18,23 +61,26 @@ function buildBlockedHtml() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>МСК-Технологии — Только для iPhone</title>
   <style>
+    * { box-sizing: border-box; }
     body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-      background:#0f1626; color:#e6ecf5; padding:20px; box-sizing:border-box; }
+      background:#0f1626; color:#e6ecf5; padding:20px; }
     .card { max-width:420px; width:100%; background:#1a212e; border:1px solid #2b3543;
-      border-radius:16px; padding:26px 22px; text-align:center; }
+      border-radius:18px; padding:26px 22px; text-align:center; }
     h1 { margin:0 0 10px; font-size:20px; }
-    p { margin:0 0 16px; font-size:14px; line-height:1.5; color:#94a3b8; }
+    p { margin:0 0 18px; font-size:14px; line-height:1.5; color:#94a3b8; }
     .btn { display:inline-block; background:#E07A22; color:#fff; text-decoration:none;
       font-weight:700; padding:12px 20px; border-radius:10px; font-size:15px; }
+    .back { display:block; margin-top:14px; font-size:13px; color:#94a3b8; text-decoration:none; }
     .hint { margin-top:16px; font-size:12px; color:#64748b; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>Эта ссылка работает только на iPhone</h1>
+    <h1>Веб-версия работает только на iPhone</h1>
     <p>Для телефонов и планшетов Android установите официальное приложение МСК-Технологии.</p>
-    <a class="btn" href="/download-apk">Скачать Android APK</a>
+    <a class="btn" href="/download-apk">Скачать приложение APK (Android)</a>
+    <a class="back" href="/">← Вернуться к выбору</a>
     <div class="hint">Если вы открыли ссылку на iPhone, но видите это окно: нажмите <b>аА</b> в адресной строке Safari и выберите «Запросить мобильный веб-сайт».</div>
   </div>
 </body>
@@ -69,6 +115,14 @@ async function handleApkDownload(res) {
 module.exports = async (req, res) => {
   if (req.query && req.query.download === 'apk') {
     await handleApkDownload(res);
+    return;
+  }
+
+  if (req.query && req.query.page === 'landing') {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(buildLandingHtml());
     return;
   }
 

@@ -7,7 +7,8 @@
     }
   },
   "routes": [
-    { "src": "^/$", "dest": "/api/ios-page?file=index.html" },
+    { "src": "^/$", "dest": "/api/ios-page?page=landing" },
+    { "src": "^/app$", "dest": "/api/ios-page?file=index.html" },
     { "src": "^/index\\.html$", "dest": "/api/ios-page?file=index.html" },
     { "src": "^/frame_visualizer-v7\\.html$", "dest": "/api/ios-page?file=frame_visualizer-v7.html" },
     { "src": "^/download-apk$", "dest": "/api/ios-page?download=apk" },
