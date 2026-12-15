@@ -2589,15 +2589,12 @@ public class TvNativeScreenController {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 srLp.topMargin = dp(6);
 
-                TextView cIm = NativeModalStyler.createChip(activity, "И: " + fi.imposts,
-                        dark ? Color.parseColor("#2E234A") : Color.parseColor("#EDE9FE"),
-                        dark ? Color.parseColor("#C4B5FD") : Color.parseColor("#6D28D9"));
-                TextView cSa = NativeModalStyler.createChip(activity, "С: " + (fi.sashes / 4),
-                        dark ? Color.parseColor("#1F3A32") : Color.parseColor("#D1FAE5"),
-                        dark ? Color.parseColor("#6EE7B7") : Color.parseColor("#047857"));
-                TextView cFr = NativeModalStyler.createChip(activity, "Р: " + (fi.frames / 4),
-                        dark ? Color.parseColor("#3B2F14") : Color.parseColor("#FEF3C7"),
-                        dark ? Color.parseColor("#FCD34D") : Color.parseColor("#B45309"));
+                int grayChipBg = dark ? Color.parseColor("#273244") : Color.parseColor("#E2E8F0");
+                int grayChipTxt = dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#475569");
+
+                TextView cIm = NativeModalStyler.createChip(activity, "И: " + fi.imposts, grayChipBg, grayChipTxt);
+                TextView cSa = NativeModalStyler.createChip(activity, "С: " + (fi.sashes / 4), grayChipBg, grayChipTxt);
+                TextView cFr = NativeModalStyler.createChip(activity, "Р: " + (fi.frames / 4), grayChipBg, grayChipTxt);
 
                 LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2609,8 +2606,7 @@ public class TvNativeScreenController {
                 if (!fi.orders.isEmpty()) {
                     TextView ordChip = NativeModalStyler.createChip(activity,
                             hitOrder.isEmpty() ? ("Заказов: " + fi.orders.size()) : ("Заказ: " + hitOrder),
-                            dark ? Color.parseColor("#1E3A5F") : Color.parseColor("#DBEAFE"),
-                            dark ? Color.parseColor("#93C5FD") : Color.parseColor("#1D4ED8"));
+                            grayChipBg, grayChipTxt);
                     statsRow.addView(ordChip);
                 }
                 card.addView(statsRow, srLp);
