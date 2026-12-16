@@ -16,6 +16,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify Yandex OAuth secret
+        env:
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN || secrets.YANDEX_TOKEN }}
+        run: |
+          if [ -z "${YANDEX_OAUTH_TOKEN}" ]; then
+            echo "::error::Secret YANDEX_OAUTH_TOKEN is not set! Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -43,6 +52,8 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
+        env:
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN || secrets.YANDEX_TOKEN }}
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK
@@ -53,6 +64,7 @@ jobs:
         with:
           name: Production-Monitoring-APK
           path: Production-Monitoring.apk
+          retention-days: 1
 
   build-windows:
     runs-on: windows-latest
@@ -67,13 +79,33 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Publish single-file Windows EXE
+        shell: pwsh
+        env:
+          YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN || secrets.YANDEX_TOKEN }}
         run: |
+          $raw = if ($env:YANDEX_OAUTH_TOKEN) { $env:YANDEX_OAUTH_TOKEN.Trim() } else { "" }
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            Write-Error "Secret YANDEX_OAUTH_TOKEN is not set! Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          }
+          $plain = [System.Text.Encoding]::UTF8.GetBytes($raw)
+          $mask = New-Object byte[] 32
+          [System.Security.Cryptography.RandomNumberGenerator]::Fill($mask)
+          $enc = New-Object byte[] $plain.Length
+          for ($i = 0; $i -lt $plain.Length; $i++) {
+            $enc[$i] = $plain[$i] -bxor $mask[$i % $mask.Length]
+          }
+          $maskHex = ([System.BitConverter]::ToString($mask) -replace '-', '').ToLowerInvariant()
+          $dataHex = ([System.BitConverter]::ToString($enc) -replace '-', '').ToLowerInvariant()
+
           dotnet publish windows/MskMonitoringDesktop.csproj `
             -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
             -p:DebugType=None -p:DebugSymbols=false `
+            -p:YdMaskHex=$maskHex `
+            -p:YdDataHex=$dataHex `
             -p:Version=1.${{ github.run_number }}.0.0 `
             -p:AssemblyVersion=1.${{ github.run_number }}.0.0 `
             -p:FileVersion=1.${{ github.run_number }}.0.0 `
@@ -84,6 +116,7 @@ jobs:
         with:
           name: Production-Monitoring-Windows
           path: windows/publish/Production-Monitoring-Windows.exe
+          retention-days: 1
 
   release:
     runs-on: ubuntu-latest

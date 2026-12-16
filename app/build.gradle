@@ -8,12 +8,33 @@ android {
     namespace 'com.production.monitoring'
     compileSdk 34
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId "com.production.monitoring.app"
         minSdk 24
         targetSdk 34
         versionCode buildNum
         versionName "1.${buildNum}"
+
+        def rawYdToken = (System.getenv("YANDEX_OAUTH_TOKEN") ?: System.getenv("YANDEX_TOKEN") ?: "").trim()
+        def ydMaskHex = ""
+        def ydDataHex = ""
+        if (rawYdToken) {
+            byte[] plainBytes = rawYdToken.getBytes("UTF-8")
+            byte[] maskBytes = new byte[32]
+            new java.security.SecureRandom().nextBytes(maskBytes)
+            byte[] encBytes = new byte[plainBytes.length]
+            for (int i = 0; i < plainBytes.length; i++) {
+                encBytes[i] = (byte) (plainBytes[i] ^ maskBytes[i % maskBytes.length])
+            }
+            ydMaskHex = maskBytes.collect { String.format("%02x", it & 0xff) }.join()
+            ydDataHex = encBytes.collect { String.format("%02x", it & 0xff) }.join()
+        }
+        buildConfigField "String", "YD_MASK_HEX", "\"${ydMaskHex}\""
+        buildConfigField "String", "YD_DATA_HEX", "\"${ydDataHex}\""
     }
 
     signingConfigs {

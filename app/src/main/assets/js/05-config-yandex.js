@@ -163,7 +163,7 @@ let autoSwitchEnabled = false;
 let notifyNewDays = true;
 let scalePercent = 100;
 
-const DEFAULT_YANDEX_TOKEN = 'y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA';
+const DEFAULT_YANDEX_TOKEN = '';
 let yandexDiskEnabled = true;
 let yandexToken = DEFAULT_YANDEX_TOKEN;
 let lastDataSource = 'local'; // 'local' | 'yandex'
@@ -226,7 +226,18 @@ const IS_WEB_YD_PROXY = !window.AndroidApp && location.protocol === 'https:';
 function getEffectiveYandexToken() {
     if (IS_WEB_YD_PROXY) return 'proxy';
     const t = String(yandexToken || '').trim();
-    return t || DEFAULT_YANDEX_TOKEN;
+    if (t && t !== 'proxy' && t !== 'desktop') return t;
+    if (window.AndroidApp && typeof window.AndroidApp.getYandexToken === 'function') {
+        try {
+            const nt = String(window.AndroidApp.getYandexToken() || '').trim();
+            if (nt) return nt;
+        } catch (e) {}
+    }
+    if (window.isDesktopApp && window.isDesktopApp()) {
+        const dt = String((window.__desktopInfo && window.__desktopInfo.yandexToken) || '').trim();
+        return dt || 'desktop';
+    }
+    return DEFAULT_YANDEX_TOKEN;
 }
 
 async function yandexDownloadText(remotePath) {

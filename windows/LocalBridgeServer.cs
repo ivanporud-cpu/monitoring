@@ -332,7 +332,11 @@ namespace MskMonitoringDesktop
                     if (root.TryGetProperty("yandexToken", out var elYdTok) && elYdTok.ValueKind == JsonValueKind.String)
                     {
                         string tok = (elYdTok.GetString() ?? "").Trim();
-                        _settings.YandexToken = string.IsNullOrEmpty(tok) ? DesktopSettings.DefaultYandexToken : tok;
+                        bool isPlaceholder = string.IsNullOrEmpty(tok)
+                            || tok.Equals("proxy", StringComparison.OrdinalIgnoreCase)
+                            || tok.Equals("desktop", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(tok, DesktopSettings.DefaultYandexToken, StringComparison.Ordinal);
+                        _settings.YandexToken = isPlaceholder ? "" : tok;
                     }
                     if (root.TryGetProperty("authStateJson", out var elAuth) && elAuth.ValueKind == JsonValueKind.String)
                         _settings.AuthStateJson = elAuth.GetString() ?? "";
@@ -377,8 +381,7 @@ namespace MskMonitoringDesktop
             if (lower == "/desktop/yd/download")
             {
                 string remotePath = req.GetQuery("path");
-                string token = req.GetQuery("token");
-                if (string.IsNullOrWhiteSpace(token)) token = _settings.GetEffectiveYandexToken();
+                string token = ResolveBridgeYandexToken(req.GetQuery("token"));
                 bool forceRefresh = req.GetQuery("refresh") == "1";
 
                 try
@@ -396,8 +399,7 @@ namespace MskMonitoringDesktop
             if (lower == "/desktop/yd/upload")
             {
                 string remotePath = req.GetQuery("path");
-                string token = req.GetQuery("token");
-                if (string.IsNullOrWhiteSpace(token)) token = _settings.GetEffectiveYandexToken();
+                string token = ResolveBridgeYandexToken(req.GetQuery("token"));
                 string body = Encoding.UTF8.GetString(req.Body);
                 try
                 {
@@ -416,8 +418,7 @@ namespace MskMonitoringDesktop
                 string name = req.GetQuery("name");
                 string remotePath = req.GetQuery("path");
                 string localUrl = req.GetQuery("url");
-                string token = req.GetQuery("token");
-                if (string.IsNullOrWhiteSpace(token)) token = _settings.GetEffectiveYandexToken();
+                string token = ResolveBridgeYandexToken(req.GetQuery("token"));
 
                 try
                 {
@@ -516,6 +517,18 @@ namespace MskMonitoringDesktop
             }
 
             await WriteTextAsync(ns, 404, "text/plain; charset=utf-8", "Not found", ct).ConfigureAwait(false);
+        }
+
+        private string ResolveBridgeYandexToken(string queryToken)
+        {
+            string s = (queryToken ?? "").Trim();
+            if (string.IsNullOrEmpty(s) ||
+                s.Equals("proxy", StringComparison.OrdinalIgnoreCase) ||
+                s.Equals("desktop", StringComparison.OrdinalIgnoreCase))
+            {
+                return _settings.GetEffectiveYandexToken();
+            }
+            return s;
         }
 
         private async Task HandleLanApiProxyAsync(SimpleHttpRequest req, NetworkStream ns, CancellationToken ct)

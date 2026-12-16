@@ -275,7 +275,8 @@ function showSettingsModal() {
     if (ydEnCb) ydEnCb.checked = yandexDiskEnabled;
     const ydTokInp = document.getElementById('yandexTokenInput');
     if (ydTokInp) {
-        ydTokInp.value = yandexToken || DEFAULT_YANDEX_TOKEN;
+        const effTok = (typeof getEffectiveYandexToken === 'function') ? getEffectiveYandexToken() : (yandexToken || '');
+        ydTokInp.value = (effTok === 'proxy' || effTok === 'desktop') ? '' : effTok;
         ydTokInp.type = 'password';
     }
     const toggleYdBtn = document.getElementById('toggleYandexTokenBtn');
@@ -674,14 +675,16 @@ function loadAllSettings() {
     } else if (window.AndroidApp && typeof window.AndroidApp.isYandexEnabled === 'function') {
         try { yandexDiskEnabled = !!window.AndroidApp.isYandexEnabled(); } catch (e) {}
     }
-    const ydTokSaved = localStorage.getItem(STORAGE_KEYS.YANDEX_TOKEN);
-    if (ydTokSaved && ydTokSaved.trim()) {
-        yandexToken = ydTokSaved.trim();
+    const ydTokSaved = String(localStorage.getItem(STORAGE_KEYS.YANDEX_TOKEN) || '').trim();
+    if (ydTokSaved && ydTokSaved !== 'proxy' && ydTokSaved !== 'desktop') {
+        yandexToken = ydTokSaved;
     } else if (window.AndroidApp && typeof window.AndroidApp.getYandexToken === 'function') {
         try {
             const t = window.AndroidApp.getYandexToken();
             if (t && t.trim()) yandexToken = t.trim();
         } catch (e) {}
+    } else if (window.isDesktopApp && window.isDesktopApp() && window.__desktopInfo && window.__desktopInfo.yandexToken) {
+        yandexToken = String(window.__desktopInfo.yandexToken).trim();
     }
     if (!yandexToken) yandexToken = DEFAULT_YANDEX_TOKEN;
 }

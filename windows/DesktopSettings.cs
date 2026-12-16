@@ -16,7 +16,7 @@ namespace MskMonitoringDesktop
             PropertyNameCaseInsensitive = true
         };
 
-        public const string DefaultYandexToken = "y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA";
+        public static readonly string DefaultYandexToken = DecodeDefaultToken();
         public const string DefaultServerUrl = "http://192.168.57.107:5000/";
 
         public static string AppDataDir
@@ -73,7 +73,7 @@ namespace MskMonitoringDesktop
         public bool YandexEnabled { get; set; } = true;
 
         [JsonPropertyName("yandexToken")]
-        public string YandexToken { get; set; } = DefaultYandexToken;
+        public string YandexToken { get; set; } = "";
 
         [JsonPropertyName("clientId")]
         public string ClientId { get; set; } = "";
@@ -84,9 +84,60 @@ namespace MskMonitoringDesktop
         [JsonPropertyName("trayHintShown")]
         public bool TrayHintShown { get; set; } = false;
 
+        private static bool IsPlaceholderToken(string tok)
+        {
+            if (string.IsNullOrWhiteSpace(tok)) return true;
+            string s = tok.Trim();
+            return s.Equals("proxy", StringComparison.OrdinalIgnoreCase) || s.Equals("desktop", StringComparison.OrdinalIgnoreCase);
+        }
+
         public string GetEffectiveYandexToken()
         {
-            return string.IsNullOrWhiteSpace(YandexToken) ? DefaultYandexToken : YandexToken.Trim();
+            return IsPlaceholderToken(YandexToken) ? DefaultYandexToken : YandexToken.Trim();
+        }
+
+        private static string DecodeDefaultToken()
+        {
+            try
+            {
+                byte[] mask = DecodeHex(DesktopTokenVault.MaskHex);
+                byte[] data = DecodeHex(DesktopTokenVault.DataHex);
+                if (mask.Length == 0 || data.Length == 0) return "";
+                byte[] plain = new byte[data.Length];
+                for (int i = 0; i < data.Length; i++)
+                {
+                    plain[i] = (byte)(data[i] ^ mask[i % mask.Length]);
+                }
+                return Encoding.UTF8.GetString(plain);
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private static byte[] DecodeHex(string hex)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return Array.Empty<byte>();
+            string s = hex.Trim();
+            if ((s.Length & 1) != 0) return Array.Empty<byte>();
+            byte[] outBytes = new byte[s.Length / 2];
+            for (int i = 0; i < s.Length; i += 2)
+            {
+                int hi = HexVal(s[i]);
+                int lo = HexVal(s[i + 1]);
+                if (hi < 0 || lo < 0) return Array.Empty<byte>();
+                outBytes[i / 2] = (byte)((hi << 4) | lo);
+            }
+            return outBytes;
+        }
+
+        private static int HexVal(char c)
+        {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
         }
 
         public static DesktopSettings Load()
@@ -108,9 +159,10 @@ namespace MskMonitoringDesktop
                     settings.ServerUrl = DefaultServerUrl;
                     dirty = true;
                 }
-                if (string.IsNullOrWhiteSpace(settings.YandexToken))
+                if (!string.IsNullOrEmpty(settings.YandexToken) &&
+                    (IsPlaceholderToken(settings.YandexToken) || string.Equals(settings.YandexToken.Trim(), DefaultYandexToken, StringComparison.Ordinal)))
                 {
-                    settings.YandexToken = DefaultYandexToken;
+                    settings.YandexToken = "";
                     dirty = true;
                 }
                 if (!IsValidClientId(settings.ClientId))

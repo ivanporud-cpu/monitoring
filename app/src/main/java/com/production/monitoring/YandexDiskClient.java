@@ -20,11 +20,40 @@ import java.util.zip.GZIPInputStream;
  */
 public final class YandexDiskClient {
 
-    public static final String DEFAULT_YANDEX_TOKEN =
-            "y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA";
+    public static final String DEFAULT_YANDEX_TOKEN = decodeDefaultToken();
     public static final String YANDEX_API_BASE = "https://cloud-api.yandex.net/v1/disk/resources";
 
     private YandexDiskClient() {
+    }
+
+    private static String decodeDefaultToken() {
+        try {
+            byte[] mask = decodeHex(BuildConfig.YD_MASK_HEX);
+            byte[] data = decodeHex(BuildConfig.YD_DATA_HEX);
+            if (mask.length == 0 || data.length == 0) return "";
+            byte[] out = new byte[data.length];
+            for (int i = 0; i < data.length; i++) {
+                out[i] = (byte) (data[i] ^ mask[i % mask.length]);
+            }
+            return new String(out, StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static byte[] decodeHex(String hex) {
+        if (hex == null) return new byte[0];
+        String s = hex.trim();
+        int len = s.length();
+        if (len == 0 || (len & 1) != 0) return new byte[0];
+        byte[] out = new byte[len / 2];
+        for (int i = 0; i < len; i += 2) {
+            int hi = Character.digit(s.charAt(i), 16);
+            int lo = Character.digit(s.charAt(i + 1), 16);
+            if (hi < 0 || lo < 0) return new byte[0];
+            out[i / 2] = (byte) ((hi << 4) | lo);
+        }
+        return out;
     }
 
     public static String encodeYandexPath(String remotePath) throws IOException {

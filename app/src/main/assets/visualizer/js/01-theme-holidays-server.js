@@ -10,7 +10,7 @@ let rootServerPath = '';
 
 const APP_THEME_STORAGE_KEY = 'monitoring_theme';
 const APP_HOLIDAY_STORAGE_KEY = 'monitoring_holiday_theme';
-const DEFAULT_YANDEX_TOKEN_VIS = 'y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA';
+const DEFAULT_YANDEX_TOKEN_VIS = '';
 let currentExternalMeta = {
     lineName: '',
     shiftDate: '',

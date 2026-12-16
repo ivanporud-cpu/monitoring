@@ -28,4 +28,26 @@
     <EmbeddedResource Include="..\app\src\main\assets\**\*" LogicalName="assets/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <Target Name="GenerateTokenVault" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_TokenVaultFile>$(IntermediateOutputPath)DesktopTokenVault.g.cs</_TokenVaultFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <ItemGroup>
+      <_TokenVaultLines Include="namespace MskMonitoringDesktop" />
+      <_TokenVaultLines Include="{" />
+      <_TokenVaultLines Include="    internal static class DesktopTokenVault" />
+      <_TokenVaultLines Include="    {" />
+      <_TokenVaultLines Include="        internal const string MaskHex = &quot;$(YdMaskHex)&quot;%3B" />
+      <_TokenVaultLines Include="        internal const string DataHex = &quot;$(YdDataHex)&quot;%3B" />
+      <_TokenVaultLines Include="    }" />
+      <_TokenVaultLines Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TokenVaultFile)" Lines="@(_TokenVaultLines)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_TokenVaultFile)" />
+      <FileWrites Include="$(_TokenVaultFile)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
