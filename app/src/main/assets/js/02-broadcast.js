@@ -19,14 +19,29 @@ function normalizeClientDailyTimes(raw) {
     return out.length ? out.slice(0, 24).join(', ') : '11:00';
 }
 
-function normalizeClientTargetSchedule(raw, fallbackEnabled, isTvTarget) {
+function isPcBroadcastTarget() {
+    if (typeof isTvMode === 'function' && isTvMode()) return false;
+    if (typeof window.isDesktopApp === 'function' && window.isDesktopApp()) return true;
+    if (window.AndroidApp) return false;
+    const ua = String(navigator.userAgent || '');
+    if (/\b(Android|iPhone|iPad|iPod|Mobile)\b/i.test(ua)) return false;
+    return true;
+}
+
+function getBroadcastTargetConfig(bc) {
+    if (typeof isTvMode === 'function' && isTvMode()) return bc.tv;
+    if (isPcBroadcastTarget()) return bc.pc || bc.phone;
+    return bc.phone;
+}
+
+function normalizeClientTargetSchedule(raw, fallbackEnabled, isTvTarget, isPcTarget) {
     const d = (raw && typeof raw === 'object') ? raw : {};
     const mode = ['always', 'interval', 'daily'].includes(String(d.mode || '').toLowerCase())
         ? String(d.mode).toLowerCase() : 'always';
     const interval_min = Math.max(1, Math.min(1440, Number(d.interval_min) || 60));
     const duration_min = Math.max(1, Math.min(1440, Number(d.duration_min) || (mode === 'daily' ? 10 : 1)));
     const daily_times = normalizeClientDailyTimes(d.daily_times || '11:00');
-    const defFs = isTvTarget ? 28 : 15;
+    const defFs = isTvTarget ? 28 : (isPcTarget ? 16 : 15);
     const font_size = Math.max(10, Math.min(96, Math.round(Number(d.font_size) || defFs)));
     const out = {
         enabled: (typeof d.enabled === 'boolean') ? d.enabled : !!fallbackEnabled,
@@ -110,10 +125,13 @@ function normalizeBroadcastBannerClient(raw) {
     const b = (raw && typeof raw === 'object') ? raw : {};
     const slide_duration = Math.max(2, Math.min(120, Number(b.slide_duration || b.media_duration) || 8));
     const legacyEn = !!b.enabled;
-    const phone = normalizeClientTargetSchedule(b.phone, legacyEn, false);
-    const tv = normalizeClientTargetSchedule(b.tv, legacyEn, true);
+    const phone = normalizeClientTargetSchedule(b.phone, legacyEn, false, false);
+    const pc = (b.pc && typeof b.pc === 'object')
+        ? normalizeClientTargetSchedule(b.pc, legacyEn, false, true)
+        : normalizeClientTargetSchedule(phone, phone.enabled, false, true);
+    const tv = normalizeClientTargetSchedule(b.tv, legacyEn, true, false);
     return {
-        enabled: !!(phone.enabled || tv.enabled),
+        enabled: !!(phone.enabled || pc.enabled || tv.enabled),
         message: String(b.message || '').trim(),
         style: ['info', 'warning', 'urgent'].includes(String(b.style || '').toLowerCase()) ? String(b.style).toLowerCase() : 'info',
         slide_duration,
@@ -122,6 +140,7 @@ function normalizeBroadcastBannerClient(raw) {
         media: normalizeBroadcastMedia(b),
         all_media_names: extractAllBroadcastMediaNames(b),
         phone,
+        pc,
         tv
     };
 }
@@ -1048,7 +1067,7 @@ function renderBroadcastBanner() {
     const msg = bc.message;
     const media = bc.media;
     const tvNow = (typeof isTvMode === 'function') && isTvMode();
-    const targetCfg = tvNow ? bc.tv : bc.phone;
+    const targetCfg = getBroadcastTargetConfig(bc);
     const nowMs = Date.now();
     const win = evaluateBroadcastScheduleWindow(targetCfg, bc.updated_ts, nowMs);
 
@@ -1148,7 +1167,7 @@ function renderBroadcastBanner() {
         const bodyEl = inlineEl.querySelector('.broadcast-banner-body');
         if (textEl) {
             textEl.textContent = msg;
-            textEl.style.fontSize = (targetCfg.font_size || (tvNow ? 28 : 15)) + 'px';
+            textEl.style.fontSize = (targetCfg.font_size || (tvNow ? 28 : (isPcBroadcastTarget() ? 16 : 15))) + 'px';
         }
         if (metaEl) {
             metaEl.textContent = '';
@@ -1247,7 +1266,7 @@ function applyServerUiConfigPayload(d) {
 
             // Если пришло новое активное оповещение для данного устройства — сохраняем в центр уведомлений
             const tvNow = (typeof isTvMode === 'function') && isTvMode();
-            const tCfg = tvNow ? currentBroadcastData.tv : currentBroadcastData.phone;
+            const tCfg = getBroadcastTargetConfig(currentBroadcastData);
             if (tCfg.enabled && (currentBroadcastData.message || currentBroadcastData.media.length)) {
                 const bcKey = currentBroadcastData.message + '|' + currentBroadcastData.updated_ts;
                 const willTriggerNativeUrgent = !tvNow && currentBroadcastData.style === 'urgent'
