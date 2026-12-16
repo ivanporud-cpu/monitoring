@@ -711,3 +711,68 @@ function initializeApp() {
     }
 }
 
+// Всплывающая подсказка для iPhone: добавить веб-версию на экран «Домой» (фуллскрин)
+(function initIosAddToHomeHint() {
+    const ua = navigator.userAgent || '';
+    const isIphone = /\biPhone\b/i.test(ua);
+    const isStandalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
+    // Не показываем, если это не iPhone или уже открыто в фуллскрине с иконки
+    if (!isIphone || isStandalone) return;
+
+    // Если пользователь закрыл подсказку — не показываем снова 3 дня
+    const STORAGE_KEY = 'msk_ios_a2hs_closed_at';
+    try {
+        const lastClosed = Number(localStorage.getItem(STORAGE_KEY) || 0);
+        if (Date.now() - lastClosed < 3 * 24 * 60 * 60 * 1000) return;
+    } catch (e) {}
+
+    // Проверяем, открыта ли ссылка именно в Safari (а не в Telegram/WhatsApp/Chrome и т.п.)
+    const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|Telegram|WhatsApp/i.test(ua);
+
+    function showIosA2hsModal() {
+        if (document.getElementById('iosA2hsOverlay') || !document.body) return;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'iosA2hsOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,22,38,.72);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+
+        const stepsHtml = isSafari
+            ? '1. Нажмите кнопку <b>Поделиться</b> (квадрат со стрелкой вверх) внизу экрана.<br>2. Выберите <b>На экран «Домой»</b> и нажмите <b>Добавить</b>.'
+            : 'Откройте эту ссылку в <b>Safari</b>, затем нажмите <b>Поделиться → На экран «Домой»</b>.';
+
+        overlay.innerHTML =
+            '<div style="max-width:400px;width:100%;background:#1a212e;color:#e6ecf5;border:1px solid #2b3543;border-radius:18px;padding:18px;box-shadow:0 12px 32px rgba(0,0,0,.45);box-sizing:border-box;">' +
+                '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">' +
+                    '<img src="/apple-touch-icon.png" alt="МСК-Технологии" style="width:46px;height:46px;border-radius:11px;flex-shrink:0;">' +
+                    '<div>' +
+                        '<div style="font-weight:700;font-size:16px;">Открыть на весь экран</div>' +
+                        '<div style="font-size:13px;color:#94a3b8;margin-top:2px;">Добавьте МСК-Тех на экран «Домой»</div>' +
+                    '</div>' +
+                '</div>' +
+                '<div style="background:#0f1626;border:1px solid #2b3543;border-radius:12px;padding:12px;font-size:13px;line-height:1.5;color:#cbd5e1;margin-bottom:14px;">' +
+                    stepsHtml +
+                '</div>' +
+                '<button id="iosA2hsCloseBtn" type="button" style="width:100%;padding:12px;border-radius:12px;border:none;background:#E07A22;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">Понятно</button>' +
+            '</div>';
+
+        document.body.appendChild(overlay);
+
+        const closeBtn = document.getElementById('iosA2hsCloseBtn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function() {
+                try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch (e) {}
+                overlay.remove();
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(showIosA2hsModal, 1200);
+        }, { once: true });
+    } else {
+        setTimeout(showIosA2hsModal, 1200);
+    }
+})();
