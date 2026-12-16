@@ -459,3 +459,14 @@ html.tv-mode.tv-broadcast-active #mainContainer > *:not(#tvBroadcastOverlay) {
         padding-right: max(0.625rem, env(safe-area-inset-right));
     }
 }
+
+/* Защита от конфликта системного отскока iOS с pull-to-refresh и отступы в модалках */
+html, body {
+    overscroll-behavior-y: contain;
+}
+@supports (padding: env(safe-area-inset-bottom)) {
+    .modal-body,
+    .settings-body {
+        padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+}

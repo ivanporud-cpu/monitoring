@@ -5,6 +5,8 @@ function applyTheme(theme) {
     if (theme !== 'dark' && theme !== 'light') theme = 'light';
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(LS_THEME_KEY, theme);
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) themeColorMeta.setAttribute('content', theme === 'dark' ? '#0f1626' : '#F2F2F2');
     if (window.AndroidApp && typeof window.AndroidApp.syncTheme === 'function') {
         try { window.AndroidApp.syncTheme(theme); } catch (e) {}
     }

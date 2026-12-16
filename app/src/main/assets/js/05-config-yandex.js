@@ -454,15 +454,27 @@ function getClientMeta(incrementVisit = false) {
     return meta;
 }
 
+function isIosPwaStandalone() {
+    if (window.AndroidApp) return false;
+    const ua = navigator.userAgent || '';
+    const isIphone = /\biPhone\b/i.test(ua);
+    if (!isIphone) return false;
+    return window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+}
+
 function getAppVersionString() {
     if (window.AndroidApp && typeof window.AndroidApp.getAppVersion === 'function') {
         try { return String(window.AndroidApp.getAppVersion() || 'Android APK'); } catch (e) {}
     }
+    if (isIosPwaStandalone()) return 'iOS PWA';
     return 'web';
 }
 
 function getClientPlatformString() {
     if (window.AndroidApp) return 'android_apk';
+    if (isIosPwaStandalone()) return 'ios_pwa';
+    if (/\biPhone\b/i.test(navigator.userAgent || '')) return 'ios_web';
     return isMobileVersion() ? 'mobile_web' : 'desktop_web';
 }
 
