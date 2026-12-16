@@ -68,15 +68,21 @@
     overflow: hidden;
     background: #000;
     text-align: center;
+    /* Изолирует композитный слой на iOS, чтобы border-radius + overflow:hidden не превращали видео в чёрный квадрат */
+    isolation: isolate;
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
 }
 .broadcast-banner-media.has-media {
     display: block;
+    min-height: 110px;
 }
 .broadcast-banner-media img,
 .broadcast-banner-media video {
     display: block;
     width: 100%;
     height: auto;
+    min-height: 110px;
     max-height: var(--bc-media-max-h, 68vh);
     object-fit: contain;
     margin: 0 auto;
@@ -102,6 +108,14 @@
     color: #94a3b8;
     font-size: 0.85rem;
     text-align: center;
+}
+.broadcast-error-msg {
+    padding: 24px 14px;
+    color: #f87171;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
 }
 
 /* ==================== ПОЛНОЭКРАННОЕ ОПОВЕЩЕНИЕ НА ТВ ==================== */

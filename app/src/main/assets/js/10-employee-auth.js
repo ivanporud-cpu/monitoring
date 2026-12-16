@@ -289,6 +289,9 @@ function hideEmployeeAuthOverlay() {
     if (typeof tvSyncFocusAfterUiChange === 'function') {
         tvSyncFocusAfterUiChange();
     }
+    if (typeof resumeBroadcastVideoIfNeeded === 'function') {
+        setTimeout(resumeBroadcastVideoIfNeeded, 80);
+    }
 }
 
 function applyEmployeeAuthResult(res, fromServer = true) {

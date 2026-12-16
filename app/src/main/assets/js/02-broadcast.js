@@ -305,6 +305,82 @@ function saveBroadcastSavedPosition(plKey, slideIdx, videoTime) {
     } catch (e) {}
 }
 
+function isBroadcastIosDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || '')
+        || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+}
+
+function guessBroadcastVideoMime(nameOrUrl, headerType) {
+    const h = String(headerType || '').split(';')[0].trim().toLowerCase();
+    if (h.startsWith('video/')) return h;
+    const s = String(nameOrUrl || '').toLowerCase();
+    if (/\.webm(\?|#|$)/.test(s)) return 'video/webm';
+    if (/\.mov(\?|#|$)/.test(s)) return 'video/quicktime';
+    if (/\.m4v(\?|#|$)/.test(s)) return 'video/mp4';
+    if (/\.og[gv](\?|#|$)/.test(s)) return 'video/ogg';
+    return 'video/mp4';
+}
+
+function getRawYandexOAuthTokenForMedia() {
+    const t1 = (typeof yandexToken !== 'undefined' && yandexToken && yandexToken !== 'proxy')
+        ? String(yandexToken).trim() : '';
+    if (t1) return t1;
+    const t2 = (typeof DEFAULT_YANDEX_TOKEN !== 'undefined' && DEFAULT_YANDEX_TOKEN)
+        ? String(DEFAULT_YANDEX_TOKEN).trim() : '';
+    return t2;
+}
+
+async function fetchVideoAsBlobUrl(url, fileName) {
+    const isRel = /^\/(?!\/)/.test(String(url || ''));
+    const opts = isRel ? { credentials: 'same-origin' } : {};
+    const resp = await fetchWithTimeout(url, opts, 35000);
+    if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'err'));
+    const cl = Number(resp.headers.get('Content-Length') || 0);
+    if (cl > 90 * 1024 * 1024) throw new Error('too large for blob');
+    const buf = await resp.arrayBuffer();
+    if (!buf || !buf.byteLength) throw new Error('empty video');
+    const mime = guessBroadcastVideoMime(fileName || url, resp.headers.get('Content-Type'));
+    return URL.createObjectURL(new Blob([buf], { type: mime }));
+}
+
+async function resolveDirectYandexHrefForVideo(remotePath) {
+    const rawTok = getRawYandexOAuthTokenForMedia();
+    if (!remotePath || !rawTok) throw new Error('no token');
+    const encPath = encodeURIComponent(remotePath).replace(/%3A/g, ':').replace(/%2F/g, '/');
+    const r = await fetchWithTimeout(
+        'https://cloud-api.yandex.net/v1/disk/resources/download?path=' + encPath,
+        { headers: { 'Authorization': 'OAuth ' + rawTok, 'Accept': 'application/json' } },
+        15000
+    );
+    if (!r || !r.ok) throw new Error('YD HTTP ' + (r ? r.status : 'err'));
+    const m = await r.json();
+    if (!m || !m.href) throw new Error('no href');
+    return m.href;
+}
+
+function resumeBroadcastVideoIfNeeded() {
+    const v = broadcastActiveVideoEl;
+    if (!v || !v.isConnected) return;
+    try {
+        if (v.readyState === 0) v.load();
+        if (v.paused) {
+            const pr = v.play();
+            if (pr && typeof pr.catch === 'function') {
+                pr.catch(() => {
+                    v.muted = true;
+                    v.setAttribute('muted', '');
+                    const pr2 = v.play();
+                    if (pr2 && typeof pr2.catch === 'function') {
+                        pr2.catch(() => {
+                            if (isBroadcastIosDevice()) v.controls = true;
+                        });
+                    }
+                });
+            }
+        }
+    } catch (e) {}
+}
+
 function prepareBroadcastMediaItemNative(it) {
     const token = getEffectiveYandexToken();
     if (window.AndroidApp && typeof window.AndroidApp.prepareBannerMediaAsync === 'function') {
@@ -333,13 +409,25 @@ function prepareBroadcastMediaItemNative(it) {
             );
         });
     }
+    const isWebProxy = (typeof IS_WEB_YD_PROXY !== 'undefined')
+        ? IS_WEB_YD_PROXY
+        : (!window.AndroidApp && location.protocol === 'https:');
+
+    // На HTTPS (iPhone / веб-прокси) при наличии path игнорируем локальные /api/... и http://... в it.url
+    if (isWebProxy && it.path && yandexDiskEnabled && token && !/^https:\/\//i.test(it.url || '')) {
+        return Promise.resolve({
+            type: it.type,
+            url: '/yd/media?path=' + encodeURIComponent(it.path),
+            name: it.name
+        });
+    }
     if (it.url) {
         return Promise.resolve({ type: it.type, url: it.url, name: it.name });
     }
     if (!it.path || !yandexDiskEnabled || !token) {
         return Promise.reject(new Error('media unavailable'));
     }
-    if (!window.AndroidApp && location.protocol === 'https:' && it.path) {
+    if (isWebProxy && it.path) {
         return Promise.resolve({
             type: it.type,
             url: '/yd/media?path=' + encodeURIComponent(it.path),
@@ -367,6 +455,8 @@ async function buildPreparedBroadcastSlides(items) {
                     slides.push({
                         type: 'image',
                         src: prep.pages[p],
+                        path: it.path || '',
+                        origUrl: it.url || '',
                         duration: it.duration || 8,
                         label: '',
                         name: it.name
@@ -376,6 +466,8 @@ async function buildPreparedBroadcastSlides(items) {
                 slides.push({
                     type: prep.type || it.type || 'image',
                     src: prep.url,
+                    path: it.path || '',
+                    origUrl: it.url || '',
                     duration: it.duration || 8,
                     label: '',
                     name: it.name
@@ -390,6 +482,10 @@ function releaseVideoElementCleanly(v) {
     if (!v) return;
     try {
         v.pause();
+        if (v._bcBlobUrl) {
+            try { URL.revokeObjectURL(v._bcBlobUrl); } catch (e) {}
+            v._bcBlobUrl = '';
+        }
         v.removeAttribute('src');
         if (v.firstChild) {
             while (v.firstChild) v.removeChild(v.firstChild);
@@ -474,7 +570,7 @@ function transitionBroadcastSlideElement(box, nextEl, myGen, onShown) {
         nextEl.style.inset = '';
         nextEl.style.pointerEvents = '';
         nextEl.style.transition = 'opacity 0.44s ease-in-out';
-        nextEl.style.opacity = '0';
+        nextEl.style.opacity = '0.01';
         if (nextEl.parentNode !== box) {
             box.appendChild(nextEl);
         }
@@ -552,50 +648,183 @@ function showCurrentBroadcastSlide(myGen) {
 
     if (slide.type === 'video') {
         const isTvNow = (typeof isTvMode === 'function') && isTvMode();
+        const isIOS = isBroadcastIosDevice();
         const v = document.createElement('video');
-        // Пока видео скрыто буферизуется, держим звук выключенным; при проявлении включаем звук на ТВ
+
+        // Обязательные JS-свойства и HTML-атрибуты для iOS Safari / WebKit
         v.muted = true;
-        v.defaultMuted = !isTvNow;
+        v.defaultMuted = true;
         v.autoplay = true;
         v.playsInline = true;
-        v.setAttribute('playsinline', '');
-        v.setAttribute('webkit-playsinline', '');
         v.preload = 'auto';
         v.loop = total === 1;
+        v.setAttribute('muted', '');
+        v.setAttribute('autoplay', '');
+        v.setAttribute('playsinline', '');
+        v.setAttribute('webkit-playsinline', '');
+        if (total === 1) v.setAttribute('loop', '');
         v.classList.add('bc-slide-el');
 
+        // opacity: 0.01 вместо 0, чтобы WebKit на iOS не блокировал декодирование и автоплей
         v.style.position = 'absolute';
         v.style.inset = '0';
-        v.style.opacity = '0';
+        v.style.opacity = '0.01';
         v.style.pointerEvents = 'none';
 
         let committed = false;
+        let hasStartedPlaying = false;
+        let stallTimer = null;
+        let commitFallbackTimer = null;
+        let loadStage = 0; // 0 = основной src, 1 = Blob через fetch (обход 206/Content-Type), 2 = прямой href ЯД, 3 = ошибка
+        let fallbackInProgress = false;
+
+        const clearTimers = () => {
+            if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+            if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
+        };
+
+        const trySafePlay = () => {
+            try {
+                const prPlay = v.play();
+                if (prPlay && typeof prPlay.catch === 'function') {
+                    prPlay.catch(() => {
+                        v.muted = true;
+                        v.setAttribute('muted', '');
+                        const prMuted = v.play();
+                        if (prMuted && typeof prMuted.catch === 'function') {
+                            prMuted.catch(() => {
+                                // Если iOS заблокировал автоплей (например, режим энергосбережения) — показываем элементы управления
+                                if (isIOS) v.controls = true;
+                            });
+                        }
+                    });
+                }
+            } catch (e) {}
+        };
+
         const commitVideo = () => {
             if (committed || myGen !== broadcastSessionGen) return;
             committed = true;
             if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
             transitionBroadcastSlideElement(box, v, myGen, () => {
                 v.muted = !isTvNow;
+                if (!isTvNow) v.setAttribute('muted', '');
                 broadcastActiveVideoEl = v;
-                if (v.paused) {
-                    const prShow = v.play();
-                    if (prShow && typeof prShow.catch === 'function') {
-                        prShow.catch(() => {
-                            v.muted = true;
-                            try { v.play(); } catch (eShow) {}
-                        });
-                    }
-                }
+                if (v.paused) trySafePlay();
                 releaseMinHeight();
             });
         };
 
-        let hasStartedPlaying = false;
-        let stallTimer = null;
-        let commitFallbackTimer = null;
-        const clearTimers = () => {
-            if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
-            if (commitFallbackTimer) { clearTimeout(commitFallbackTimer); commitFallbackTimer = null; }
+        let applyVideoSource = null;
+
+        const handleVideoLoadError = async () => {
+            if (myGen !== broadcastSessionGen || hasStartedPlaying || fallbackInProgress) return;
+            clearTimers();
+            fallbackInProgress = true;
+
+            try {
+                // Попытка 1: загрузка через fetch -> Blob (video/mp4) — обходит отсутствие HTTP 206 и неверный Content-Type на /yd/media
+                if (loadStage < 1 && slide.src && !String(slide.src).startsWith('blob:')) {
+                    loadStage = 1;
+                    try {
+                        const blobUrl = await fetchVideoAsBlobUrl(slide.src, slide.name);
+                        if (myGen !== broadcastSessionGen) {
+                            try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+                            return;
+                        }
+                        if (v._bcBlobUrl) {
+                            try { URL.revokeObjectURL(v._bcBlobUrl); } catch (e) {}
+                        }
+                        v._bcBlobUrl = blobUrl;
+                        fallbackInProgress = false;
+                        applyVideoSource(blobUrl, false);
+                        return;
+                    } catch (eBlob) {}
+                }
+
+                // Попытка 2: прямая ссылка с Яндекс Диска (downloader.disk.yandex.ru нативно поддерживает Range / 206 для iOS)
+                if (loadStage < 2 && slide.path) {
+                    loadStage = 2;
+                    try {
+                        const directHref = await resolveDirectYandexHrefForVideo(slide.path);
+                        if (myGen !== broadcastSessionGen) return;
+                        const directFinal = (isIOS && resumeSec <= 1 && directHref.indexOf('#') < 0)
+                            ? (directHref + '#t=0.001')
+                            : directHref;
+                        fallbackInProgress = false;
+                        applyVideoSource(directFinal, true);
+                        return;
+                    } catch (eDirect) {}
+                }
+
+                // Все попытки исчерпаны — убираем вечное «Загрузка медиа...»
+                loadStage = 3;
+                fallbackInProgress = false;
+                if (myGen !== broadcastSessionGen) return;
+                if (total > 1) {
+                    broadcastMediaTimer = setTimeout(stepNext, 1200);
+                } else {
+                    clearBroadcastBoxExcept(box, null);
+                    const errDiv = document.createElement('div');
+                    errDiv.className = 'broadcast-error-msg';
+                    errDiv.textContent = 'Не удалось загрузить видео • Нажмите, чтобы повторить';
+                    errDiv.addEventListener('click', (ev) => {
+                        if (ev && ev.stopPropagation) ev.stopPropagation();
+                        box.innerHTML = '<div class="broadcast-loading-msg">Загрузка медиа...</div>';
+                        showCurrentBroadcastSlide(myGen);
+                    });
+                    box.appendChild(errDiv);
+                    releaseMinHeight();
+                }
+            } finally {
+                if (loadStage >= 3) fallbackInProgress = false;
+            }
+        };
+
+        const scheduleWatchdogs = () => {
+            clearTimers();
+            commitFallbackTimer = setTimeout(() => {
+                if (myGen !== broadcastSessionGen || committed) return;
+                if (!isIOS || v.readyState >= 1) {
+                    commitVideo();
+                }
+            }, isIOS ? 2200 : 1200);
+
+            stallTimer = setTimeout(() => {
+                if (myGen !== broadcastSessionGen || hasStartedPlaying) return;
+                if (document.body && document.body.classList.contains('emp-auth-locked')) return;
+                if (v.readyState >= 2) {
+                    commitVideo();
+                    trySafePlay();
+                    return;
+                }
+                if (loadStage < 2 && (v.readyState === 0 || v.networkState !== 2)) {
+                    handleVideoLoadError();
+                } else if (!isIOS && v.networkState !== 2) {
+                    try { v.load(); } catch (e) {}
+                    trySafePlay();
+                }
+            }, isIOS ? 4500 : 3500);
+        };
+
+        applyVideoSource = (url, useSourceTag) => {
+            try {
+                v.pause();
+                v.removeAttribute('src');
+                while (v.firstChild) v.removeChild(v.firstChild);
+            } catch (e) {}
+            if (useSourceTag) {
+                const sourceEl = document.createElement('source');
+                sourceEl.src = url;
+                sourceEl.type = guessBroadcastVideoMime(slide.name || url);
+                sourceEl.addEventListener('error', handleVideoLoadError);
+                v.appendChild(sourceEl);
+            } else {
+                v.src = url;
+            }
+            scheduleWatchdogs();
+            try { v.load(); } catch (e) {}
+            trySafePlay();
         };
 
         v.addEventListener('loadedmetadata', () => {
@@ -603,14 +832,19 @@ function showCurrentBroadcastSlide(myGen) {
                 try { v.currentTime = resumeSec; } catch (e) {}
             }
             fitBroadcastBannerMediaToViewport();
+            if (isIOS) commitVideo();
         });
         v.addEventListener('loadeddata', commitVideo);
+        v.addEventListener('canplay', commitVideo);
+
         const onPlaying = () => {
             hasStartedPlaying = true;
+            v.controls = false;
             commitVideo();
             if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
         };
         v.addEventListener('playing', onPlaying);
+
         let lastSavedSec = -1;
         v.addEventListener('timeupdate', () => {
             if (myGen !== broadcastSessionGen) return;
@@ -621,42 +855,38 @@ function showCurrentBroadcastSlide(myGen) {
                 saveBroadcastSavedPosition(broadcastPlaylistKey, broadcastSlideIdx, sec);
             }
         });
-        v.addEventListener('error', () => {
-            clearTimers();
-            if (myGen !== broadcastSessionGen) return;
-            if (total > 1) broadcastMediaTimer = setTimeout(stepNext, 1200);
-        });
+
+        v.addEventListener('error', handleVideoLoadError);
+
         if (total > 1) {
             v.addEventListener('ended', () => {
                 clearTimers();
                 stepNext();
             });
         }
+
         v.addEventListener('click', (ev) => {
             if (ev && ev.stopPropagation) ev.stopPropagation();
-            v.muted = !v.muted;
+            if (v.paused) {
+                trySafePlay();
+            } else {
+                v.muted = !v.muted;
+            }
         });
 
-        const cacheBust = (slide.src.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
-        v.src = slide.src + cacheBust;
-        box.appendChild(v);
-        commitFallbackTimer = setTimeout(commitVideo, 1200);
-        try { v.load(); } catch (e) {}
-        const pr = v.play();
-        if (pr && typeof pr.catch === 'function') {
-            pr.catch(() => {
-                v.muted = true;
-                try { v.play(); } catch (e2) {}
-            });
+        // Не ломаем подписанные URL (Яндекс Диск) и iOS Range-кэш лишним ?_r=...
+        const isSignedExternal = /^https?:\/\//i.test(slide.src) && slide.src.indexOf('?') >= 0;
+        let finalSrc = slide.src;
+        if (!isIOS && !isSignedExternal) {
+            finalSrc += (finalSrc.indexOf('?') >= 0 ? '&' : '?') + '_r=' + myGen + '_' + Date.now();
         }
-        stallTimer = setTimeout(() => {
-            if (myGen !== broadcastSessionGen || hasStartedPlaying) return;
-            try {
-                v.load();
-                const pr2 = v.play();
-                if (pr2 && typeof pr2.catch === 'function') pr2.catch(() => {});
-            } catch (e3) {}
-        }, 3500);
+        // #t=0.001 заставляет iOS Safari сразу отрисовать первый кадр даже при блокировке автоплея
+        if (isIOS && resumeSec <= 1 && finalSrc.indexOf('#') < 0) {
+            finalSrc += '#t=0.001';
+        }
+
+        box.appendChild(v);
+        applyVideoSource(finalSrc, true);
     } else if (slide.type === 'pdf') {
         const fr = document.createElement('iframe');
         fr.className = 'broadcast-pdf-frame bc-slide-el';

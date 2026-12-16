@@ -502,6 +502,9 @@ function initializeApp() {
         if (!document.hidden) {
             fetchServerUiConfig(true);
             renderBroadcastBanner();
+            if (typeof resumeBroadcastVideoIfNeeded === 'function') {
+                setTimeout(resumeBroadcastVideoIfNeeded, 120);
+            }
         }
     });
     const closeFbBtn = document.getElementById('closeFeedbackModalBtn');
