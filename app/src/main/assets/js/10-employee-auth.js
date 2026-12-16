@@ -39,6 +39,7 @@ function getAuthDeviceLabel(dt) {
 // Компьютеры из локальной сети проходят без авторизации
 function isLocalNetworkPcBypassSync() {
     if (window.AndroidApp) return false;
+    if (window.isDesktopApp && window.isDesktopApp()) return false;
     if (isTvMode()) return false;
     if (isMobileVersion()) return false;
     return isPrivateLanHostname(window.location.hostname);
@@ -124,6 +125,9 @@ function saveEmployeeAuthState() {
         localStorage.setItem(STORAGE_KEYS.AUTH_STATE, serialized);
         if (window.AndroidApp && typeof window.AndroidApp.saveAuthState === 'function') {
             window.AndroidApp.saveAuthState(serialized);
+        }
+        if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopSaveSettingsPatch === 'function') {
+            window.desktopSaveSettingsPatch({ authStateJson: serialized });
         }
     } catch (e) {}
     updateEmployeeAuthSettingsLabel();

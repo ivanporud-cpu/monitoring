@@ -536,9 +536,33 @@ function initializeApp() {
         if (b) b.classList.remove('visible');
     });
     const updInstallBtn = document.getElementById('appUpdateInstallBtn');
-    if (updInstallBtn) updInstallBtn.addEventListener('click', function() {
+    if (updInstallBtn) updInstallBtn.addEventListener('click', async function() {
         if (window.AndroidApp && typeof window.AndroidApp.startPendingAppUpdate === 'function') {
             window.AndroidApp.startPendingAppUpdate();
+        } else if (window.isDesktopApp && window.isDesktopApp() && pendingAppUpdateInfo && pendingAppUpdateInfo.url) {
+            this.disabled = true;
+            const prevTxt = this.textContent;
+            this.textContent = 'Загрузка обновления...';
+            try {
+                const resp = await fetch('/desktop/update/install', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ downloadUrl: pendingAppUpdateInfo.url })
+                });
+                const d = await resp.json().catch(() => ({}));
+                if (!resp.ok || !d.ok) {
+                    if (!window.desktopPostMessage({ type: 'OPEN_EXTERNAL', url: pendingAppUpdateInfo.url })) {
+                        window.open(pendingAppUpdateInfo.url, '_blank');
+                    }
+                }
+            } catch (e) {
+                if (!window.desktopPostMessage({ type: 'OPEN_EXTERNAL', url: pendingAppUpdateInfo.url })) {
+                    window.open(pendingAppUpdateInfo.url, '_blank');
+                }
+            } finally {
+                this.disabled = false;
+                this.textContent = prevTxt;
+            }
         } else if (pendingAppUpdateInfo && pendingAppUpdateInfo.url) {
             window.open(pendingAppUpdateInfo.url, '_blank');
         }
@@ -549,8 +573,8 @@ function initializeApp() {
     setTimeout(maybeShowFirstLaunchOnboarding, 900);
     setTimeout(() => fetchServerUiConfig(true), 350);
     setInterval(() => {
-        if (!document.hidden) fetchServerUiConfig(false);
-    }, isTvMode() ? 15000 : 10000);
+        if (!(window.isAppHiddenOrPaused ? window.isAppHiddenOrPaused() : document.hidden)) fetchServerUiConfig(false);
+    }, (isTvMode() || (window.isLowSpecMode && window.isLowSpecMode())) ? 20000 : 10000);
     document.addEventListener('visibilitychange', function() {
         if (!document.hidden) {
             fetchServerUiConfig(true);
@@ -665,6 +689,21 @@ function initializeApp() {
         const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
         const wantTheme = wantDark ? 'dark' : 'light';
         if (wantTheme !== curTheme) applyTheme(wantTheme);
+
+        const lowSpecCbSave = document.getElementById('lowSpecModeCheckbox');
+        if (lowSpecCbSave && typeof window.applyLowSpecMode === 'function') {
+            window.applyLowSpecMode(lowSpecCbSave.checked, true);
+        }
+        if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopSaveSettingsPatch === 'function') {
+            const deskPatch = {};
+            const trayCb = document.getElementById('desktopMinimizeToTrayCheckbox');
+            if (trayCb) deskPatch.minimizeToTray = !!trayCb.checked;
+            const gpuCb = document.getElementById('desktopDisableGpuCheckbox');
+            if (gpuCb) deskPatch.disableGpuAcceleration = !!gpuCb.checked;
+            const dSrvInp = document.getElementById('desktopServerUrlInput');
+            if (dSrvInp) deskPatch.serverUrl = (dSrvInp.value || '').trim();
+            window.desktopSaveSettingsPatch(deskPatch);
+        }
 
 
 

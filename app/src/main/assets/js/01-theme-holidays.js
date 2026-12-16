@@ -10,6 +10,10 @@ function applyTheme(theme) {
     if (window.AndroidApp && typeof window.AndroidApp.syncTheme === 'function') {
         try { window.AndroidApp.syncTheme(theme); } catch (e) {}
     }
+    if (window.isDesktopApp && window.isDesktopApp()) {
+        try { window.desktopSaveSettingsPatch({ theme: theme }); } catch (e) {}
+        try { window.desktopPostMessage({ type: 'SYNC_THEME', theme: theme }); } catch (e) {}
+    }
     const visOverlay = document.getElementById('browserVisualizerOverlay');
     if (visOverlay) visOverlay.style.background = (theme === 'dark' ? '#0d1117' : '#F2F2F2');
     const visFrame = document.getElementById('browserVisualizerFrame');
@@ -86,7 +90,7 @@ function resolveHolidayAutoClient(themeId) {
 }
 
 function ensureNySnowFlakes() {
-    if (typeof isTvMode === 'function' && isTvMode()) return;
+    if ((typeof isTvMode === 'function' && isTvMode()) || (window.isLowSpecMode && window.isLowSpecMode())) return;
     const layer = document.getElementById('nySnowLayer');
     if (!layer || layer.dataset.built === '1') return;
     layer.dataset.built = '1';
@@ -106,7 +110,7 @@ function ensureNySnowFlakes() {
 }
 
 function ensureHolidayParticles(effId) {
-    if (typeof isTvMode === 'function' && isTvMode()) return;
+    if ((typeof isTvMode === 'function' && isTvMode()) || (window.isLowSpecMode && window.isLowSpecMode())) return;
     const layer = document.getElementById('holidayParticlesLayer');
     if (!layer) return;
     const meta = RU_HOLIDAY_THEMES[effId] || RU_HOLIDAY_THEMES.none;

@@ -250,6 +250,10 @@ async function yandexDownloadText(remotePath) {
         });
     }
 
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopYandexDownload === 'function') {
+        return await window.desktopYandexDownload(remotePath, token, false);
+    }
+
     if (IS_WEB_YD_PROXY) {
         const resp = await fetchWithTimeout(
             '/yd/download?path=' + encodeURIComponent(remotePath),
@@ -319,6 +323,10 @@ async function yandexUploadText(remotePath, content) {
             });
             window.AndroidApp.yandexUploadAsync(remotePath, content, token, cbId);
         });
+    }
+
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopYandexUpload === 'function') {
+        return await window.desktopYandexUpload(remotePath, content, token);
     }
 
     if (IS_WEB_YD_PROXY) {
@@ -415,6 +423,17 @@ function getOrCreateClientId() {
         } catch (e) {}
     }
 
+    // 1.5. В Windows Desktop постоянный ID хранится в AppData\Local\MSK-Monitoring\settings.json
+    if (window.__desktopInfo && window.__desktopInfo.clientId && idRe.test(String(window.__desktopInfo.clientId).trim())) {
+        const deskUid = String(window.__desktopInfo.clientId).trim();
+        try {
+            if (localStorage.getItem(STORAGE_KEYS.CLIENT_ID) !== deskUid) {
+                localStorage.setItem(STORAGE_KEYS.CLIENT_ID, deskUid);
+            }
+        } catch (e) {}
+        return deskUid;
+    }
+
     // 2. Обычный веб-браузер (без APK): берём или создаём ID в localStorage
     let uid = '';
     try { uid = localStorage.getItem(STORAGE_KEYS.CLIENT_ID) || ''; } catch (e) {}
@@ -467,12 +486,16 @@ function getAppVersionString() {
     if (window.AndroidApp && typeof window.AndroidApp.getAppVersion === 'function') {
         try { return String(window.AndroidApp.getAppVersion() || 'Android APK'); } catch (e) {}
     }
+    if (window.isDesktopApp && window.isDesktopApp()) {
+        return (window.__desktopInfo && window.__desktopInfo.version) ? window.__desktopInfo.version : 'Windows Desktop';
+    }
     if (isIosPwaStandalone()) return 'iOS PWA';
     return 'web';
 }
 
 function getClientPlatformString() {
     if (window.AndroidApp) return 'android_apk';
+    if (window.isDesktopApp && window.isDesktopApp()) return 'windows_desktop';
     if (isIosPwaStandalone()) return 'ios_pwa';
     if (/\biPhone\b/i.test(navigator.userAgent || '')) return 'ios_web';
     return isMobileVersion() ? 'mobile_web' : 'desktop_web';

@@ -1,0 +1,83 @@
+/* ==================== ЭКОНОМНЫЙ РЕЖИМ ДЛЯ СЛАБЫХ ПК И ПАУЗА В ТРЕЕ ==================== */
+
+/* Пауза всех CSS-анимаций, пока окно свёрнуто в трей или скрыто */
+html.desktop-paused *,
+html.desktop-paused *::before,
+html.desktop-paused *::after {
+    animation-play-state: paused !important;
+    transition: none !important;
+}
+
+/* Экономный режим для слабых ПК: убираем тяжёлые фильтры, тени, частицы и бесконечные анимации */
+html.low-spec-mode body {
+    background-attachment: scroll !important;
+    background-image: none !important;
+    transition: none !important;
+}
+html.low-spec-mode[data-theme="dark"] body {
+    background: #0f1626 !important;
+}
+html.low-spec-mode[data-theme="light"] body {
+    background: #F2F2F2 !important;
+}
+html.low-spec-mode .ny-snow-layer,
+html.low-spec-mode .holiday-particles-layer {
+    display: none !important;
+}
+html.low-spec-mode *,
+html.low-spec-mode *::before,
+html.low-spec-mode *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    animation: none !important;
+    transition: none !important;
+}
+html.low-spec-mode .brand-logo-wrap,
+html.low-spec-mode .brand-logo-svg,
+html.low-spec-mode .brand-rays,
+html.low-spec-mode .brand-leaf,
+html.low-spec-mode .holiday-stage-back,
+html.low-spec-mode .holiday-stage-front {
+    filter: none !important;
+    box-shadow: none !important;
+}
+html.low-spec-mode .blocks-grid {
+    contain: layout style;
+}
+html.low-spec-mode .date-block {
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: 320px 260px;
+    box-shadow: none !important;
+}
+html.low-spec-mode .date-block:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+html.low-spec-mode .win-frame-bead,
+html.low-spec-mode .win-impost-bar,
+html.low-spec-mode .line-name-tag,
+html.low-spec-mode .date-weekday,
+html.low-spec-mode .header-actions .theme-toggle,
+html.low-spec-mode .header-actions-right .theme-toggle,
+html.low-spec-mode .status-message,
+html.low-spec-mode .broadcast-banner,
+html.low-spec-mode .header-holiday-ribbon,
+html.low-spec-mode .auto-scan-info,
+html.low-spec-mode .modal-content,
+html.low-spec-mode .settings-content {
+    box-shadow: none !important;
+}
+html.low-spec-mode .win-glass-pane {
+    box-shadow: inset 0 0 0 1.5px rgba(234, 241, 247, 0.55) !important;
+}
+html.low-spec-mode[data-theme="dark"] .win-glass-pane {
+    box-shadow: inset 0 0 0 1.5px rgba(148, 197, 245, 0.16) !important;
+}
+html.low-spec-mode .win-glass-pane::before,
+html.low-spec-mode .win-glass-pane::after {
+    display: none !important;
+}
+html.low-spec-mode .date-title {
+    text-shadow: none !important;
+}

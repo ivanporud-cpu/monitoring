@@ -1,4 +1,4 @@
-# МСК-Технологии — Мониторинг производства (Android APK / TV / Web)
+# МСК-Технологии — Мониторинг производства (Android APK / TV / Windows / Web)
 
 Модульная структура Android-приложения (WebView + WorkManager + ZXing) и веб-интерфейса.
 
@@ -46,5 +46,13 @@
 - `visualizer/js/05-issues-embed.js` — «Сообщить об ошибке» и встроенный режим
 - `visualizer/js/06-tv-init.js` — пульт Android TV и инициализация
 
-## Сборка APK через GitHub Actions
-Загрузите содержимое архива в репозиторий GitHub — workflow `.github/workflows/main.yml` автоматически соберёт `Production-Monitoring.apk` на JDK 17 + Gradle 8.7.
+### 4. Windows Desktop (WebView2, .NET 8) — `windows/`
+- `MskMonitoringDesktop.csproj` — сборка в один самодостаточный `Production-Monitoring-Windows.exe` со встроенными ресурсами из `app/src/main/assets/`
+- `Program.cs` / `MainForm.cs` — окно WebView2, сохранение координат и размера окна, сворачивание в системный трей, пауза анимаций/опросов при скрытии
+- `FallbackTrayContext.cs` — запасной вариант при отсутствии WebView2 Runtime (открытие в системном браузере + иконка в трее)
+- `DesktopSettings.cs` / `DiskCacheManager.cs` — хранение настроек (`settings.json`), профиля WebView2 и кэша (`packs/`, `yandex/`, `kv/`, `banner_media/`) в `%LOCALAPPDATA%\MSK-Monitoring`
+- `LocalBridgeServer.cs` — встроенный локальный HTTP-мост (на `TcpListener`, без прав администратора): раздача ассетов, прокси `/api/*` к локальному серверу цеха, Яндекс.Диск и медиа с HTTP Range 206
+- `ServerDiscovery.cs` / `YandexDiskService.cs` / `DesktopUpdater.cs` — автопоиск сервера на порту 5000, клиент Яндекс.Диска и проверка обновлений на GitHub Releases
+
+## Сборка APK и Windows EXE через GitHub Actions
+Загрузите содержимое архива в репозиторий GitHub — workflow `.github/workflows/main.yml` параллельно соберёт `Production-Monitoring.apk` (JDK 17 + Gradle 8.7) и `Production-Monitoring-Windows.exe` (.NET 8 + WebView2) и прикрепит оба файла к одному релизу GitHub Releases. На заглушке Vercel доступна кнопка скачивания `/download-exe`.

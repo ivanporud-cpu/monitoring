@@ -442,8 +442,12 @@ function initSaratovWeatherSync() {
     loadSaratovWeatherCache();
     applySaratovWeatherVisuals();
     fetchSaratovWeather(false);
-    setInterval(() => applySaratovWeatherVisuals(), 60 * 1000);
-    setInterval(() => fetchSaratovWeather(true), WEATHER_REFRESH_MS);
+    setInterval(() => {
+        if (!(window.isAppHiddenOrPaused && window.isAppHiddenOrPaused())) applySaratovWeatherVisuals();
+    }, 60 * 1000);
+    setInterval(() => {
+        if (!(window.isAppHiddenOrPaused && window.isAppHiddenOrPaused())) fetchSaratovWeather(true);
+    }, WEATHER_REFRESH_MS);
 }
 
 // ==================== МОБИЛЬНЫЙ РЕЖИМ И ЗАЩИТА ОТ ВЫДЕЛЕНИЯ ТЕКСТА ====================
@@ -556,7 +560,7 @@ function applySashMatrix(el, hx, hy, deg, isLeft) {
 }
 
 function spawnBrandTapSparks(cx, cy) {
-    if (typeof isTvMode === 'function' && isTvMode()) return;
+    if ((typeof isTvMode === 'function' && isTvMode()) || (window.isLowSpecMode && window.isLowSpecMode())) return;
     const palette = newYearActive
         ? ['#FFD700', '#FF4D4D', '#2ECC71', '#56CCF2', '#FFFFFF']
         : (saratovWeather.timeOfDay === 'night'
@@ -906,12 +910,40 @@ function initLivingBrandLogo() {
     });
 
     let lastT = now0;
+    function applyStaticLowSpecLogoPose() {
+        applySashMatrix(sashL, 27.5, 50, 132, true);
+        applySashMatrix(sashR, 72.5, 50, 132, false);
+        const brandSvgEl = document.getElementById('headerBrandSvg');
+        if (brandSvgEl) brandSvgEl.style.transform = '';
+    }
+    window.__pauseLivingBrandLogo = function() {
+        if (livingBrand.rafId) {
+            cancelAnimationFrame(livingBrand.rafId);
+            livingBrand.rafId = null;
+        }
+    };
+    window.__resumeLivingBrandLogo = function() {
+        if (isTvMode() || (window.isLowSpecMode && window.isLowSpecMode())) return;
+        if (window.isAppHiddenOrPaused && window.isAppHiddenOrPaused()) return;
+        if (!livingBrand.rafId) {
+            lastT = performance.now();
+            livingBrand.rafId = requestAnimationFrame(frame);
+        }
+    };
+    window.__onLowSpecModeToggled = function(enabled) {
+        if (enabled) {
+            window.__pauseLivingBrandLogo();
+            applyStaticLowSpecLogoPose();
+        } else {
+            window.__resumeLivingBrandLogo();
+        }
+    };
     function frame(now) {
-        livingBrand.rafId = requestAnimationFrame(frame);
-        if (document.hidden) {
-            lastT = now;
+        if ((window.isAppHiddenOrPaused ? window.isAppHiddenOrPaused() : document.hidden) || (window.isLowSpecMode && window.isLowSpecMode())) {
+            livingBrand.rafId = null;
             return;
         }
+        livingBrand.rafId = requestAnimationFrame(frame);
         const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
         const tSec = now / 1000;
@@ -985,23 +1017,21 @@ function initLivingBrandLogo() {
     window.addEventListener('resize', syncMobileModeState);
     syncMobileModeState();
 
-    // На Android TV не запускаем бесконечный 60 FPS цикл: створки окна сразу открыты (видно погоду и ёлку при 0% CPU)
-    if (isTvMode()) {
-        applySashMatrix(sashL, 27.5, 50, 132, true);
-        applySashMatrix(sashR, 72.5, 50, 132, false);
-        setStaticHolidayLogoPoseForTv(currentHolidayEffective);
+    // На Android TV и в экономном режиме ПК не запускаем бесконечный 60 FPS цикл (0% CPU)
+    if (isTvMode() || (window.isLowSpecMode && window.isLowSpecMode())) {
+        applyStaticLowSpecLogoPose();
+        if (isTvMode()) setStaticHolidayLogoPoseForTv(currentHolidayEffective);
         return;
     }
 
-    lastT = performance.now();
-    livingBrand.rafId = requestAnimationFrame(frame);
+    window.__resumeLivingBrandLogo();
 }
 
 // ==================== ВИЗУАЛЬНЫЙ ОТКЛИК: ЭФФЕКТ СТЕКЛА (БЛИКИ И ПРЕЛОМЛЕНИЕ) ====================
 let activeGlassFxCount = 0;
 
 function triggerGlassTouchEffect(targetEl, clientX, clientY) {
-    if (typeof isTvMode === 'function' && isTvMode()) return;
+    if ((typeof isTvMode === 'function' && isTvMode()) || (window.isLowSpecMode && window.isLowSpecMode())) return;
     if (!targetEl || activeGlassFxCount >= 8) return;
 
     // Для плиток-рам эффект стекла ложится прямо на стеклопакет внутри рамы

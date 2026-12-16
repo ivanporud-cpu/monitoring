@@ -38,6 +38,7 @@ function buildLandingHtml() {
     .btn:active { opacity:.85; }
     .btn-ios { background:#2563eb; color:#fff; }
     .btn-android { background:#E07A22; color:#fff; }
+    .btn-pc { background:#10b981; color:#fff; }
     .hint { margin-top:16px; font-size:12px; line-height:1.45; color:#64748b; }
   </style>
 </head>
@@ -49,6 +50,7 @@ function buildLandingHtml() {
     <div class="actions">
       <a class="btn btn-ios" href="/app">Открыть в Safari (только iPhone)</a>
       <a class="btn btn-android" href="/download-apk">Скачать приложение APK (Android)</a>
+      <a class="btn btn-pc" href="/download-exe">Скачать для ПК (Windows .exe)</a>
     </div>
     <div class="hint">На iPhone откройте в Safari, затем нажмите <b>Поделиться → На экран «Домой»</b>.</div>
   </div>
@@ -81,8 +83,11 @@ function buildBlockedHtml() {
 <body>
   <div class="card">
     <h1>Веб-версия работает только на iPhone</h1>
-    <p>Для телефонов и планшетов Android установите официальное приложение МСК-Технологии.</p>
-    <a class="btn" href="/download-apk">Скачать приложение APK (Android)</a>
+    <p>Для Android и компьютеров Windows установите официальное приложение МСК-Технологии.</p>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <a class="btn" href="/download-apk">Скачать приложение APK (Android)</a>
+      <a class="btn" style="background:#10b981;" href="/download-exe">Скачать для ПК (Windows .exe)</a>
+    </div>
     <a class="back" href="/">← Вернуться к выбору</a>
     <div class="hint">Если вы открыли ссылку на iPhone, но видите это окно: нажмите <b>аА</b> в адресной строке Safari и выберите «Запросить мобильный веб-сайт».</div>
   </div>
@@ -90,7 +95,7 @@ function buildBlockedHtml() {
 </html>`;
 }
 
-async function handleApkDownload(res) {
+async function handleReleaseAssetDownload(res, extRe) {
   let targetUrl = APK_RELEASE_URL;
   try {
     const resp = await fetch(GITHUB_LATEST_API, {
@@ -102,9 +107,9 @@ async function handleApkDownload(res) {
     if (resp.ok) {
       const release = await resp.json();
       const assets = Array.isArray(release.assets) ? release.assets : [];
-      const apkAsset = assets.find(a => a && typeof a.name === 'string' && /\.apk$/i.test(a.name) && a.browser_download_url);
-      if (apkAsset) {
-        targetUrl = apkAsset.browser_download_url;
+      const matched = assets.find(a => a && typeof a.name === 'string' && extRe.test(a.name) && a.browser_download_url);
+      if (matched) {
+        targetUrl = matched.browser_download_url;
       }
     }
   } catch (e) {}
@@ -117,7 +122,11 @@ async function handleApkDownload(res) {
 
 module.exports = async (req, res) => {
   if (req.query && req.query.download === 'apk') {
-    await handleApkDownload(res);
+    await handleReleaseAssetDownload(res, /\.apk$/i);
+    return;
+  }
+  if (req.query && req.query.download === 'exe') {
+    await handleReleaseAssetDownload(res, /\.exe$/i);
     return;
   }
 

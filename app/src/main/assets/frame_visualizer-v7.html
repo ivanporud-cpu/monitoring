@@ -52,6 +52,16 @@
                 root.setAttribute('data-holiday', hol);
                 root.classList.add('holiday-' + hol);
             }
+            var lowSpec = false;
+            try {
+                if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+                    lowSpec = window.parent.document.documentElement.classList.contains('low-spec-mode');
+                }
+            } catch (e) {}
+            if (!lowSpec) {
+                try { lowSpec = localStorage.getItem('monitoring_low_spec_mode_v1') === 'true'; } catch (e) {}
+            }
+            if (lowSpec) root.classList.add('low-spec-mode');
         })();
     </script>
     <title>Визуализатор рам, створок и изделий</title>
@@ -59,6 +69,17 @@
     <link rel="stylesheet" href="visualizer/css/01-base.css">
     <link rel="stylesheet" href="visualizer/css/02-modal-details.css">
     <link rel="stylesheet" href="visualizer/css/03-holidays-issues-tv.css">
+    <style>
+        html.low-spec-mode .vis-holiday-layer { display: none !important; }
+        html.low-spec-mode *, html.low-spec-mode *::before, html.low-spec-mode *::after {
+            animation: none !important;
+            transition: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        html.low-spec-mode .frame-card { box-shadow: none !important; content-visibility: auto; contain-intrinsic-size: 360px 360px; }
+        html.low-spec-mode .frame-card:hover { transform: none !important; }
+    </style>
 </head>
 <body>
     <div class="app-container">

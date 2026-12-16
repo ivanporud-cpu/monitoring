@@ -283,6 +283,11 @@ function showSettingsModal() {
     document.getElementById('scalePercent').value = scalePercent;
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     document.getElementById('darkThemeCheckbox').checked = isDark;
+    const lowSpecCb = document.getElementById('lowSpecModeCheckbox');
+    if (lowSpecCb) lowSpecCb.checked = !!(window.isLowSpecMode && window.isLowSpecMode());
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.refreshDesktopSettingsUi === 'function') {
+        window.refreshDesktopSettingsUi();
+    }
     updateOpenMeteoStatusInSettings();
     const cidEl = document.getElementById('clientIdDevText');
     if (cidEl) cidEl.textContent = getOrCreateClientId();
@@ -514,6 +519,9 @@ function saveAllSettings() {
     syncAndroidNotificationConfig(false);
     if (window.AndroidApp && typeof window.AndroidApp.syncYandexConfig === 'function') {
         try { window.AndroidApp.syncYandexConfig(getEffectiveYandexToken(), !!yandexDiskEnabled); } catch (e) {}
+    }
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopSaveSettingsPatch === 'function') {
+        window.desktopSaveSettingsPatch({ yandexEnabled: !!yandexDiskEnabled, yandexToken: getEffectiveYandexToken() });
     }
 }
 
@@ -818,6 +826,9 @@ function resetDataCacheOnly() {
     localStorage.removeItem(STORAGE_KEYS.DAY_CACHE);
     localStorage.removeItem(STORAGE_KEYS.CACHED_BLOCKS);
     localStorage.removeItem(STORAGE_KEYS.CACHED_SCAN_TIME);
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopClearDiskCache === 'function') {
+        window.desktopClearDiskCache();
+    }
     if (productionChart) { productionChart.destroy(); productionChart = null; }
     document.getElementById('chartLoading').style.display = 'block';
     document.getElementById('chartError').style.display = 'none';
@@ -960,6 +971,7 @@ function startSwitchTimer() {
     updateSwitchCountdownDisplay();
 
     switchTimerId = setInterval(() => {
+        if (window.isAppHiddenOrPaused && window.isAppHiddenOrPaused()) return;
         switchCountdown--;
         updateSwitchCountdownDisplay();
         if (switchCountdown <= 0) {
@@ -1157,6 +1169,7 @@ function startRefreshTimer() {
     refreshCountdown = refreshInterval;
 
     refreshTimerId = setInterval(() => {
+        if (window.isAppHiddenOrPaused && window.isAppHiddenOrPaused()) return;
         refreshCountdown--;
         if (refreshCountdown <= 0) {
             refreshCountdown = refreshInterval;

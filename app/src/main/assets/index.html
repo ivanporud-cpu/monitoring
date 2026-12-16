@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="css/05-auth.css">
     <link rel="stylesheet" href="css/06-broadcast-notifications.css">
     <link rel="stylesheet" href="css/07-holidays.css">
+    <link rel="stylesheet" href="css/08-desktop-lowspec.css">
 </head>
 <body>
     <div class="tv-remote-hint" id="tvRemoteHint" aria-hidden="true">▲▼◀▶ Навигация • OK Выбор • CH± Линия • Назад</div>
@@ -845,6 +846,29 @@
             <div class="settings-body">
                 <div class="settings-section-title">Подключение и кэш</div>
 
+                <div class="settings-group" id="desktopSettingsGroup" style="display:none;">
+                    <label for="desktopServerUrlInput">Приложение Windows (WebView2)</label>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+                        <input type="text" id="desktopServerUrlInput" placeholder="http://192.168.57.107:5000" style="flex:1; min-width:176px;">
+                        <button class="btn btn-success btn-sm" id="desktopApplyServerBtn" type="button">Подключить</button>
+                        <button class="btn btn-sm btn-brand-alt" id="desktopDiscoverServerBtn" type="button">Найти в сети</button>
+                    </div>
+                    <div class="checkbox-group" style="margin-bottom:8px;">
+                        <input type="checkbox" id="desktopMinimizeToTrayCheckbox" checked>
+                        <label for="desktopMinimizeToTrayCheckbox" style="font-weight: bold; margin:0;">Сворачивать в системный трей при закрытии окна</label>
+                    </div>
+                    <div class="checkbox-group" style="margin-bottom:8px;">
+                        <input type="checkbox" id="desktopDisableGpuCheckbox">
+                        <label for="desktopDisableGpuCheckbox" style="font-weight: bold; margin:0;">Отключить GPU-ускорение WebView2 (для очень старых видеокарт, после перезапуска)</label>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                        <span id="desktopCacheInfoText" style="font-size:12px; color:var(--text-muted); flex:1; min-width:180px;">Кэш на диске: AppData\Local\MSK-Monitoring</span>
+                        <button class="btn btn-sm" id="desktopOpenDataDirBtn" type="button">Папка AppData</button>
+                        <button class="btn btn-warning btn-sm" id="desktopClearDiskCacheBtn" type="button">Очистить кэш диска</button>
+                    </div>
+                    <div class="hint">Настройки окна, кэш смен и распакованные пакеты хранятся в <code>%LOCALAPPDATA%\MSK-Monitoring</code>.</div>
+                </div>
+
                 <div class="settings-group" id="apkServerSettingsGroup" style="display:none;">
                     <label for="apkServerUrlInput">Адрес сервера МСК-Технологии</label>
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -917,6 +941,14 @@
                         <label for="darkThemeCheckbox" style="font-weight: bold; margin:0;">Тёмная тема</label>
                     </div>
                     <div class="hint">Тёмное оформление экрана.</div>
+                </div>
+
+                <div class="settings-group" id="lowSpecModeSettingsGroup">
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="lowSpecModeCheckbox">
+                        <label for="lowSpecModeCheckbox" style="font-weight: bold; margin:0;">Экономный режим для слабых ПК</label>
+                    </div>
+                    <div class="hint">Отключает фоновые частицы, блики, тени, SVG-фильтры и 60 FPS анимации логотипа для плавной работы на старых компьютерах.</div>
                 </div>
 
                 <div class="settings-group">
@@ -1412,6 +1444,7 @@
         </div>
     </div>
 
+    <script src="js/00-desktop-bridge.js"></script>
     <script src="js/01-theme-holidays.js"></script>
     <script src="js/02-broadcast.js"></script>
     <script src="js/03-notifications-ui.js"></script>

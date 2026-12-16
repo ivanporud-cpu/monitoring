@@ -1,6 +1,7 @@
 let realisticSvgUidCounter = 0;
 
 function shouldUseSvgShadows() {
+    if (document.documentElement && document.documentElement.classList.contains('low-spec-mode')) return false;
     return !(typeof isTvModeActive === 'function' && isTvModeActive());
 }
 

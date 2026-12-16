@@ -437,7 +437,7 @@ function updateChart() {
     }
 
     const theme = getChartTheme();
-    const tvNow = (typeof isTvMode === 'function') && isTvMode();
+    const tvNow = ((typeof isTvMode === 'function') && isTvMode()) || !!(window.isLowSpecMode && window.isLowSpecMode());
 
     // На Android TV обновляем существующий график на месте без пересоздания и без долгой анимации
     if (tvNow && productionChart && productionChart.data && productionChart.data.datasets && productionChart.data.datasets.length === 5) {

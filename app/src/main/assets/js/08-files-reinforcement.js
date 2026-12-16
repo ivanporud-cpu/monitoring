@@ -251,22 +251,47 @@ async function ensureOrdersIndexedForBlock(blockData) {
     if (statusEl) statusEl.textContent = 'Индексация заказов по всем файлам смены (0/' + missing.length + ')...';
 
     try {
-        // Если есть пакет на Яндекс Диске и мы не в локальной сети — одним запросом загрузим все файлы смены
-        if (lastDataSource === 'yandex' && blockData.pack_id) {
-            await loadYandexPackForBlock(blockData);
+        const diskIdxKey = 'orders_idx|' + getReinforcementCacheKey(blockData);
+        if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopDiskCacheGet === 'function') {
+            const diskMap = await window.desktopDiskCacheGet(diskIdxKey);
+            if (diskMap && typeof diskMap === 'object') {
+                for (const f of missing) {
+                    const fk = f.file_key || f.file_path || f.filename;
+                    if (fk && Array.isArray(diskMap[fk])) {
+                        f.orders = diskMap[fk];
+                    }
+                }
+            }
         }
 
-        let done = 0;
-        for (const f of missing) {
-            try {
-                const txt = await fetchCsvContentForFile(blockData, f);
-                f.orders = extractOrdersFromCsvText(txt);
-            } catch (e) {
-                f.orders = [];
+        const stillMissing = files.filter(f => !Array.isArray(f.orders));
+        if (stillMissing.length > 0) {
+            // Если есть пакет на Яндекс Диске и мы не в локальной сети — одним запросом загрузим все файлы смены
+            if (lastDataSource === 'yandex' && blockData.pack_id) {
+                await loadYandexPackForBlock(blockData);
             }
-            done++;
-            if (statusEl && currentModalBlock === blockData) {
-                statusEl.textContent = 'Индексация заказов (' + done + '/' + missing.length + ')...';
+
+            let done = 0;
+            for (const f of stillMissing) {
+                try {
+                    const txt = await fetchCsvContentForFile(blockData, f);
+                    f.orders = extractOrdersFromCsvText(txt);
+                } catch (e) {
+                    f.orders = [];
+                }
+                done++;
+                if (statusEl && currentModalBlock === blockData) {
+                    statusEl.textContent = 'Индексация заказов (' + done + '/' + stillMissing.length + ')...';
+                }
+            }
+
+            if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopDiskCacheSet === 'function') {
+                const outMap = {};
+                for (const f of files) {
+                    const fk = f.file_key || f.file_path || f.filename;
+                    if (fk && Array.isArray(f.orders)) outMap[fk] = f.orders;
+                }
+                window.desktopDiskCacheSet(diskIdxKey, outMap);
             }
         }
     } finally {
@@ -441,6 +466,14 @@ async function showShiftReinforcementView(blockData, query = '') {
         renderReinforcementList(shiftReinforcementCache.get(cacheKey), query);
         return;
     }
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopDiskCacheGet === 'function') {
+        const diskReinf = await window.desktopDiskCacheGet('reinf|' + cacheKey);
+        if (diskReinf && Array.isArray(diskReinf.items)) {
+            shiftReinforcementCache.set(cacheKey, diskReinf);
+            renderReinforcementList(diskReinf, query);
+            return;
+        }
+    }
 
     if (isCalculatingReinforcement) return;
     isCalculatingReinforcement = true;
@@ -491,6 +524,9 @@ async function showShiftReinforcementView(blockData, query = '') {
         };
         if (failedCount < allFiles.length) {
             shiftReinforcementCache.set(cacheKey, resultObj);
+            if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopDiskCacheSet === 'function') {
+                window.desktopDiskCacheSet('reinf|' + cacheKey, resultObj);
+            }
         }
 
         if (currentModalBlock === blockData && currentFilesModalMode === 'reinforcement') {
@@ -646,6 +682,7 @@ async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleTex
             shiftDate: (blockData && blockData.folder_name) ? String(blockData.folder_name) : '',
             folderPath: blockFolderPath,
             isLaminated: isBlockLaminated,
+            lowSpecMode: !!(window.isLowSpecMode && window.isLowSpecMode()),
             yandexToken: (typeof getEffectiveYandexToken === 'function') ? getEffectiveYandexToken() : '',
             serverUrl: curServerUrl
         };

@@ -341,6 +341,9 @@ window.loadExternalCsvData = function(payload) {
         } else {
             syncThemeFromMainApp();
         }
+        if (typeof payload.lowSpecMode === 'boolean') {
+            document.documentElement.classList.toggle('low-spec-mode', payload.lowSpecMode);
+        }
         if (payload.effectiveHolidayTheme || payload.holidayTheme) {
             applyHolidayThemeVis(payload.effectiveHolidayTheme || payload.holidayTheme);
         } else if (typeof payload.newYearTheme === 'boolean') {
@@ -420,6 +423,12 @@ window.addEventListener('message', event => {
         applyAppTheme(msg.theme);
     } else if (msg.type === 'HOLIDAY_CHANGE') {
         applyHolidayThemeVis(msg.effectiveHolidayTheme || msg.holidayTheme || 'none');
+    } else if (msg.type === 'LOW_SPEC_CHANGE') {
+        document.documentElement.classList.toggle('low-spec-mode', !!msg.lowSpecMode);
+        if (typeof allItems !== 'undefined' && Array.isArray(allItems)) {
+            allItems.forEach(it => { if (it) it.__cardSvgCache = ''; });
+            if (typeof renderEntities === 'function') renderEntities();
+        }
     }
 });
 

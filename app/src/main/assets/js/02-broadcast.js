@@ -383,6 +383,13 @@ function resumeBroadcastVideoIfNeeded() {
 
 function prepareBroadcastMediaItemNative(it) {
     const token = getEffectiveYandexToken();
+    if (window.isDesktopApp && window.isDesktopApp() && typeof window.desktopBuildBannerMediaUrl === 'function') {
+        return Promise.resolve({
+            type: it.type,
+            url: window.desktopBuildBannerMediaUrl(it, token),
+            name: it.name
+        });
+    }
     if (window.AndroidApp && typeof window.AndroidApp.prepareBannerMediaAsync === 'function') {
         return new Promise((resolve, reject) => {
             const cbId = 'bm_prep_' + (++androidAsyncSeq) + '_' + Date.now();
@@ -1184,7 +1191,7 @@ function renderBroadcastBanner() {
         broadcastScheduleTickerStarted = true;
         const tickMs = ((typeof isTvMode === 'function') && isTvMode()) ? 5000 : 3000;
         setInterval(() => {
-            if (!document.hidden) renderBroadcastBanner();
+            if (!(window.isAppHiddenOrPaused ? window.isAppHiddenOrPaused() : document.hidden)) renderBroadcastBanner();
         }, tickMs);
     }
 }
