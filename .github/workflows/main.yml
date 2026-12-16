@@ -90,6 +90,9 @@ jobs:
     needs: [ build-android, build-windows ]
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download APK
         uses: actions/download-artifact@v4
         with:
@@ -109,6 +112,8 @@ jobs:
           gh release create "v1.${{ github.run_number }}" \
             release-files/Production-Monitoring.apk \
             release-files/Production-Monitoring-Windows.exe \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
             --title "v1.${{ github.run_number }}" \
             --notes "Автоматическая сборка #${{ github.run_number }} (Android APK + Windows WebView2 EXE)" \
             --latest
