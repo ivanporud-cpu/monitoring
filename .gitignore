@@ -1,0 +1,12 @@
+# Android signing keys (stored in GitHub Secrets)
+app/signing.keystore
+*.keystore
+*.jks
+
+# Build outputs
+.gradle/
+build/
+app/build/
+windows/bin/
+windows/obj/
+windows/publish/
