@@ -17,6 +17,7 @@ namespace MskMonitoringDesktop
         public const int SocketTimeoutMs = 260;
         public const int VerifyTimeoutMs = 1100;
         public const string FallbackSubnet = "192.168.57.";
+        public const string DefaultServerUrl = "http://192.168.57.107:5000/";
 
         private static readonly HttpClient VerifyClient = new HttpClient
         {
@@ -102,6 +103,15 @@ namespace MskMonitoringDesktop
                 if (await IsMonitoringServerAsync(normSaved, ct).ConfigureAwait(false))
                 {
                     return new List<string> { normSaved };
+                }
+            }
+
+            string normDefault = NormalizeBaseUrl(DefaultServerUrl);
+            if (!forceFullScan && !string.Equals(normDefault, normSaved, StringComparison.OrdinalIgnoreCase))
+            {
+                if (await IsMonitoringServerAsync(normDefault, ct).ConfigureAwait(false))
+                {
+                    return new List<string> { normDefault };
                 }
             }
 

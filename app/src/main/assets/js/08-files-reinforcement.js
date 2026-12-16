@@ -303,9 +303,9 @@ async function ensureOrdersIndexedForBlock(blockData) {
     }
 }
 
-// ==================== АРМИРОВАНИЕ НА СМЕНУ (ТОЛЬКО ТЕЛЕФОНЫ) ====================
+// ==================== АРМИРОВАНИЕ НА СМЕНУ (ТЕЛЕФОНЫ, IPHONE И WINDOWS) ====================
 function isPhoneOnlyMode() {
-    return !isTvMode() && isMobileVersion();
+    return !isTvMode();
 }
 
 function normalizeReinforcementKey(article) {
@@ -377,14 +377,18 @@ function getReinforcementCacheKey(blockData) {
 
 function updateReinforcementToggleUi() {
     const btn = document.getElementById('toggleReinforcementBtn');
+    const oversizeBtn = document.getElementById('openOversizeInVisualizerBtn');
     const searchInp = document.getElementById('orderSearchInput');
     const isReinf = currentFilesModalMode === 'reinforcement';
     const allFiles = (currentModalBlock && Array.isArray(currentModalBlock.processed_files)) ? currentModalBlock.processed_files : [];
 
+    if (oversizeBtn) {
+        oversizeBtn.disabled = allFiles.length === 0;
+    }
     if (btn) {
         btn.disabled = allFiles.length === 0;
         btn.classList.toggle('active', isReinf);
-        btn.textContent = isReinf ? '← К файлам' : 'Армирование на смену';
+        btn.textContent = isReinf ? '← К файлам' : '🔩 Армирование';
     }
     if (searchInp) {
         searchInp.placeholder = isReinf
@@ -629,7 +633,7 @@ function renderDateModalFiles(blockData, query) {
     });
 }
 
-async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleText) {
+async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleText, initialExtraFilter = '') {
     const statusEl = document.getElementById('orderSearchStatus');
     const prevStatus = statusEl ? statusEl.textContent : '';
     if (statusEl) statusEl.textContent = 'Загрузка чертежей (' + fileObjs.length + ' файл.)...';
@@ -672,6 +676,7 @@ async function openFilesInVisualizer(blockData, fileObjs, initialQuery, titleTex
             type: 'LOAD_CSV_DATA',
             files: filesPayload,
             initialQuery: initialQuery || '',
+            initialExtraFilter: initialExtraFilter || '',
             title: titleText || ((blockData.folder_name || 'Смена') + (initialQuery ? (' • Заказ ' + initialQuery) : '')),
             embedded: true,
             theme: curTheme,

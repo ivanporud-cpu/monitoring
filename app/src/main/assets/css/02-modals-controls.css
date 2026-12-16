@@ -96,16 +96,37 @@ body.modal-open { overflow: hidden; touch-action: none; }
     font-size: 0.78rem;
     color: var(--text-muted);
 }
-.btn-reinforcement-toggle {
+.files-actions-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+}
+html.tv-mode .files-actions-row {
     display: none;
+}
+.files-actions-row .btn {
+    flex: 1;
+    margin: 0 !important;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--btn-primary-bg);
-    color: #ffffff;
-    flex-shrink: 0;
+    gap: 0.3rem;
+    font-weight: 700;
+    white-space: nowrap;
 }
-html.mobile-mode:not(.tv-mode) .btn-reinforcement-toggle {
-    display: inline-flex;
+.btn-oversize-shift {
+    background: #d97706;
+    color: #ffffff;
+}
+.btn-oversize-shift:disabled,
+.btn-reinforcement-toggle:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.btn-reinforcement-toggle {
+    background: #2563eb;
+    color: #ffffff;
 }
 .btn-reinforcement-toggle.active {
     background: var(--color-info);

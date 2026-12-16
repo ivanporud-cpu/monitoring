@@ -256,6 +256,27 @@ function initializeApp() {
             }
         });
     }
+    const openOversizeBtn = document.getElementById('openOversizeInVisualizerBtn');
+    if (openOversizeBtn) {
+        openOversizeBtn.addEventListener('click', async function() {
+            if (!currentModalBlock) return;
+            const allFiles = Array.isArray(currentModalBlock.processed_files) ? currentModalBlock.processed_files : [];
+            if (allFiles.length === 0) {
+                alert('В этой смене нет файлов чертежей');
+                return;
+            }
+            const q = (currentFilesModalMode === 'files')
+                ? (document.getElementById('orderSearchInput')?.value || '').trim()
+                : '';
+            const title = 'Негабариты • ' + (currentModalBlock.folder_name || 'Смена');
+            this.disabled = true;
+            try {
+                await openFilesInVisualizer(currentModalBlock, allFiles, q, title, 'oversize');
+            } finally {
+                this.disabled = allFiles.length === 0;
+            }
+        });
+    }
     const toggleReinfBtn = document.getElementById('toggleReinforcementBtn');
     if (toggleReinfBtn) {
         toggleReinfBtn.addEventListener('click', async function() {

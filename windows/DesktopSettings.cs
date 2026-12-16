@@ -17,6 +17,7 @@ namespace MskMonitoringDesktop
         };
 
         public const string DefaultYandexToken = "y0__wgBENuj48EGGKDzUCCm37zvGTDzmKv3CCTYq0IcMxZ4g_rmD135_SjlzCdA";
+        public const string DefaultServerUrl = "http://192.168.57.107:5000/";
 
         public static string AppDataDir
         {
@@ -63,7 +64,7 @@ namespace MskMonitoringDesktop
         public bool DisableGpuAcceleration { get; set; } = false;
 
         [JsonPropertyName("serverUrl")]
-        public string ServerUrl { get; set; } = "";
+        public string ServerUrl { get; set; } = DefaultServerUrl;
 
         [JsonPropertyName("theme")]
         public string Theme { get; set; } = "light";
@@ -100,6 +101,11 @@ namespace MskMonitoringDesktop
                 if (string.IsNullOrWhiteSpace(settings.Theme) || (settings.Theme != "dark" && settings.Theme != "light"))
                 {
                     settings.Theme = "light";
+                    dirty = true;
+                }
+                if (string.IsNullOrWhiteSpace(settings.ServerUrl))
+                {
+                    settings.ServerUrl = DefaultServerUrl;
                     dirty = true;
                 }
                 if (string.IsNullOrWhiteSpace(settings.YandexToken))
