@@ -74,6 +74,9 @@ function initializeApp() {
         showIosHomeScreenGate();
         return;
     }
+    if (typeof isIosPwaStandalone === 'function' && isIosPwaStandalone()) {
+        document.documentElement.classList.add('ios-pwa');
+    }
     initErrorCaptureBuffer();
     getOrCreateClientId();
     getClientMeta(true);

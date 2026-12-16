@@ -470,3 +470,32 @@ html, body {
         padding-bottom: max(1rem, env(safe-area-inset-bottom));
     }
 }
+
+/* Отступы от Dynamic Island / чёлки и нижней полосы в полноэкранном режиме iPhone (PWA) */
+html.ios-pwa body {
+    padding-top: max(56px, calc(env(safe-area-inset-top, 0px) + 10px)) !important;
+    padding-bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px)) !important;
+}
+html.ios-pwa .modal,
+html.ios-pwa .settings-modal,
+html.ios-pwa .file-manager {
+    padding-top: max(56px, calc(env(safe-area-inset-top, 0px) + 8px)) !important;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box;
+}
+html.ios-pwa .modal-content,
+html.ios-pwa .file-manager-content,
+html.ios-pwa #settingsModal .settings-content {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    max-height: calc(100dvh - max(56px, calc(env(safe-area-inset-top, 0px) + 8px)) - max(12px, env(safe-area-inset-bottom, 0px)) - 8px) !important;
+}
+html.ios-pwa .visualizer-overlay {
+    padding-top: max(54px, env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    box-sizing: border-box;
+}
+html.ios-pwa .emp-auth-overlay {
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 14px)) !important;
+    padding-bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 14px)) !important;
+}
